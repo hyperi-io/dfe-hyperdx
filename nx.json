@@ -2,6 +2,9 @@
   "affected": {
     "defaultBase": "main"
   },
+  "tui": {
+    "autoExit": true
+  },
   "workspaceLayout": {
     "appsDir": "packages",
     "libsDir": "packages"

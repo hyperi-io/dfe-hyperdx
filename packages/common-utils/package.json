@@ -55,6 +55,7 @@
     "ci:build": "tsup",
     "lint": "npx eslint --quiet . --ext .ts",
     "lint:fix": "npx eslint . --ext .ts --fix",
+    "typecheck": "tsc --noEmit",
     "ci:lint": "yarn lint && yarn tsc --noEmit",
     "ci:unit": "jest --runInBand --ci --forceExit --coverage",
     "dev:unit": "jest --watchAll --runInBand --detectOpenHandles",
