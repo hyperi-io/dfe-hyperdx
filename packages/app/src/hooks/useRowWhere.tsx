@@ -77,20 +77,32 @@ export function processRowToWhereClause(
             SqlString.raw(valueExpr),
             value,
           ]);
-        case JSDataType.JSON:
-          // Handle case for whole json object, ex: json
+        case JSDataType.JSON: {
+          // CH may return JSON as a parsed object; match processedRows stringification.
+          const normalized =
+            typeof value === 'string'
+              ? value
+              : (JSON.stringify(value) ?? 'null').replace(/\//g, '\\/');
           return SqlString.format(`lower(hex(MD5(toString(?))))=?`, [
             SqlString.raw(valueExpr),
-            MD5(value).toString(),
+            MD5(normalized).toString(),
           ]);
-        case JSDataType.Dynamic:
-          // Handle case for json element, ex: json.c
+        }
+        case JSDataType.Dynamic: {
+          let dynamicValue: unknown = value;
+          if (dynamicValue != null && typeof dynamicValue === 'object') {
+            dynamicValue = JSON.stringify(dynamicValue);
+          }
 
           // Currently we can't distinguish null or 'null'
-          if (value == null || value === 'null') {
+          if (dynamicValue == null || dynamicValue === 'null') {
             return SqlString.format(`isNull(??)`, [valueExpr]);
           }
-          if (value.length > 1000 || column.length > 1000) {
+          const dynamicStr =
+            typeof dynamicValue === 'string'
+              ? dynamicValue
+              : String(dynamicValue);
+          if (dynamicStr.length > 1000 || column.length > 1000) {
             console.warn('Search value/object key too large.');
           }
           // TODO: update when JSON type have new version
@@ -101,16 +113,21 @@ export function processRowToWhereClause(
           // The coalesce is to handle the case when JSONExtract returns null due to the value being a string.
           return SqlString.format(
             "toJSONString(?) = coalesce(toJSONString(JSONExtract(?, 'Dynamic')), toJSONString(?))",
-            [SqlString.raw(valueExpr), value, value],
+            [SqlString.raw(valueExpr), dynamicStr, dynamicStr],
           );
+        }
 
-        default:
+        default: {
+          let val: string | number | boolean | bigint | null = value;
+          if (value != null && typeof value === 'object') {
+            val = JSON.stringify(value);
+          }
           // Handle nullish values
-          if (value == null) {
+          if (val == null) {
             return SqlString.format(`isNull(?)`, [SqlString.raw(valueExpr)]);
           }
           // Handle the case when string is too long
-          if (value.length > MAX_STRING_LENGTH) {
+          if (typeof val === 'string' && val.length > MAX_STRING_LENGTH) {
             return SqlString.format(
               // We need to slice since md5 can be slow on big payloads
               // which will block the main thread on search table render
@@ -118,14 +135,15 @@ export function processRowToWhereClause(
               `lower(hex(MD5(leftUTF8(?, 1000))))=?`,
               [
                 SqlString.raw(valueExpr),
-                MD5(value.substring(0, 1000)).toString(),
+                MD5(val.substring(0, 1000)).toString(),
               ],
             );
           }
           return SqlString.format(`?=?`, [
             SqlString.raw(valueExpr), // don't escape expressions
-            value,
+            val,
           ]);
+        }
       }
     })
     .join(' AND ');

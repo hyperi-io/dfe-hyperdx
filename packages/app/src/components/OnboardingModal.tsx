@@ -5,205 +5,24 @@ import {
   SourceKind,
   TSource,
 } from '@hyperdx/common-utils/dist/types';
-import { Button, Divider, Flex, Loader, Modal, Text } from '@mantine/core';
+import { Button, Modal, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconArrowLeft } from '@tabler/icons-react';
 
-import { ConnectionForm } from '@/components/ConnectionForm';
-import { IS_CLICKHOUSE_BUILD, IS_LOCAL_MODE } from '@/config';
-import { useConnections, useCreateConnection } from '@/connection';
+import { DFE_UI_BASE_URL } from '@/config';
+import { useConnections } from '@/connection';
 import { useMetadataWithSettings } from '@/hooks/useMetadata';
 import {
   inferTableSourceConfig,
   useCreateSource,
-  useDeleteSource,
   useSources,
   useUpdateSource,
 } from '@/source';
 
-import { TableSourceForm } from './Sources/SourceForm';
-import { SourcesList } from './Sources/SourcesList';
+import { TableSourceForm } from './Sources';
 
-async function addOtelDemoSources({
-  connectionId,
-  createSourceMutation,
-  updateSourceMutation,
-
-  logSourceDatabaseName,
-  logSourceName,
-  logSourceTableName,
-
-  metricsSourceDatabaseName,
-  metricsSourceName,
-
-  sessionSourceDatabaseName,
-  sessionSourceName,
-  sessionSourceTableName,
-
-  traceSourceDatabaseName,
-  traceSourceName,
-  traceSourceTableName,
-  traceSourceHighlightedTraceAttributes,
-  traceSourceMaterializedViews,
-}: {
-  connectionId: string;
-  createSourceMutation: ReturnType<typeof useCreateSource>;
-  createConnectionMutation: ReturnType<typeof useCreateConnection>;
-  updateSourceMutation: ReturnType<typeof useUpdateSource>;
-  deleteSourceMutation: ReturnType<typeof useDeleteSource>;
-
-  logSourceDatabaseName?: string;
-  logSourceName?: string;
-  logSourceTableName?: string;
-
-  metricsSourceDatabaseName?: string;
-  metricsSourceName?: string;
-
-  sessionSourceDatabaseName: string;
-  sessionSourceName: string;
-  sessionSourceTableName: string;
-
-  traceSourceDatabaseName: string;
-  traceSourceName: string;
-  traceSourceTableName: string;
-  traceSourceHighlightedTraceAttributes?: TSource['highlightedTraceAttributeExpressions'];
-  traceSourceMaterializedViews?: TSource['materializedViews'];
-}) {
-  const hasLogSource =
-    logSourceDatabaseName && logSourceName && logSourceTableName;
-  const hasMetricsSource = metricsSourceDatabaseName && metricsSourceName;
-
-  let logSource: TSource | undefined;
-  if (hasLogSource) {
-    logSource = await createSourceMutation.mutateAsync({
-      source: {
-        kind: SourceKind.Log,
-        name: logSourceName,
-        connection: connectionId,
-        from: {
-          databaseName: logSourceDatabaseName,
-          tableName: logSourceTableName,
-        },
-        timestampValueExpression: 'TimestampTime',
-        defaultTableSelectExpression:
-          'Timestamp, ServiceName, SeverityText, Body',
-        serviceNameExpression: 'ServiceName',
-        severityTextExpression: 'SeverityText',
-        eventAttributesExpression: 'LogAttributes',
-        resourceAttributesExpression: 'ResourceAttributes',
-        traceIdExpression: 'TraceId',
-        spanIdExpression: 'SpanId',
-        implicitColumnExpression: 'Body',
-        displayedTimestampValueExpression: 'Timestamp',
-      },
-    });
-  }
-  const traceSource = await createSourceMutation.mutateAsync({
-    source: {
-      kind: SourceKind.Trace,
-      name: traceSourceName,
-      connection: connectionId,
-      from: {
-        databaseName: traceSourceDatabaseName,
-        tableName: traceSourceTableName,
-      },
-      timestampValueExpression: 'Timestamp',
-      defaultTableSelectExpression:
-        'Timestamp, ServiceName, StatusCode, round(Duration / 1e6), SpanName',
-      serviceNameExpression: 'ServiceName',
-      eventAttributesExpression: 'SpanAttributes',
-      resourceAttributesExpression: 'ResourceAttributes',
-      traceIdExpression: 'TraceId',
-      spanIdExpression: 'SpanId',
-      implicitColumnExpression: 'SpanName',
-      durationExpression: 'Duration',
-      durationPrecision: 9,
-      parentSpanIdExpression: 'ParentSpanId',
-      spanKindExpression: 'SpanKind',
-      spanNameExpression: 'SpanName',
-      ...(hasLogSource ? { logSourceId: 'l-758211293' } : {}),
-      statusCodeExpression: 'StatusCode',
-      statusMessageExpression: 'StatusMessage',
-      spanEventsValueExpression: 'Events',
-      highlightedTraceAttributeExpressions:
-        traceSourceHighlightedTraceAttributes,
-      materializedViews: traceSourceMaterializedViews,
-    },
-  });
-  let metricsSource: TSource | undefined;
-  if (hasMetricsSource) {
-    metricsSource = await createSourceMutation.mutateAsync({
-      source: {
-        kind: SourceKind.Metric,
-        name: metricsSourceName,
-        connection: connectionId,
-        from: {
-          databaseName: metricsSourceDatabaseName,
-          tableName: '',
-        },
-        timestampValueExpression: 'TimeUnix',
-        serviceNameExpression: 'ServiceName',
-        metricTables: {
-          [MetricsDataType.Gauge]: 'otel_metrics_gauge',
-          [MetricsDataType.Histogram]: 'otel_metrics_histogram',
-          [MetricsDataType.Sum]: 'otel_metrics_sum',
-          [MetricsDataType.Summary]: 'otel_metrics_summary',
-          [MetricsDataType.ExponentialHistogram]:
-            'otel_metrics_exponential_histogram',
-        },
-        resourceAttributesExpression: 'ResourceAttributes',
-        ...(hasLogSource && logSource ? { logSourceId: logSource.id } : {}),
-      },
-    });
-  }
-  const sessionSource = await createSourceMutation.mutateAsync({
-    source: {
-      kind: SourceKind.Session,
-      name: sessionSourceName,
-      connection: connectionId,
-      from: {
-        databaseName: sessionSourceDatabaseName,
-        tableName: sessionSourceTableName,
-      },
-      timestampValueExpression: 'TimestampTime',
-      defaultTableSelectExpression: 'Timestamp, ServiceName, Body',
-      serviceNameExpression: 'ServiceName',
-      severityTextExpression: 'SeverityText',
-      eventAttributesExpression: 'LogAttributes',
-      resourceAttributesExpression: 'ResourceAttributes',
-      traceSourceId: traceSource.id,
-      traceIdExpression: 'TraceId',
-      spanIdExpression: 'SpanId',
-      implicitColumnExpression: 'Body',
-    },
-  });
-  await Promise.all([
-    ...(hasLogSource && logSource
-      ? [
-          updateSourceMutation.mutateAsync({
-            source: {
-              ...logSource,
-              sessionSourceId: sessionSource.id,
-              traceSourceId: traceSource.id,
-              ...(hasMetricsSource && metricsSource
-                ? { metricSourceId: metricsSource.id }
-                : {}),
-            },
-          }),
-        ]
-      : []),
-    updateSourceMutation.mutateAsync({
-      source: {
-        ...traceSource,
-        ...(hasLogSource && logSource ? { logSourceId: logSource.id } : {}),
-        ...(hasMetricsSource && metricsSource
-          ? { metricSourceId: metricsSource.id }
-          : {}),
-        sessionSourceId: sessionSource.id,
-      },
-    }),
-  ]);
-}
+const DFE_SHOW_SOURCE_ADD =
+  process.env.NEXT_PUBLIC_DFE_SHOW_SOURCE_ADD === 'true';
 
 function OnboardingModalComponent({
   requireSource = true,
@@ -233,9 +52,7 @@ function OnboardingModalComponent({
   }, [startStep, step]);
 
   const createSourceMutation = useCreateSource();
-  const createConnectionMutation = useCreateConnection();
   const updateSourceMutation = useUpdateSource();
-  const deleteSourceMutation = useDeleteSource();
   const metadata = useMetadataWithSettings();
 
   const [isAutoDetecting, setIsAutoDetecting] = useState(false);
@@ -516,311 +333,46 @@ function OnboardingModalComponent({
     hasAutodetected,
   ]);
 
-  const handleDemoServerClick = useCallback(async () => {
-    if (IS_CLICKHOUSE_BUILD) return;
-    try {
-      if (sources) {
-        for (const source of sources) {
-          // Clean out old demo sources. All new ones use the otel_v2 database
-          if (
-            source.connection === 'local' &&
-            source.name.startsWith('Demo') &&
-            source.from.databaseName !== 'otel_v2'
-          ) {
-            await deleteSourceMutation.mutateAsync({
-              id: source.id,
-            });
-          }
-        }
-      }
-      let createdConnectionId = '';
-      await createConnectionMutation.mutateAsync(
-        {
-          connection: {
-            name: 'Demo',
-            host: 'https://sql-clickhouse.clickhouse.com',
-            username: 'otel_demo',
-            password: '',
-          },
-        },
-        {
-          onSuccess(data) {
-            createdConnectionId = data.id;
-          },
-          onError(error) {
-            console.error('Failed to create demo connection: ', error);
-            return;
-          },
-        },
-      );
-
-      await addOtelDemoSources({
-        connectionId: createdConnectionId,
-        createConnectionMutation,
-        createSourceMutation,
-        deleteSourceMutation,
-
-        logSourceDatabaseName: 'otel_v2',
-        logSourceName: 'Demo Logs',
-        logSourceTableName: 'otel_logs',
-
-        metricsSourceDatabaseName: 'otel_v2',
-        metricsSourceName: 'Demo Metrics',
-
-        sessionSourceDatabaseName: 'otel_v2',
-        sessionSourceName: 'Demo Sessions',
-        sessionSourceTableName: 'hyperdx_sessions',
-
-        traceSourceDatabaseName: 'otel_v2',
-        traceSourceName: 'Demo Traces',
-        traceSourceTableName: 'otel_traces',
-        traceSourceMaterializedViews: [
-          {
-            databaseName: 'otel_v2',
-            tableName: 'otel_traces_1m',
-            dimensionColumns: 'ServiceName, StatusCode',
-            minGranularity: '1 minute',
-            timestampColumn: 'Timestamp',
-            aggregatedColumns: [
-              { mvColumn: 'count', aggFn: 'count', sourceColumn: '' },
-              {
-                mvColumn: 'max__Duration',
-                aggFn: 'max',
-                sourceColumn: 'Duration',
-              },
-              {
-                mvColumn: 'avg__Duration',
-                aggFn: 'avg',
-                sourceColumn: 'Duration',
-              },
-            ],
-          },
-          {
-            databaseName: 'otel_v2',
-            tableName: 'otel_traces_1m_v2',
-            dimensionColumns: 'ServiceName, SpanName, SpanKind',
-            minGranularity: '1 minute',
-            timestampColumn: 'Timestamp',
-            aggregatedColumns: [
-              { mvColumn: 'count', aggFn: 'count', sourceColumn: '' },
-              {
-                mvColumn: 'max__Duration',
-                aggFn: 'max',
-                sourceColumn: 'Duration',
-              },
-              {
-                mvColumn: 'avg__Duration',
-                aggFn: 'avg',
-                sourceColumn: 'Duration',
-              },
-              {
-                mvColumn: 'quantile__Duration',
-                aggFn: 'quantile',
-                sourceColumn: 'Duration',
-              },
-            ],
-          },
-        ],
-
-        updateSourceMutation,
-      });
-
-      // ClickPy demo sources
-      await addOtelDemoSources({
-        connectionId: createdConnectionId,
-        createConnectionMutation,
-        createSourceMutation,
-        deleteSourceMutation,
-
-        sessionSourceDatabaseName: 'otel_clickpy',
-        sessionSourceName: 'ClickPy Sessions',
-        sessionSourceTableName: 'hyperdx_sessions',
-
-        traceSourceDatabaseName: 'otel_clickpy',
-        traceSourceName: 'ClickPy Traces',
-        traceSourceTableName: 'otel_traces',
-        traceSourceHighlightedTraceAttributes: [
-          {
-            sqlExpression:
-              "if((SpanAttributes['http.route']) LIKE '%dashboard%', concat('https://clickpy.clickhouse.com', path(SpanAttributes['http.target'])), '')",
-            alias: 'clickpy_link',
-          },
-        ],
-
-        updateSourceMutation,
-      });
-
-      notifications.show({
-        title: 'Success',
-        message: 'Connected to HyperDX demo server.',
-      });
-      setStep('closed');
-    } catch (err) {
-      console.error(err);
-      notifications.show({
-        color: 'red',
-        title: 'Error',
-        message:
-          'Could not connect to the HyperDX demo server, please try again later.',
-      });
-    }
-  }, [
-    createSourceMutation,
-    createConnectionMutation,
-    updateSourceMutation,
-    deleteSourceMutation,
-    sources,
-  ]);
-
   return (
     <Modal
       data-testid="onboarding-modal"
       opened={step != null && step !== 'closed'}
       onClose={() => {}}
-      title="Welcome to HyperDX"
+      title="No available connections"
       size="xl"
       withCloseButton={false}
+      centered
     >
       {step === 'connection' && connections != null && (
         <>
           <Text size="sm" mb="md">
-            Lets set up your connection to ClickHouse
+            No database connections found. Please reach out to your
+            administrator to get access.
           </Text>
-          {connections.length === 0 ? (
-            <ConnectionForm
-              connection={{
-                id: '',
-                name: 'Default',
-                host: 'http://localhost:8123',
-                username: 'default',
-                password: '',
-              }}
-              onSave={() => {
-                if (hasAutodetected) {
-                  setStep('source');
-                } else {
-                  setStep('auto-detect');
-                }
-              }}
-              isNew={true}
-            />
-          ) : (
-            <ConnectionForm
-              connection={connections[0]}
-              isNew={false}
-              onSave={() => {
-                // If we've already auto-detected, just go to manual source setup
-                if (hasAutodetected) {
-                  setStep('source');
-                } else {
-                  setStep('auto-detect');
-                }
-              }}
-              showCancelButton={false}
-              showDeleteButton={false}
-            />
-          )}
-          {!IS_LOCAL_MODE && (
-            <Text size="xs" mt="md">
-              You can always add and edit connections later.
-            </Text>
-          )}
-          {!IS_CLICKHOUSE_BUILD && (
-            <>
-              <Divider label="OR" my="md" />
-              <Button
-                data-testid="demo-server-button"
-                variant="secondary"
-                w="100%"
-                onClick={handleDemoServerClick}
-              >
-                Connect to Demo Server
-              </Button>
-            </>
-          )}
-        </>
-      )}
-      {step === 'auto-detect' && (
-        <>
-          {isAutoDetecting ? (
-            <>
-              <Flex justify="center" align="center" direction="column" py="xl">
-                <Loader size="md" mb="md" />
-                <Text size="sm" c="dimmed" mb="md">
-                  Detecting available tables...
-                </Text>
-                <Button
-                  variant="subtle"
-                  size="xs"
-                  onClick={() => {
-                    setIsAutoDetecting(false);
-                    setStep('source');
-                  }}
-                >
-                  Skip and setup manually
-                </Button>
-              </Flex>
-            </>
-          ) : autoDetectedSources.length > 0 ? (
-            <>
-              <Button
-                variant="subtle"
-                onClick={() => setStep('connection')}
-                p="xs"
-                mb="md"
-              >
-                <IconArrowLeft size={14} className="me-2" /> Back
-              </Button>
-              <Text size="sm" mb="md">
-                We automatically detected and created{' '}
-                {autoDetectedSources.length} source
-                {autoDetectedSources.length > 1 ? 's' : ''} from your
-                connection. You can review, edit, or continue.
-              </Text>
-              <SourcesList
-                withCard={false}
-                variant="default"
-                showEmptyState={false}
-              />
-              <Flex justify="space-between" mt="md">
-                <Button
-                  variant="subtle"
-                  onClick={() => {
-                    setStep('source');
-                  }}
-                >
-                  Add more sources
-                </Button>
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    setStep('closed');
-                  }}
-                >
-                  Continue
-                </Button>
-              </Flex>
-            </>
-          ) : (
-            <Flex justify="center" align="center" direction="column" py="xl">
-              {/* We don't expect users to hit this - but this allows them to get unstuck if they do */}
-              <Text size="sm" c="dimmed" mb="md">
-                No OTel tables detected automatically, please setup sources
-                manually.
-              </Text>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setStep('source');
-                }}
-              >
-                Continue
-              </Button>
-            </Flex>
-          )}
         </>
       )}
       {step === 'source' && (
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <Text size="sm" mb="md">
+            No sources found. Please configure a source to get started.
+          </Text>
+          <Button
+            style={{
+              marginLeft: 'auto',
+            }}
+            variant="primary"
+            onClick={() => {
+              window.open(
+                `${DFE_UI_BASE_URL}/sources?create_source=true`,
+                '_blank',
+              );
+            }}
+          >
+            Add Source
+          </Button>
+        </div>
+      )}
+      {step === 'source' && DFE_SHOW_SOURCE_ADD && (
         <>
           <Button
             variant="subtle"

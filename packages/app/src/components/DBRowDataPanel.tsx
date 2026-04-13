@@ -1,6 +1,10 @@
 import { useMemo } from 'react';
 import { flatten } from 'flat';
-import type { ResponseJSON } from '@hyperdx/common-utils/dist/clickhouse';
+import {
+  filterColumnMetaByType,
+  JSDataType,
+  type ResponseJSON,
+} from '@hyperdx/common-utils/dist/clickhouse';
 import { SourceKind, TSource } from '@hyperdx/common-utils/dist/types';
 import { Box } from '@mantine/core';
 
@@ -175,11 +179,8 @@ export function useRowData({
 
 export function getJSONColumnNames(meta: ResponseJSON['meta'] | undefined) {
   return (
-    meta
-      // The type could either be just 'JSON' or it could be 'JSON(<parameters>)'
-      // this is a basic way to match both cases
-      ?.filter(m => m.type === 'JSON' || m.type.startsWith('JSON('))
-      .map(m => m.name) ?? []
+    filterColumnMetaByType(meta ?? [], [JSDataType.JSON])?.map(m => m.name) ??
+    []
   );
 }
 

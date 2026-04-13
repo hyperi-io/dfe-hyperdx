@@ -531,7 +531,12 @@ export const RawLogTable = memo(
                 );
               }
 
-              const strValue = typeof value === 'string' ? value : `${value}`;
+              const strValue =
+                typeof value === 'string'
+                  ? value
+                  : value != null && typeof value === 'object'
+                    ? JSON.stringify(value)
+                    : `${value}`;
 
               if (column === logLevelColumn) {
                 return <LogLevel level={strValue} />;
@@ -1306,10 +1311,14 @@ export function selectColumnMapWithoutAdditionalKeys(
     _type: JSDataType | null;
   }
 > {
-  if (selectMeta == null || additionalKeysLength == null) {
+  if (selectMeta == null) {
     return new Map();
   }
-  const sm = selectMeta.slice(0, selectMeta.length - additionalKeysLength);
+  // When primary/partition keys are unavailable, merged config is omitted and
+  // additionalKeysLength is undefined — treat as 0 so JSON/Dynamic columns
+  // still get types and stringification for display and row WHERE clauses.
+  const keysLen = additionalKeysLength ?? 0;
+  const sm = selectMeta.slice(0, selectMeta.length - keysLen);
 
   return new Map(
     sm?.map(c => [
