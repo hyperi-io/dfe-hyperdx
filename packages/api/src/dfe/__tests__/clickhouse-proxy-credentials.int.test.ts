@@ -18,6 +18,11 @@ jest.mock('@/dfe/config', () => ({
 jest.mock('@/dfe/middleware/jwt-verify', () => ({ extractToken: jest.fn() }));
 // Use the real proxy instead of the blanket mock in jest.setup.ts.
 jest.unmock('http-proxy-middleware');
+// The proxy starts a background version read against the connection's ClickHouse
+// (utils/clickhouseVersion.ts), a second request this suite would count.
+jest.mock('@/utils/clickhouseVersion', () => ({
+  cachedClickHouseVersion: jest.fn(() => undefined),
+}));
 
 // Off while the app loads and the member signs in: DFE mode refuses the password login.
 let mockDfeEnabled = false;

@@ -14,6 +14,11 @@ jest.mock('@/dfe/config', () => ({
 }));
 // Use the real proxy instead of the blanket mock in jest.setup.ts.
 jest.unmock('http-proxy-middleware');
+// The proxy starts a background version read against the connection's ClickHouse
+// (utils/clickhouseVersion.ts), a second request this suite would count.
+jest.mock('@/utils/clickhouseVersion', () => ({
+  cachedClickHouseVersion: jest.fn(() => undefined),
+}));
 
 import express from 'express';
 import http from 'http';
