@@ -476,7 +476,9 @@ expects undeclared static-filter keys to persist is skipped by name in
   `packages/api/jest.dfe.config.js`. The setup file is loaded by the jest config
   rather than compiled, so no tsconfig project covers it. The brand pin is
   read by `src/dfe/brand.tsx` (see Branding below), and a deployment never sets
-  it.
+  it. `jest.dfe.setup-after-env.js` also stores upstream's `filterBlanks: false`
+  for `components/DBRowJsonViewer.test.tsx` alone, because DFE hides blank
+  values by default and that file's tests toggle hiding on from shown.
 - `packages/app/src/dfe/defaultSource.ts` - which source `/search` opens on
   cold. The embed opens on `all_sources`, the Merge table over the landing table
   and every source's own table, because a first Observe load that shows an empty

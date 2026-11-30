@@ -623,7 +623,7 @@ export function DBRowJsonViewer({
             } else {
               // Regular JSON column or non-JSON field
               filterFieldPath = isJsonColumn
-                ? dfeJsonColumnPath(keyPath)
+                ? dfeJsonColumnPath(keyPath, arrayIndexes)
                 : fieldPath;
             }
 
@@ -687,7 +687,7 @@ export function DBRowJsonViewer({
                 searchFieldPath = jsonQuery;
               }
             } else if (isJsonColumn) {
-              searchFieldPath = dfeJsonColumnPath(keyPath);
+              searchFieldPath = dfeJsonColumnPath(keyPath, arrayIndexes);
             }
 
             let defaultWhere = `${searchFieldPath} = ${
@@ -734,7 +734,7 @@ export function DBRowJsonViewer({
                 chartFieldPath = jsonQuery;
               }
             } else if (isJsonColumn) {
-              chartFieldPath = dfeJsonColumnPath(keyPath);
+              chartFieldPath = dfeJsonColumnPath(keyPath, arrayIndexes);
             }
 
             router.push(
@@ -766,7 +766,7 @@ export function DBRowJsonViewer({
             columnFieldPath = jsonQuery;
           }
         } else if (isJsonColumn) {
-          columnFieldPath = dfeJsonColumnPath(keyPath);
+          columnFieldPath = dfeJsonColumnPath(keyPath, arrayIndexes);
         }
 
         const isIncluded = isColumnInSelect(displayedColumns, columnFieldPath);

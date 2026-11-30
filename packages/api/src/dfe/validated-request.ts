@@ -3,7 +3,7 @@
 // write (GHSA-8332). api-app.ts imports this first, before any router loads.
 
 import type { NextFunction, Request, Response } from 'express';
-import type { ZodSchema } from 'zod';
+import type { ZodSchema } from 'zod/v3';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- an ES import binding cannot reassign the library's exports
 const library = require('zod-express-middleware');

@@ -9,6 +9,26 @@
 // smaller decides the error message, and "unable to find element X" names the
 // problem where "exceeded timeout" does not.
 
-const { configure } = require('@testing-library/dom');
+import { beforeEach, expect } from '@jest/globals';
+import { configure } from '@testing-library/dom';
 
 configure({ asyncUtilTimeout: 5000 });
+
+// DFE hides blank values in the JSON viewer by default, where upstream's
+// DBRowJsonViewer.test.tsx starts from shown and toggles hiding on. Pin
+// upstream's start for that one file so its suite runs unchanged.
+if (
+  expect.getState().testPath?.endsWith('/components/DBRowJsonViewer.test.tsx')
+) {
+  beforeEach(() => {
+    window.localStorage.setItem(
+      'hdx_json_viewer_options',
+      JSON.stringify({
+        normallyExpanded: true,
+        whiteSpace: 'pre-wrap',
+        tabulate: true,
+        filterBlanks: false,
+      }),
+    );
+  });
+}
