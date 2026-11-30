@@ -13,7 +13,7 @@
 
 import { createHash } from 'node:crypto';
 
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 import { DFE_ENGINE_TIMEOUT_MS } from '@/dfe/config';
 import { engineOrigin } from '@/dfe/controllers/org-connection';

@@ -14,7 +14,7 @@ import {
   SavedChartConfigSchema,
 } from '@hyperdx/common-utils/dist/types';
 import express, { NextFunction, Request, Response } from 'express';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import { validateRequest } from 'zod-express-middleware';
 
 import { getConnectionById } from '@/controllers/connection';
