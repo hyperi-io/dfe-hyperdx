@@ -51,7 +51,10 @@ function dashboard(
 }
 
 function sourceOf(resolved: DashboardWithoutId | undefined, index = 0) {
-  return (resolved?.tiles[index].config as { source?: string }).source;
+  const config = resolved?.tiles[index]?.config as
+    | { source?: string }
+    | undefined;
+  return config?.source;
 }
 
 describe('resolveDashboardRefs', () => {
@@ -93,7 +96,8 @@ describe('resolveDashboardRefs', () => {
     );
 
     expect(
-      (resolved?.tiles[0].config as { connection?: string }).connection,
+      (resolved?.tiles[0]?.config as { connection?: string } | undefined)
+        ?.connection,
     ).toBe('507f1f77bcf86cd799439021');
   });
 
@@ -116,7 +120,8 @@ describe('resolveDashboardRefs', () => {
     );
 
     expect(
-      (resolved?.filters?.[0] as unknown as { source: string }).source,
+      (resolved?.filters?.[0] as unknown as { source: string } | undefined)
+        ?.source,
     ).toBe('507f1f77bcf86cd799439012');
   });
 

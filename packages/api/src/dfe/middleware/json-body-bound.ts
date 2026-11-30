@@ -3,8 +3,8 @@
 // zod 3 parses every array element and record key even after a `.max()` has
 // failed, and keeps an issue for each, so one 2.9 MB POST /dashboards body
 // exhausts the API's heap and takes every org with it. Counting the parsed body
-// first bounds that work for every route. Mounted in api-app.ts by
-// security/patches/0004-json-body-bound.patch. Measurements are in
+// first bounds that work for every route. Mounted at the end of parseBody
+// (middleware/bodyParser.ts) by security/patches/0004-json-body-bound.patch. Measurements are in
 // docs/fork/security-sync.md.
 //
 // This is a NEW file - it does not modify any upstream HyperDX files.

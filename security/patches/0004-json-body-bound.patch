@@ -12,29 +12,30 @@
 #           /dfe/sources, /api/v2, /mcp) carry the same shapes behind
 #           requireServicePrincipal. Query strings and urlencoded bodies stop
 #           at qs and body-parser's 1,000-parameter limit, so only JSON bodies
-#           need the bound. boundJsonBody counts the parsed body before any
-#           router runs: 2,000 array elements, 20,000 object members
+#           need the bound. boundJsonBody counts the parsed body right after
+#           parseBody, which every route that takes a body mounts after its
+#           auth check: 2,000 array elements, 20,000 object members
 #           (dfe/middleware/json-body-bound.ts).
 # upstream: none - the fix (colinhacks/zod a0ebf970) is zod 4 only, and every
 #           workspace imports zod 3.
 # added:    2026-10-24
-diff --git a/packages/api/src/api-app.ts b/packages/api/src/api-app.ts
-index a1af8ace9..a52d71a6a 100644
---- a/packages/api/src/api-app.ts
-+++ b/packages/api/src/api-app.ts
-@@ -13,6 +13,7 @@ import {
-   stripMeTeamAdminFields,
- } from './dfe/middleware/admin-lockdown';
- import { dropClientCredentials } from './dfe/middleware/clickhouse-proxy-credentials';
-+import { boundJsonBody } from './dfe/middleware/json-body-bound';
- import { blockProvisionedWrites } from './dfe/middleware/provisioned-lockdown';
- import { mountObservability } from './dfe/observability';
- import dfeSourcesRouter from './dfe/routers/dfe-sources';
-@@ -84,6 +85,7 @@ if (!config.IS_LOCAL_APP_MODE) {
-   app.use(passport.initialize());
-   app.use(passport.session());
- }
-+app.use(boundJsonBody);
- 
- /* eslint-disable @typescript-eslint/no-require-imports */
- // --- DFE START ---
+diff --git a/packages/api/src/middleware/bodyParser.ts b/packages/api/src/middleware/bodyParser.ts
+index 2cee5f6e4..2bed93487 100644
+--- a/packages/api/src/middleware/bodyParser.ts
++++ b/packages/api/src/middleware/bodyParser.ts
+@@ -1,5 +1,6 @@
+ import express from 'express';
+
++import { boundJsonBody } from '@/dfe/middleware/json-body-bound';
+ import { captureProxyBody } from '@/utils/proxyBody';
+
+ const bodyParsers = (limit: string) => [
+@@ -10,7 +11,7 @@ const bodyParsers = (limit: string) => [
+
+ // Mount after the auth check, so an anonymous caller can't make the API buffer
+ // and parse 32 MB before it is rejected.
+-export const parseBody = bodyParsers('32mb');
++export const parseBody = [...bodyParsers('32mb'), boundJsonBody];
+
+ // For routes that take bodies before anyone is logged in (login, register).
+ export const parsePublicBody = bodyParsers('100kb');

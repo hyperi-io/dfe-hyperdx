@@ -1,6 +1,6 @@
 import express from 'express';
 import { uniq } from 'lodash';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 import {
   deleteDashboard,
@@ -776,6 +776,23 @@ const EXTERNAL_DASHBOARD_PROJECTION = {
  *             Only meaningful with formulas. When false, only the formula
  *             series are returned; the raw operand series are hidden.
  *           default: true
+ *         enableExemplars:
+ *           type: boolean
+ *           description: >
+ *             Overlay exemplars: markers for individual trace-linked data points.
+ *             Only renders when the tile is exemplar-eligible — a single
+ *             non-ratio histogram metric series with no groupBy, aggregated with
+ *             avg, min, max, quantile or last_value. Not count or sum: a counted
+ *             point is not attributable to any one trace, so the overlay is
+ *             accepted but stays inert.
+ *           default: false
+ *         exemplarTraceSourceId:
+ *           type: string
+ *           description: >
+ *             ID of the Trace source an exemplar marker links to. Must exist and
+ *             be a Trace source; a request naming anything else is rejected.
+ *             Defaults to the chart source's linked trace source when omitted.
+ *           example: "65f5e4a3b9e77c001a222222"
  *
  *     BarBuilderChartConfig:
  *       type: object
@@ -846,6 +863,23 @@ const EXTERNAL_DASHBOARD_PROJECTION = {
  *             Only meaningful with formulas. When false, only the formula
  *             series are returned; the raw operand series are hidden.
  *           default: true
+ *         enableExemplars:
+ *           type: boolean
+ *           description: >
+ *             Overlay exemplars: markers for individual trace-linked data points.
+ *             Only renders when the tile is exemplar-eligible — a single
+ *             non-ratio histogram metric series with no groupBy, aggregated with
+ *             avg, min, max, quantile or last_value. Not count or sum: a counted
+ *             point is not attributable to any one trace, so the overlay is
+ *             accepted but stays inert.
+ *           default: false
+ *         exemplarTraceSourceId:
+ *           type: string
+ *           description: >
+ *             ID of the Trace source an exemplar marker links to. Must exist and
+ *             be a Trace source; a request naming anything else is rejected.
+ *             Defaults to the chart source's linked trace source when omitted.
+ *           example: "65f5e4a3b9e77c001a222222"
  *
  *     StackedLineBuilderChartConfig:
  *       type: object
@@ -2909,13 +2943,22 @@ const EXTERNAL_DASHBOARD_PROJECTION = {
  *             ClickHouse connection the query runs on: a connection ID, or
  *             `$name` of a CONNECTION filter on the dashboard.
  *           example: "65f5e4a3b9e77c001a567890"
+ *         sourceId:
+ *           type: string
+ *           description: |
+ *             Optional Log, Trace, Session, or Metric source on the same
+ *             connection, or `$name` of a DATA_SOURCE filter on this
+ *             dashboard. Lets `sqlTemplate` use `$__sourceTable` and
+ *             `$__filters`.
+ *           example: "65f5e4a3b9e77c001a345678"
  *         sqlTemplate:
  *           type: string
  *           minLength: 1
  *           description: |
  *             Query whose first column populates the dropdown. May use the time
- *             macros and other filters' variables, but not `$__sourceTable` or
- *             `$__filters`, since the filter has no source.
+ *             macros and other filters' variables. `$__sourceTable` and
+ *             `$__filters` need a `sourceId`; `$__filters` expands to the
+ *             dashboard's broadcast filter selections for that source.
  *           example: "SELECT DISTINCT env FROM default.envs ORDER BY env"
  *         isBroadcastEnabled:
  *           type: boolean

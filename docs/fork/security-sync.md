@@ -1883,8 +1883,9 @@ No other member route walks one: `/ai` (`ai.ts:27-31`), the onboarding bodies
 default and urlencoded bodies at body-parser's, so the vector is the JSON body
 alone.
 
-Every route's real use fits one bound, so the patch mounts one guard in
-`api-app.ts`, after the passport block and before any router.
+Every route's real use fits one bound, so the patch mounts one guard at the end
+of `parseBody` (`middleware/bodyParser.ts`), which every route that takes a body
+mounts after its auth check and before its router.
 `dfe/middleware/json-body-bound.ts` walks the parsed body once and answers 413
 at the first container that takes the total past either limit:
 
@@ -1999,7 +2000,7 @@ function the advisory names, is at `node_modules/zod/v4/core/schemas.js:616`.
 | `ai`, `@ai-sdk/*`           | `zod/v4` in `ai`, `provider-utils`, `openai`, `anthropic`, `gateway` | the AI provider's responses      | nobody unless `AI_PROVIDER` or `ANTHROPIC_API_KEY` is set |
 
 `/mcp` hands the transport the parsed `req.body` (`mcp/app.ts:77`), so
-`boundJsonBody` at `api-app.ts:88` bounds it too.
+`boundJsonBody` at the end of `parseBody` bounds it too.
 
 `yarn workspaces focus @hyperdx/api --production`, the image's install, leaves
 one copy, `node_modules/zod` 3.25.76. The 4.x copies exist only in the full

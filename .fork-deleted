@@ -16,6 +16,7 @@
 # since, and each new one lands here as a sync finds it.
 .github/workflows/claude-code-review.yml
 .github/workflows/claude.yml
+.github/workflows/dependency-scan.yml
 .github/workflows/deep-resolve.yml
 .github/workflows/deep-review.yml
 .github/workflows/e2e-tests.yml

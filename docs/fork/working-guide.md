@@ -27,7 +27,7 @@ file is permanent merge-conflict surface and has to be catalogued in
 ./scripts/fork-setup.sh                              # once per clone: rerere, the hook, the merge driver
 .githooks/fork-surface-check.py --base origin/main   # the guard, as CI runs it
 .githooks/fork-surface-check.py --drift              # has upstream moved under one of our deltas?
-yarn lint                                            # eslint, our files only
+yarn lint                                            # oxlint, our files only
 yarn typecheck
 yarn test
 ```
@@ -45,7 +45,7 @@ upstream files, which breaks every recorded rerere resolution in them.
 | Rewrite an upstream function body                         | Put the logic under `dfe/`, keep upstream's signature, swap the identifier at the call site | A one-token call-site change leaves a one-line conflict, and a rewritten body is a hand-resolve every sync, forever |
 | Put our assertions in an upstream test file               | Put them in a `dfe/__tests__/` directory                                                    | Upstream churns test files harder than almost anything, and has no stake in our tests                               |
 | Commit a security fix in place                            | Declare it in `security/overrides.yaml` or `security/patches/`                              | Upstream ships their own within weeks, so a committed fix is permanent surface for something we expect to delete    |
-| Run a repo-wide formatter or `lint --fix` to clear a gate | Exclude the path from the tool (`.prettierignore`, eslint ignores)                          | It rewrites lines we do not own, so the conflict preimage stops matching and rerere replays nothing                 |
+| Run a repo-wide formatter or `lint --fix` to clear a gate | Exclude the path from the tool (`.oxfmtrc.json` ignorePatterns, oxlint ignores)             | It rewrites lines we do not own, so the conflict preimage stops matching and rerere replays nothing                 |
 | Merge upstream onto `main` by hand                        | Review the PR `.github/workflows/upstream-sync.yml` opens                                   | The workflow strips the security layer, lets rerere replay, then gates on build and test                            |
 
 ## Where this sits

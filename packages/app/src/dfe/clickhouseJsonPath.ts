@@ -62,11 +62,19 @@ const quoteArgs = (path: string[]): string =>
  * empty string for any value that is not a JSON string, so a numeric or boolean
  * field silently matched nothing.
  */
-export function dfeJsonColumnPath(keyPath: string[]): string {
+export function dfeJsonColumnPath(
+  keyPath: string[],
+  arrayIndexes?: ReadonlySet<number>,
+): string {
   const root = keyPath[0];
   const nested = keyPath.slice(1);
   if (nested.length === 0) {
     return `toString(${root})`;
+  }
+  // An array element is a 1-based subscript, which mergePath renders; the
+  // render-time expression below would address it as an object key.
+  if (keyPath.some((_, i) => arrayIndexes?.has(i))) {
+    return `toString(${mergePath(keyPath, [root], [], arrayIndexes)})`;
   }
   return renderJsonStringExpression(root, nested);
 }
@@ -147,15 +155,31 @@ export function dfeJsonExtractQuery(
   jsonColumns: string[] = [],
   jsonExtractFn: JSONExtractFn = 'JSONExtractString',
   mapColumns: string[] = [],
+  arrayIndexes?: ReadonlySet<number>,
 ): string | null {
   const nestedPath = keyPath.slice(parsedJsonRootPath.length);
   if (nestedPath.length === 0) {
     return null; // No nested path to extract -- same as upstream.
   }
 
-  const baseColumn = mergePath(parsedJsonRootPath, jsonColumns, mapColumns);
+  const baseColumn = mergePath(
+    parsedJsonRootPath,
+    jsonColumns,
+    mapColumns,
+    arrayIndexes,
+  );
   const isNativeJsonRoot = jsonColumns.includes(parsedJsonRootPath[0]);
   const expr = isNativeJsonRoot ? `toString(${baseColumn})` : baseColumn;
 
-  return `${jsonExtractFn}(${expr}, ${quoteArgs(nestedPath)})`;
+  // JSONExtract* reads an integer argument as a 1-based array index and a
+  // string argument as an object key.
+  const args = nestedPath
+    .map((p, i) =>
+      arrayIndexes?.has(parsedJsonRootPath.length + i) && /^\d+$/.test(p)
+        ? `${Number(p) + 1}`
+        : quoteArgs([p]),
+    )
+    .join(', ');
+
+  return `${jsonExtractFn}(${expr}, ${args})`;
 }
