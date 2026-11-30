@@ -22,7 +22,7 @@ import {
   renderWhereExpressionStr,
   timeFilterExpr,
 } from '@/core/renderChartConfig';
-import { dfeJsonPathRoot, unquoteJsonSegment } from '@/dfe/jsonPath';
+import { dfeJsonPathRoot } from '@/dfe/jsonPath';
 import {
   FilterState,
   filterStateToPredicate,
@@ -181,7 +181,7 @@ const partitionKeyCoversTimestamp = (
 
 const quoteJsonPathSegment = (segment: string): string => {
   const unquoted = unquoteIdentifier(segment);
-  return `\`${unquoted.replace(/\\/g, '\\\\').replace(/`/g, '``')}\``;
+  return `\`${unquoted.replace(/`/g, '``')}\``;
 };
 
 /**
@@ -496,17 +496,7 @@ export class Metadata {
     }
 
     const column = unquoteIdentifier(keyExpression.slice(0, dotIdx));
-    // mergePath escapes a quoted segment and renderJsonStringSubcolumn escapes
-    // it again, so it is unescaped here and stays quoted.
-    const jsonPath = keyExpression
-      .slice(dotIdx + 1)
-      .split('.')
-      .map(segment =>
-        segment.length >= 2 && segment.startsWith('`') && segment.endsWith('`')
-          ? `\`${unquoteJsonSegment(segment)}\``
-          : segment,
-      )
-      .join('.');
+    const jsonPath = keyExpression.slice(dotIdx + 1);
     const columnMeta = await this.getColumn({
       databaseName,
       tableName,
