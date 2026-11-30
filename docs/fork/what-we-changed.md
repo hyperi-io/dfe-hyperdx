@@ -474,9 +474,7 @@ expects undeclared static-filter keys to persist is skipped by name in
   unit tests, so upstream's suite passes unchanged instead of us editing their
   test files to accommodate the rebrand. Mirrors
   `packages/api/jest.dfe.config.js`. The setup file is loaded by the jest config
-  rather than compiled, so no tsconfig project covers it and typed linting
-  cannot parse it. **`packages/app/eslint.config.mjs`** has one added `ignores`
-  entry for it, beside upstream's own `global-setup.js` line. The brand pin is
+  rather than compiled, so no tsconfig project covers it. The brand pin is
   read by `src/dfe/brand.tsx` (see Branding below), and a deployment never sets
   it.
 - `packages/app/src/dfe/defaultSource.ts` - which source `/search` opens on
@@ -743,17 +741,9 @@ expects undeclared static-filter keys to persist is skipped by name in
   included. The delta in **`packages/api/package.json`** is the config name on
   the `ci:int` and `dev:int` scripts, beside the `ci:unit` and `dev:unit` lines
   we already change.
-- `docker-compose.ci.yml` - the integration harness's ClickHouse and MongoDB
-  images pinned by digest, tags kept. When upstream bumps either version the
-  line conflicts: take their tag and pin its digest again.
-- `packages/api/src/fixtures.ts` - one await in `closeDB`, before the
-  `dropDatabase`: every registered model's `init()`, which is the promise of the
-  index builds `mongoose.connect` starts and never awaits. MongoDB serialises a
-  drop behind those builds. DocumentDB runs them as concurrent Postgres index
-  builds and the drop deadlocks against one
-  (`Could not acquire lock for operation due to deadlock`), which failed the
-  one-test `models/__tests__/index.int.test.ts` on `dfe-documentdb.yml` twice in
-  60 runs. A build error is swallowed there so a drop still happens, as before.
+- `docker-compose.ci.yml` - the integration harness's ClickHouse image pinned by
+  digest, tag kept. When upstream bumps the version the line conflicts: take
+  their tag and pin its digest again.
 - `.upstream-version` + `scripts/upstream-pin.py` - the upstream pin, verified
   against `git merge-base` rather than trusted
 - `security/overrides.yaml`, `security/patches/`,
@@ -823,7 +813,7 @@ expects undeclared static-filter keys to persist is skipped by name in
   whichever version is higher.
 
 - `.fork-deleted` + the deletion check in `.githooks/fork-surface-check.py` -
-  the 16 upstream workflows we do not carry. `.fork-surface` cannot cover a
+  the 17 upstream workflows we do not carry. `.fork-surface` cannot cover a
   deletion: it reads `--diff-filter=ACMR` against the merge base, where a file
   we removed is unchanged and therefore invisible, so a sync reinstates it in
   silence. The check fails when a listed path exists. The sync keeps a listed

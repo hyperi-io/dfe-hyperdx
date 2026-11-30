@@ -94,7 +94,7 @@ class RunFromAnotherCheckoutTest(unittest.TestCase):
             }
         )
         self.result = subprocess.run(
-            ["node", str(self.fork / "scripts" / "dfe-lint-ours.mjs"), "eslint"],
+            ["node", str(self.fork / "scripts" / "dfe-lint-ours.mjs"), "oxlint"],
             cwd=self.caller,
             env=env,
             capture_output=True,
@@ -112,7 +112,7 @@ class RunFromAnotherCheckoutTest(unittest.TestCase):
         self.assertEqual(self.result.returncode, 0, self.result.stderr)
         self.assertIn("upstream", git(self.fork, "remote").stdout.split())
         # Only a file list resolved against the fork reaches the per-package step.
-        self.assertIn("no changed files under an eslint-configured package", self.result.stdout)
+        self.assertIn("no changed files under an oxlint-configured package", self.result.stdout)
 
 
 if __name__ == "__main__":

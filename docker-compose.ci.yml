@@ -35,10 +35,13 @@ services:
     networks:
       - internal
   db:
-    image: mongo:5.0.32-focal@sha256:3b6c281e1c0825d34b28e503b0bc97174132a283eeb79d402bd3893944cf9fd7
-    command: --port 29999
+    image: hyperdx/documentdb:local
+    build: ./docker/documentdb
+    environment:
+      DOCDB_USER: hyperdx
+      DOCDB_PASSWORD: hyperdx
     ports:
-      - '${HDX_CI_MONGO_PORT:-39999}:29999'
+      - '127.0.0.1:${HDX_CI_MONGO_PORT:-39999}:10260'
     networks:
       - internal
 networks:

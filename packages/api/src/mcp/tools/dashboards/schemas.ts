@@ -31,7 +31,7 @@ import {
   SqlQueryDashboardFilterSchema,
   StaticListDashboardFilterSchema,
 } from '@hyperdx/common-utils/dist/types';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 import {
   getMetricSelectIssues,
@@ -781,6 +781,25 @@ export const mcpLineTileSchema = mcpTileLayoutSchema.extend({
       lineInterpolation: LineInterpolationSchema.optional().describe(
         'How points are connected: "smooth" (default), "linear", or "step".',
       ),
+      enableExemplars: z
+        .boolean()
+        .optional()
+        .describe(
+          'Overlay exemplars: markers for individual trace-linked data points. ' +
+            'Only renders on an exemplar-eligible tile — a single non-ratio ' +
+            'histogram metric series with no groupBy, aggregated with avg, min, ' +
+            'max, quantile or last_value. Not count or sum: a counted point is ' +
+            'not attributable to any one trace, so the overlay stays inert with ' +
+            'no error.',
+        ),
+      exemplarTraceSourceId: objectIdSchema
+        .optional()
+        .describe(
+          'Trace source an exemplar marker links to. Must be an existing Trace ' +
+            'source — use clickstack_list_sources and pick one whose kind is ' +
+            '"trace"; anything else is rejected on save. Defaults to the chart ' +
+            "source's linked trace source when omitted.",
+        ),
     })
     .describe('Line chart query and display settings.'),
 });
@@ -814,6 +833,25 @@ export const mcpBarTileSchema = mcpTileLayoutSchema.extend({
         .literal('stacked_bar')
         .describe('Stacked bar chart over time'),
       ...mcpStackedTimeChartConfigFields,
+      enableExemplars: z
+        .boolean()
+        .optional()
+        .describe(
+          'Overlay exemplars: markers for individual trace-linked data points. ' +
+            'Only renders on an exemplar-eligible tile — a single non-ratio ' +
+            'histogram metric series with no groupBy, aggregated with avg, min, ' +
+            'max, quantile or last_value. Not count or sum: a counted point is ' +
+            'not attributable to any one trace, so the overlay stays inert with ' +
+            'no error.',
+        ),
+      exemplarTraceSourceId: objectIdSchema
+        .optional()
+        .describe(
+          'Trace source an exemplar marker links to. Must be an existing Trace ' +
+            'source — use clickstack_list_sources and pick one whose kind is ' +
+            '"trace"; anything else is rejected on save. Defaults to the chart ' +
+            "source's linked trace source when omitted.",
+        ),
     })
     .describe('Stacked bar chart query and display settings.'),
 });
@@ -1798,13 +1836,22 @@ const mcpSqlQueryFilterSchema = z
       'ClickHouse connection the query runs on: a connection ID from ' +
         'clickstack_list_sources, or `$name` of a CONNECTION filter on this dashboard.',
     ),
+    sourceId: objectIdOrVariableReferenceSchema
+      .optional()
+      .describe(
+        'Optional log, trace, session, or metric source on the same connection. ' +
+          'Lets sqlTemplate use $__sourceTable and $__filters. Get IDs from ' +
+          'clickstack_list_sources. ' +
+          SOURCE_VARIABLE_REFERENCE_NOTE,
+      ),
     sqlTemplate: SqlQueryDashboardFilterSchema.shape.sqlTemplate.describe(
       'ClickHouse SELECT whose FIRST column becomes the dropdown values (cast to ' +
         'string; nulls and duplicates dropped; row order kept, so add ORDER BY). ' +
         'May use the time macros ($__timeFilter(<column>), $__fromTime, $__toTime) ' +
         "and other filters' variables, ideally as $__filter(<expression>, $<variableName>). " +
-        'Cannot use $__sourceTable or $__filters: the filter has no source, so name ' +
-        'tables explicitly. Example: "SELECT DISTINCT env FROM default.envs ORDER BY env".',
+        '$__sourceTable and $__filters need a sourceId; $__filters expands to the ' +
+        "dashboard's broadcast filter selections for that source. Without a sourceId, " +
+        'name tables explicitly. Example: "SELECT DISTINCT env FROM default.envs ORDER BY env".',
     ),
   })
   .describe(
@@ -1828,7 +1875,7 @@ const mcpPromqlLabelFilterSchema = z
     ),
     label: PromqlLabelDashboardFilterSchema.shape.label.describe(
       'Label whose values fill the dropdown, e.g. "job". ' +
-        'clickstack_describe_source lists the label names of a promql source.',
+        'clickstack_describe_source with metricName lists the label names of a metric in a promql source.',
     ),
     match: PromqlLabelDashboardFilterSchema.shape.match.describe(
       'Optional series selector narrowing which series the values come from, ' +
