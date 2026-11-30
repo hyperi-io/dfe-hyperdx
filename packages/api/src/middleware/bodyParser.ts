@@ -1,5 +1,6 @@
 import express from 'express';
 
+import { boundJsonBody } from '@/dfe/middleware/json-body-bound';
 import { captureProxyBody } from '@/utils/proxyBody';
 
 const bodyParsers = (limit: string) => [
@@ -10,7 +11,7 @@ const bodyParsers = (limit: string) => [
 
 // Mount after the auth check, so an anonymous caller can't make the API buffer
 // and parse 32 MB before it is rejected.
-export const parseBody = bodyParsers('32mb');
+export const parseBody = [...bodyParsers('32mb'), boundJsonBody];
 
 // For routes that take bodies before anyone is logged in (login, register).
 export const parsePublicBody = bodyParsers('100kb');
