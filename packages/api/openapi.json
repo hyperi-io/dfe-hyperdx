@@ -862,7 +862,7 @@
           "password": {
             "type": "string",
             "writeOnly": true,
-            "description": "ClickHouse password. If omitted or empty, the existing password is kept.",
+            "description": "ClickHouse password. If omitted or empty, the existing password is kept. Required when changing `host` on a connection that has a stored password.",
             "example": "my-new-secret-password"
           },
           "hyperdxSettingPrefix": {
@@ -1958,6 +1958,16 @@
             "type": "boolean",
             "description": "Only meaningful with formulas. When false, only the formula series are returned; the raw operand series are hidden.\n",
             "default": true
+          },
+          "enableExemplars": {
+            "type": "boolean",
+            "description": "Overlay exemplars: markers for individual trace-linked data points. Only renders when the tile is exemplar-eligible — a single non-ratio histogram metric series with no groupBy, aggregated with avg, min, max, quantile or last_value. Not count or sum: a counted point is not attributable to any one trace, so the overlay is accepted but stays inert.\n",
+            "default": false
+          },
+          "exemplarTraceSourceId": {
+            "type": "string",
+            "description": "ID of the Trace source an exemplar marker links to. Must exist and be a Trace source; a request naming anything else is rejected. Defaults to the chart source's linked trace source when omitted.\n",
+            "example": "65f5e4a3b9e77c001a222222"
           }
         }
       },
@@ -2035,6 +2045,16 @@
             "type": "boolean",
             "description": "Only meaningful with formulas. When false, only the formula series are returned; the raw operand series are hidden.\n",
             "default": true
+          },
+          "enableExemplars": {
+            "type": "boolean",
+            "description": "Overlay exemplars: markers for individual trace-linked data points. Only renders when the tile is exemplar-eligible — a single non-ratio histogram metric series with no groupBy, aggregated with avg, min, max, quantile or last_value. Not count or sum: a counted point is not attributable to any one trace, so the overlay is accepted but stays inert.\n",
+            "default": false
+          },
+          "exemplarTraceSourceId": {
+            "type": "string",
+            "description": "ID of the Trace source an exemplar marker links to. Must exist and be a Trace source; a request naming anything else is rejected. Defaults to the chart source's linked trace source when omitted.\n",
+            "example": "65f5e4a3b9e77c001a222222"
           }
         }
       },
@@ -4551,10 +4571,15 @@
             "description": "ClickHouse connection the query runs on: a connection ID, or\n`$name` of a CONNECTION filter on the dashboard.\n",
             "example": "65f5e4a3b9e77c001a567890"
           },
+          "sourceId": {
+            "type": "string",
+            "description": "Optional Log, Trace, Session, or Metric source on the same\nconnection, or `$name` of a DATA_SOURCE filter on this\ndashboard. Lets `sqlTemplate` use `$__sourceTable` and\n`$__filters`.\n",
+            "example": "65f5e4a3b9e77c001a345678"
+          },
           "sqlTemplate": {
             "type": "string",
             "minLength": 1,
-            "description": "Query whose first column populates the dropdown. May use the time\nmacros and other filters' variables, but not `$__sourceTable` or\n`$__filters`, since the filter has no source.\n",
+            "description": "Query whose first column populates the dropdown. May use the time\nmacros and other filters' variables. `$__sourceTable` and\n`$__filters` need a `sourceId`; `$__filters` expands to the\ndashboard's broadcast filter selections for that source.\n",
             "example": "SELECT DISTINCT env FROM default.envs ORDER BY env"
           },
           "isBroadcastEnabled": {
@@ -5650,6 +5675,24 @@
             "nullable": true,
             "example": "auto"
           },
+          "mapKeyIndexMaxParts": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many data parts are read from text indexes to discover attribute keys and filter values, chosen by mapKeyIndexPartSelection. Raise it if keys or values are missing from filters; lower it if they load slowly. Defaults to 20.",
+            "nullable": true,
+            "example": 20
+          },
+          "mapKeyIndexPartSelection": {
+            "type": "string",
+            "enum": [
+              "median",
+              "smallest",
+              "largest"
+            ],
+            "description": "Which data parts, by row count, are read from text indexes to discover attribute keys and filter values. \"median\" (the default) balances coverage and cost, \"smallest\" reads the newest unmerged parts, \"largest\" reads the most merged data.",
+            "nullable": true,
+            "example": "median"
+          },
           "highlightedTraceAttributeExpressions": {
             "type": "array",
             "description": "Expressions defining trace-level attributes which are displayed in the trace view for the selected trace.",
@@ -5909,6 +5952,24 @@
             "description": "Controls whether lucene rendering uses ClickHouse text indices via hasAllTokens() against the implicit column. \"auto\" detects a covering index at query time, \"enabled\" forces text index usage, \"disabled\" forces a LIKE/hasToken fallback.",
             "nullable": true,
             "example": "auto"
+          },
+          "mapKeyIndexMaxParts": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many data parts are read from text indexes to discover attribute keys and filter values, chosen by mapKeyIndexPartSelection. Raise it if keys or values are missing from filters; lower it if they load slowly. Defaults to 20.",
+            "nullable": true,
+            "example": 20
+          },
+          "mapKeyIndexPartSelection": {
+            "type": "string",
+            "enum": [
+              "median",
+              "smallest",
+              "largest"
+            ],
+            "description": "Which data parts, by row count, are read from text indexes to discover attribute keys and filter values. \"median\" (the default) balances coverage and cost, \"smallest\" reads the newest unmerged parts, \"largest\" reads the most merged data.",
+            "nullable": true,
+            "example": "median"
           },
           "highlightedTraceAttributeExpressions": {
             "type": "array",
@@ -7153,6 +7214,173 @@
         }
       }
     },
+    "/api/v2/alerts/{id}/silenced": {
+      "post": {
+        "summary": "Silence Alert",
+        "description": "Silences an alert until the given time. Notifications are suppressed while the alert is silenced.",
+        "operationId": "silenceAlert",
+        "tags": [
+          "Alerts"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Alert ID",
+            "example": "65f5e4a3b9e77c001a123456"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "mutedUntil"
+                ],
+                "properties": {
+                  "mutedUntil": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "ISO 8601 timestamp, in the future, until which the alert is silenced.",
+                    "example": "2026-01-01T00:00:00.000Z"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successfully silenced alert",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertResponseEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, such as a mutedUntil in the past",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Alert not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Unsilence Alert",
+        "description": "Clears the silence on an alert so notifications resume",
+        "operationId": "unsilenceAlert",
+        "tags": [
+          "Alerts"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Alert ID",
+            "example": "65f5e4a3b9e77c001a123456"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successfully unsilenced alert",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertResponseEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, such as a malformed alert ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Alert not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v2/charts/series": {
       "post": {
         "summary": "Query Chart Series Data",
@@ -7564,7 +7792,7 @@
       },
       "put": {
         "summary": "Update Connection",
-        "description": "Updates an existing ClickHouse connection.\n\nField semantics: if `password` is omitted or empty the existing\npassword is kept. `hyperdxSettingPrefix` is cleared when set to null\nor an empty string, and `prometheusEndpoint` is cleared when set to\nnull; both are kept unchanged when omitted.\n",
+        "description": "Updates an existing ClickHouse connection.\n\nField semantics: if `password` is omitted or empty the existing\npassword is kept, except when `host` changes: moving a connection\nthat has a stored password to a different host requires sending the\npassword, otherwise the request fails with 400. For a Prometheus\nendpoint (`isPrometheusEndpoint: true`), which doesn't use the stored\npassword, it is cleared instead. `hyperdxSettingPrefix` is cleared when set to null\nor an empty string, and `prometheusEndpoint` is cleared when set to\nnull; both are kept unchanged when omitted.\n",
         "operationId": "updateConnection",
         "tags": [
           "Connections"

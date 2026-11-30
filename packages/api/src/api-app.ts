@@ -22,6 +22,7 @@ import queryExportRouter from './dfe/routers/query-export';
 import shippedDashboardsRouter from './dfe/routers/shipped-dashboards';
 import mcpRouter from './mcp/app';
 import { isUserAuthenticated } from './middleware/auth';
+import { parseBody } from './middleware/bodyParser';
 import defaultCors from './middleware/cors';
 import { appErrorHandler } from './middleware/error';
 import routers from './routers/api';
@@ -37,7 +38,6 @@ import usageStats from './tasks/usageStats';
 import { registerAITelemetry } from './utils/aiTelemetry';
 import logger, { expressLogger } from './utils/logger';
 import passport from './utils/passport';
-import { captureProxyBody } from './utils/proxyBody';
 
 registerAITelemetry();
 
@@ -78,15 +78,6 @@ app.use(compression());
 // scrapes are unauthenticated -- they must not hit passport or isUserAuthenticated.
 mountObservability(app);
 
-app.use(express.json({ limit: '32mb', verify: captureProxyBody }));
-app.use(express.text({ limit: '32mb', verify: captureProxyBody }));
-app.use(
-  express.urlencoded({
-    extended: false,
-    limit: '32mb',
-    verify: captureProxyBody,
-  }),
-);
 app.use(session(sess));
 
 if (!config.IS_LOCAL_APP_MODE) {
@@ -151,13 +142,14 @@ app.use('/', routers.rootRouter);
 app.use('/mcp', requireServicePrincipal, mcpRouter);
 
 // PRIVATE ROUTES
-app.use('/ai', isUserAuthenticated, routers.aiRouter);
+app.use('/ai', isUserAuthenticated, parseBody, routers.aiRouter);
 // DFE: admin surfaces (alerts, team, webhooks, connections, sources) are
 // engine-only. requireServicePrincipal is a no-op when DFE auth is off.
 app.use(
   '/alerts',
   isUserAuthenticated,
   requireServicePrincipal,
+  parseBody,
   routers.alertsRouter,
 );
 // DFE: provisioned dashboards are owned by the release and replaced on upgrade,
@@ -166,13 +158,14 @@ app.use(
   '/dashboards',
   isUserAuthenticated,
   blockProvisionedWrites,
+  parseBody,
   routers.dashboardRouter,
 );
 // DFE: minting a personal access key is an admin action, and the key only opens the engine-only /api/v2 and /mcp.
 app.use('/me/accessKey', isUserAuthenticated, requireServicePrincipal);
 // /me embeds the caller's team record, stripped the same way as /team below.
 app.use('/me', stripMeTeamAdminFields);
-app.use('/me', isUserAuthenticated, routers.meRouter);
+app.use('/me', isUserAuthenticated, parseBody, routers.meRouter);
 // /team is READ-open to a member for the team record alone, with the API key and
 // the auth-method policy stripped; everything else on the surface stays
 // engine-only.
@@ -180,12 +173,14 @@ app.use(
   '/team',
   isUserAuthenticated,
   allowTeamReadElseServicePrincipal,
+  parseBody,
   routers.teamRouter,
 );
 app.use(
   '/webhooks',
   isUserAuthenticated,
   requireServicePrincipal,
+  parseBody,
   routers.webhooksRouter,
 );
 // /connections is READ-open to a human (the embedded search UI lists its team's
@@ -196,6 +191,7 @@ app.use(
   '/connections',
   isUserAuthenticated,
   allowReadElseServicePrincipal,
+  parseBody,
   connectionsRouter,
 );
 // /sources is READ-open to a human (the embedded search UI lists its own team's
@@ -204,22 +200,35 @@ app.use(
   '/sources',
   isUserAuthenticated,
   allowReadElseServicePrincipal,
+  parseBody,
   sourcesRouter,
 );
-app.use('/saved-search', isUserAuthenticated, savedSearchRouter);
-app.use('/favorites', isUserAuthenticated, favoritesRouter);
-app.use('/pinned-filters', isUserAuthenticated, pinnedFiltersRouter);
+app.use('/saved-search', isUserAuthenticated, parseBody, savedSearchRouter);
+app.use('/favorites', isUserAuthenticated, parseBody, favoritesRouter);
+app.use('/pinned-filters', isUserAuthenticated, parseBody, pinnedFiltersRouter);
 // DFE: the connection tester sub-route is admin; the rest of the proxy stays open.
 app.use(
   '/clickhouse-proxy',
   isUserAuthenticated,
   blockClickhouseProxyTest,
   dropClientCredentials,
+  parseBody,
   clickhouseProxyRouter,
 );
-app.use('/iac', isUserAuthenticated, requireServicePrincipal, iacRouter);
+app.use(
+  '/iac',
+  isUserAuthenticated,
+  requireServicePrincipal,
+  parseBody,
+  iacRouter,
+);
 if (config.IS_PROMQL_ENABLED) {
-  app.use('/v1/prometheus', isUserAuthenticated, routers.prometheusRouter);
+  app.use(
+    '/v1/prometheus',
+    isUserAuthenticated,
+    parseBody,
+    routers.prometheusRouter,
+  );
 }
 
 // --- DFE ROUTES START ---
@@ -230,11 +239,12 @@ app.use(
   '/dfe/sources',
   isUserAuthenticated,
   requireServicePrincipal,
+  parseBody,
   dfeSourcesRouter,
 );
-app.use('/dfe', isUserAuthenticated, queryExportRouter);
+app.use('/dfe', isUserAuthenticated, parseBody, queryExportRouter);
 // DFE: restoring the shipped dashboard set follows team membership, as delete does.
-app.use('/dfe', isUserAuthenticated, shippedDashboardsRouter);
+app.use('/dfe', isUserAuthenticated, parseBody, shippedDashboardsRouter);
 // --- DFE ROUTES END ---
 // ---------------------------------------------------------------------
 

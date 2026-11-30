@@ -16,10 +16,10 @@
 # upstream: none - still present on hyperdxio/hyperdx main
 # added:    2026-11-28
 diff --git a/packages/app/src/utils.ts b/packages/app/src/utils.ts
-index 7cdbf972c..c5e53b1aa 100644
+index 3aff23fcb..f76d1cb91 100644
 --- a/packages/app/src/utils.ts
 +++ b/packages/app/src/utils.ts
-@@ -9,6 +9,7 @@ import {
+@@ -10,6 +10,7 @@ import {
    unquoteIdentifier,
  } from '@hyperdx/common-utils/dist/core/metadata';
  import { splitAndTrimWithBracket } from '@hyperdx/common-utils/dist/core/utils';
@@ -27,20 +27,18 @@ index 7cdbf972c..c5e53b1aa 100644
  import {
    CATEGORICAL_PALETTE_TOKENS,
    ChartPaletteToken,
-@@ -1181,12 +1182,7 @@ export const mergePath = (
+@@ -1193,10 +1194,7 @@ export const mergePath = (
+       if (arrayIndexes?.has(i + 1) && /^\d+$/.test(v)) {
+         return `${expr}[${Number(v) + 1}]`;
+       }
+-      const quoted = v
+-        .split('.')
+-        .map(v => (v.startsWith('`') && v.endsWith('`') ? v : `\`${v}\``))
+-        .join('.');
++      const quoted = v.split('.').map(quoteJsonSegment).join('.');
+       return `${expr}.${quoted}`;
+     }, key);
    }
-   if (jsonColumns.includes(key)) {
-     return `${key}.${rest
--      .map(v =>
--        v
--          .split('.')
--          .map(v => (v.startsWith('`') && v.endsWith('`') ? v : `\`${v}\``))
--          .join('.'),
--      )
-+      .map(v => v.split('.').map(quoteJsonSegment).join('.'))
-       .join('.')}`;
-   }
-   if (mapColumns.includes(key)) {
 diff --git a/packages/common-utils/src/core/metadata.ts b/packages/common-utils/src/core/metadata.ts
 index 3125e57ce..ab75f381b 100644
 --- a/packages/common-utils/src/core/metadata.ts

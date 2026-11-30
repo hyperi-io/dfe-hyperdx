@@ -49,13 +49,20 @@ import {
   zAlertChannels,
 } from '@hyperdx/common-utils/dist/types';
 import { Types } from 'mongoose';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 import { AlertSource } from '@/models/alert';
 
 export const objectIdSchema = z.string().refine(val => {
   return Types.ObjectId.isValid(val);
 }, 'Invalid ObjectId');
+
+export const mutedUntilSchema = z
+  .string()
+  .datetime({ offset: true })
+  .refine(val => new Date(val) > new Date(), {
+    message: 'mutedUntil must be in the future',
+  });
 
 /**
  * A source or connection field: an ObjectId, or a `$name` reference to the
@@ -207,11 +214,14 @@ const externalPromqlLabelFilterShape = PromqlLabelDashboardFilterSchema.omit({
   isVariableEnabled: z.literal(true).default(true),
 });
 
-// `connectionId` rather than `connection`, matching raw SQL tiles.
+// `connectionId`/`sourceId` rather than `connection`/`source`, matching raw SQL
+// tiles.
 const externalSqlQueryFilterShape = SqlQueryDashboardFilterSchema.omit({
   connection: true,
+  source: true,
 }).extend({
   connectionId: objectIdOrVariableReferenceSchema,
+  sourceId: objectIdOrVariableReferenceSchema.optional(),
   isBroadcastEnabled: z.literal(false).default(false),
   isVariableEnabled: z.literal(true).default(true),
 });
@@ -428,6 +438,11 @@ const externalDashboardTimeChartConfigSchema = z.object({
   numberFormat: NumberFormatSchema.optional(),
   formulas: externalFormulasSchema,
   showOperandSeries: externalShowOperandSeriesSchema,
+  // Exemplar overlay (trace-linked markers). Rendering additionally requires an
+  // exemplar-eligible shape — single non-ratio histogram series, no group by —
+  // so setting this on an ineligible tile is inert rather than an error.
+  enableExemplars: z.boolean().optional(),
+  exemplarTraceSourceId: objectIdSchema.optional(),
 });
 
 const externalDashboardLineChartConfigSchema =

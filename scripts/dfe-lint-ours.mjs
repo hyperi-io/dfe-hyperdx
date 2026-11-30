@@ -11,7 +11,7 @@
 // actually touched. An untouched upstream file can never appear in it, so the
 // gate stays correct after every upstream sync with no list to maintain.
 //
-// Usage: node scripts/dfe-lint-ours.mjs <eslint|prettier>
+// Usage: node scripts/dfe-lint-ours.mjs <oxlint|oxfmt>
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -27,9 +27,9 @@ const REPO_ROOT = path.resolve(
   '..',
 );
 
-const ESLINT_EXTS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs']);
-const PRETTIER_EXTS = new Set([
-  ...ESLINT_EXTS,
+const OXLINT_EXTS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs']);
+const OXFMT_EXTS = new Set([
+  ...OXLINT_EXTS,
   '.json',
   '.md',
   '.yml',
@@ -89,12 +89,12 @@ function run(cmd, args, cwd) {
 }
 
 const tool = process.argv[2];
-if (tool !== 'eslint' && tool !== 'prettier') {
-  console.error('usage: dfe-lint-ours.mjs <eslint|prettier>');
+if (tool !== 'oxlint' && tool !== 'oxfmt') {
+  console.error('usage: dfe-lint-ours.mjs <oxlint|oxfmt>');
   process.exit(2);
 }
 
-const exts = tool === 'eslint' ? ESLINT_EXTS : PRETTIER_EXTS;
+const exts = tool === 'oxlint' ? OXLINT_EXTS : OXFMT_EXTS;
 const files = changedFiles().filter(
   f => exts.has(path.extname(f)) && existsSync(path.join(REPO_ROOT, f)),
 );
@@ -107,34 +107,38 @@ if (files.length === 0) {
 }
 
 let status = 0;
-if (tool === 'prettier') {
-  console.log(`dfe-lint-ours: prettier --check over ${files.length} files`);
-  status = run('yarn', ['prettier', '--check', ...files], REPO_ROOT);
+if (tool === 'oxfmt') {
+  console.log(`dfe-lint-ours: oxfmt --check over ${files.length} files`);
+  status = run(
+    'yarn',
+    ['oxfmt', '--check', '--no-error-on-unmatched-pattern', ...files],
+    REPO_ROOT,
+  );
 } else {
-  // Flat eslint configs live per package and do not cascade from the repo
-  // root, so group the files by the package that owns them and run eslint
+  // Each package carries its own .oxlintrc.json and its tsconfig for typed
+  // rules, so group the files by the package that owns them and run oxlint
   // from each package directory. Files outside any configured package are
-  // covered by prettier only.
+  // covered by oxfmt only.
   const byPkg = new Map();
   for (const f of files) {
     const m = f.match(/^(packages\/[^/]+)\//);
     if (!m) continue;
     const pkg = m[1];
-    if (!existsSync(path.join(REPO_ROOT, pkg, 'eslint.config.mjs'))) continue;
+    if (!existsSync(path.join(REPO_ROOT, pkg, '.oxlintrc.json'))) continue;
     if (!byPkg.has(pkg)) byPkg.set(pkg, []);
     byPkg.get(pkg).push(path.relative(pkg, f));
   }
   if (byPkg.size === 0) {
     console.log(
-      'dfe-lint-ours: no changed files under an eslint-configured package -- pass',
+      'dfe-lint-ours: no changed files under an oxlint-configured package -- pass',
     );
     process.exit(0);
   }
   for (const [pkg, pkgFiles] of byPkg) {
-    console.log(`dfe-lint-ours: eslint ${pkgFiles.length} files in ${pkg}`);
+    console.log(`dfe-lint-ours: oxlint ${pkgFiles.length} files in ${pkg}`);
     const st = run(
       'yarn',
-      ['exec', 'eslint', '--no-warn-ignored', ...pkgFiles],
+      ['run', '-T', 'oxlint', ...pkgFiles],
       path.join(REPO_ROOT, pkg),
     );
     if (st !== 0) status = st;
