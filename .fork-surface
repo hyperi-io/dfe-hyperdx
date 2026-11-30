@@ -11,11 +11,8 @@
 # deliberate act - do it in the same commit that documents the delta in docs/fork/what-we-changed.md.
 #
 # Formatting is NOT a reason to be on this list. If a gate wants an upstream
-# file reformatted, exclude the path from the tool (.prettierignore) instead.
-# The one unavoidable case: packages/{api,app} run prettier THROUGH eslint
-# (eslint-plugin-prettier), and nx runs eslint per package so the repo-root
-# .prettierignore is not seen - files there that we already modify stay
-# formatted, which costs no new surface.
+# file reformatted, exclude the path from the tool (.oxfmtrc.json
+# ignorePatterns) instead.
 #
 # A TEST FILE is not a reason either. Our assertions go in a dfe/__tests__/
 # directory - upstream test files churn harder than almost anything else, and a
@@ -36,8 +33,6 @@
 # One added line routing yarn.lock to the merge driver - see docs/fork/what-we-changed.md.
 .gitattributes
 .gitignore
-.prettierignore
-.prettierrc
 .yarnrc.yml
 # Agent entrypoint. Upstream ships a one-line CLAUDE.md ("@AGENTS.md"); we
 # prepend the fork's governing rerere rule above it so it is unmissable at the
@@ -67,14 +62,10 @@ packages/api/src/api-app.ts
 # runs one team per deployment and reads the first; DFE runs one per org - see
 # docs/fork/what-we-changed.md.
 packages/api/src/controllers/team.ts
-# One await in closeDB: the drop waits for the index builds connect() started,
-# which deadlock against it on DocumentDB - see docs/fork/what-we-changed.md.
-packages/api/src/fixtures.ts
 packages/api/src/tasks/provisionDashboards/index.ts
 packages/app/.env.development
 packages/app/.storybook/public/mockServiceWorker.js
 packages/app/CHANGELOG.md
-packages/app/eslint.config.mjs
 packages/app/next.config.mjs
 packages/app/package.json
 packages/app/pages/_app.tsx

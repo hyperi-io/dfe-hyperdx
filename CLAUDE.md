@@ -91,8 +91,8 @@ need migrating.
    or lint `--fix` is the worst case for rerere: it rewrites lines we do not
    own, so upstream's next change to that file no longer matches the recorded
    conflict preimage and you get a FRESH hand-resolve every sync, forever.
-   Prefer excluding upstream paths from the tool (`.prettierignore`, eslint
-   ignores) over reformatting them to satisfy a gate.
+   Prefer excluding upstream paths from the tool (`.oxfmtrc.json`
+   ignorePatterns, oxlint ignores) over reformatting them to satisfy a gate.
 
 4. **`git rerere` is enabled** (`rerere.enabled` + `rerere.autoupdate`). It
    replays a recorded resolution ONLY when the conflict preimage matches

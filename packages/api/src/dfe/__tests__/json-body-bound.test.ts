@@ -4,9 +4,10 @@
  * zod 3 walks every array element and record key even after a `.max()` fails,
  * so one wide body is enough to exhaust the API's heap. Carried as
  * security/patches/0004-json-body-bound.patch, which mounts the guard in
- * api-app.ts. The routes are rebuilt here around the schemas they validate
- * with, because api-app.ts opens a Mongo session store at import, so the
- * source-text assertion is what ties these tests to the shipped mount.
+ * parseBody (middleware/bodyParser.ts). The routes are rebuilt here around the
+ * schemas they validate with, because api-app.ts opens a Mongo session store
+ * at import, so the source-text assertion is what ties these tests to the
+ * shipped mount.
  */
 import {
   DashboardWithoutIdSchema,
@@ -19,7 +20,7 @@ import express from 'express';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import request from 'supertest';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 import {
   boundJsonBody,
@@ -27,7 +28,7 @@ import {
   MAX_JSON_OBJECT_MEMBERS,
 } from '@/dfe/middleware/json-body-bound';
 
-const API_APP = join(__dirname, '..', '..', 'api-app.ts');
+const BODY_PARSER = join(__dirname, '..', '..', 'middleware', 'bodyParser.ts');
 const SHIPPED = join(
   __dirname,
   'fixtures',
@@ -69,17 +70,17 @@ const repeat = (element: string, count: number) =>
 const records = (count: number) =>
   Array.from({ length: count }, (_, i) => `"k${i}":["v"]`).join(',');
 
-describe('api-app.ts mounts the bound', () => {
-  const source = readFileSync(API_APP, 'utf8');
+describe('bodyParser.ts mounts the bound', () => {
+  const source = readFileSync(BODY_PARSER, 'utf8');
 
-  test('after the JSON parser and before every router', () => {
-    const json = source.indexOf('app.use(express.json(');
-    const bound = source.indexOf('app.use(boundJsonBody);');
-    const firstRouter = source.indexOf("app.use('/', routers.rootRouter);");
+  test('at the end of parseBody, after the 32mb body parsers', () => {
+    const json = source.indexOf('express.json(');
+    const mount = source.indexOf(
+      "export const parseBody = [...bodyParsers('32mb'), boundJsonBody];",
+    );
 
     expect(json).toBeGreaterThan(-1);
-    expect(bound).toBeGreaterThan(json);
-    expect(firstRouter).toBeGreaterThan(bound);
+    expect(mount).toBeGreaterThan(json);
   });
 });
 

@@ -3242,6 +3242,95 @@ describe('External API v2 Dashboards - new format', () => {
       );
     });
 
+    // `exemplarTraceSourceId` is where a marker's "view trace" link points, so a
+    // well-formed id for the wrong kind of source saves a tile whose markers all
+    // lead nowhere. Format validation alone cannot catch that.
+    it('rejects an exemplarTraceSourceId that is not a Trace source', async () => {
+      const response = await authRequest('post', BASE_URL)
+        .send({
+          name: 'Dashboard with exemplars on a metric trace source',
+          tiles: [
+            {
+              name: 'Latency',
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 3,
+              config: {
+                displayType: 'line',
+                sourceId: metricSource._id.toString(),
+                select: [{ aggFn: 'avg', valueExpression: 'Duration' }],
+                enableExemplars: true,
+                exemplarTraceSourceId: metricSource._id.toString(),
+              },
+            },
+          ],
+          tags: [],
+        })
+        .expect(400);
+
+      expect(response.body.message).toContain(
+        'exemplarTraceSourceId must reference a Trace source',
+      );
+    });
+
+    it('rejects an exemplarTraceSourceId for a source that does not exist', async () => {
+      const response = await authRequest('post', BASE_URL)
+        .send({
+          name: 'Dashboard with exemplars on a missing source',
+          tiles: [
+            {
+              name: 'Latency',
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 3,
+              config: {
+                displayType: 'line',
+                sourceId: metricSource._id.toString(),
+                select: [{ aggFn: 'avg', valueExpression: 'Duration' }],
+                enableExemplars: true,
+                exemplarTraceSourceId: new ObjectId().toString(),
+              },
+            },
+          ],
+          tags: [],
+        })
+        .expect(400);
+
+      expect(response.body.message).toContain('Could not find');
+    });
+
+    it('accepts an exemplarTraceSourceId pointing at a Trace source', async () => {
+      const response = await authRequest('post', BASE_URL)
+        .send({
+          name: 'Dashboard with exemplars',
+          tiles: [
+            {
+              name: 'Latency',
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 3,
+              config: {
+                displayType: 'line',
+                sourceId: metricSource._id.toString(),
+                select: [{ aggFn: 'avg', valueExpression: 'Duration' }],
+                enableExemplars: true,
+                exemplarTraceSourceId: traceSource._id.toString(),
+              },
+            },
+          ],
+          tags: [],
+        })
+        .expect(200);
+
+      expect(response.body.data.tiles[0].config).toMatchObject({
+        enableExemplars: true,
+        exemplarTraceSourceId: traceSource._id.toString(),
+      });
+    });
+
     it('round-trips a heatmap tile with only required fields', async () => {
       // Covers the minimal payload path: countExpression, heatmapScaleType,
       // where, whereLanguage, and numberFormat are all omitted on the
@@ -3326,7 +3415,7 @@ describe('External API v2 Dashboards - new format', () => {
         response.body.data.id,
       ).lean();
 
-      expect((dashboardInDb!.tiles[0].config as any).where).toBe('');
+      expect(dashboardInDb!.tiles[0].config).toHaveProperty('where', '');
     });
 
     it('persists select-item where as empty string when omitted', async () => {
@@ -3355,9 +3444,10 @@ describe('External API v2 Dashboards - new format', () => {
         response.body.data.id,
       ).lean();
 
-      expect(
-        (dashboardInDb!.tiles[0].config as any).select[0].aggCondition,
-      ).toBe('');
+      expect(dashboardInDb!.tiles[0].config).toHaveProperty(
+        ['select', 0, 'aggCondition'],
+        '',
+      );
     });
 
     it('does not silently downgrade a corrupted heatmap to line on GET', async () => {
@@ -5878,6 +5968,146 @@ describe('External API v2 Dashboards - new format', () => {
         })
         .expect(200);
     });
+
+    // Same reasoning as the heatmap case above: the trace source can be deleted
+    // or change kind long after the tile was accepted, and an optional marker
+    // link target must not make the whole dashboard unsaveable for edits made
+    // elsewhere on it.
+    it('does not re-validate the exemplar trace source for unchanged tiles', async () => {
+      const createResponse = await authRequest('post', BASE_URL)
+        .send({
+          name: 'Exemplar PUT scoping test',
+          tiles: [
+            {
+              name: 'Latency',
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 3,
+              config: {
+                displayType: 'line',
+                sourceId: metricSource._id.toString(),
+                select: [{ aggFn: 'avg', valueExpression: 'Duration' }],
+                enableExemplars: true,
+                exemplarTraceSourceId: traceSource._id.toString(),
+              },
+            },
+            {
+              name: 'Other line tile',
+              x: 6,
+              y: 0,
+              w: 6,
+              h: 3,
+              config: {
+                displayType: 'line',
+                sourceId: traceSource._id.toString(),
+                select: [{ aggFn: 'count', where: '' }],
+              },
+            },
+          ],
+          tags: [],
+        })
+        .expect(200);
+
+      const dashboardId = createResponse.body.data.id;
+      const exemplarTile = createResponse.body.data.tiles.find(
+        (t: { name: string }) => t.name === 'Latency',
+      );
+      const otherTile = createResponse.body.data.tiles.find(
+        (t: { name: string }) => t.name === 'Other line tile',
+      );
+
+      // The trace source stops being a Trace source after the fact. Written
+      // straight to the collection for the same reason the heatmap test does.
+      await Source.collection.updateOne(
+        { _id: traceSource._id },
+        { $set: { kind: SourceKind.Log } },
+      );
+
+      await authRequest('put', `${BASE_URL}/${dashboardId}`)
+        .send({
+          name: 'Exemplar PUT scoping test - renamed',
+          tiles: [
+            { ...exemplarTile },
+            {
+              ...otherTile,
+              name: 'Other line tile, edited',
+              config: {
+                ...otherTile.config,
+                select: [{ aggFn: 'count', where: 'level:error' }],
+              },
+            },
+          ],
+          tags: [],
+        })
+        .expect(200);
+    });
+
+    // Deletion, not just a kind change. These were split for a while: the kind
+    // gate was exempted for unchanged tiles and the existence check was not, so
+    // deleting the source still wedged every later save. Only the exemplar
+    // reference dangles here — both tiles sit on a source that still exists, so a
+    // rejection could only come from the exemplar check.
+    it('does not re-validate a deleted exemplar trace source for unchanged tiles', async () => {
+      const createResponse = await authRequest('post', BASE_URL)
+        .send({
+          name: 'Exemplar deletion scoping test',
+          tiles: [
+            {
+              name: 'Latency',
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 3,
+              config: {
+                displayType: 'line',
+                sourceId: metricSource._id.toString(),
+                select: [{ aggFn: 'avg', valueExpression: 'Duration' }],
+                enableExemplars: true,
+                exemplarTraceSourceId: traceSource._id.toString(),
+              },
+            },
+            {
+              name: 'Other line tile',
+              x: 6,
+              y: 0,
+              w: 6,
+              h: 3,
+              config: {
+                displayType: 'line',
+                sourceId: metricSource._id.toString(),
+                select: [{ aggFn: 'avg', valueExpression: 'Duration' }],
+              },
+            },
+          ],
+          tags: [],
+        })
+        .expect(200);
+
+      const dashboardId = createResponse.body.data.id;
+      const exemplarTile = createResponse.body.data.tiles.find(
+        (t: { name: string }) => t.name === 'Latency',
+      );
+      const otherTile = createResponse.body.data.tiles.find(
+        (t: { name: string }) => t.name === 'Other line tile',
+      );
+
+      await Source.collection.deleteOne({ _id: traceSource._id });
+
+      await authRequest('put', `${BASE_URL}/${dashboardId}`)
+        .send({
+          name: 'Exemplar deletion scoping test - renamed',
+          tiles: [
+            { ...exemplarTile },
+            {
+              ...otherTile,
+              name: 'Other line tile, edited',
+            },
+          ],
+          tags: [],
+        })
+        .expect(200);
+    });
   });
 
   // The create and update body schemas share these filter validations but take
@@ -6362,9 +6592,128 @@ describe('External API v2 Dashboards - new format', () => {
         ['broadcast enabled', { isBroadcastEnabled: true }],
         ['not variable-enabled', { isVariableEnabled: false }],
         ['no SQL', { sqlTemplate: '' }],
-        ['a source', { sourceId: new ObjectId().toString() }],
+        [
+          'a source that does not exist',
+          { sourceId: new ObjectId().toString() },
+        ],
       ])('rejects a SQL query filter with %s', async (_label, overrides) => {
         await expectFilters([sqlFilterInput(overrides)], 400);
+      });
+
+      it('accepts a SQL query filter with a source and round-trips it through GET', async () => {
+        const sqlTemplate =
+          'SELECT DISTINCT ServiceName FROM $__sourceTable WHERE $__filters';
+        const response = await sendFilters([
+          sqlFilterInput({ sourceId: traceSource._id.toString(), sqlTemplate }),
+        ]);
+        expect(response.status).toBe(200);
+
+        const [filter] = response.body.data.filters;
+        expect(filter).toMatchObject({
+          type: 'SQL_QUERY',
+          connectionId: connection._id.toString(),
+          sourceId: traceSource._id.toString(),
+          sqlTemplate,
+        });
+        expect(filter).not.toHaveProperty('source');
+
+        const getResponse = await authRequest(
+          'get',
+          `${BASE_URL}/${response.body.data.id}`,
+        ).expect(200);
+        expect(getResponse.body.data.filters).toEqual(
+          response.body.data.filters,
+        );
+      });
+
+      it('rejects a PromQL source', async () => {
+        const response = await sendFilters([
+          sqlFilterInput({ sourceId: promqlSource._id.toString() }),
+        ]);
+
+        expect(response.status).toBe(400);
+        expect(response.body.message).toContain(promqlSource._id.toString());
+      });
+
+      it('rejects a source on a different connection', async () => {
+        const otherConnection = await Connection.create({
+          team: team._id,
+          name: 'Other',
+          host: config.CLICKHOUSE_HOST,
+          username: config.CLICKHOUSE_USER,
+          password: config.CLICKHOUSE_PASSWORD,
+        });
+
+        const response = await sendFilters([
+          sqlFilterInput({
+            connectionId: otherConnection._id.toString(),
+            sourceId: traceSource._id.toString(),
+          }),
+        ]);
+
+        expect(response.status).toBe(400);
+        expect(response.body.message).toContain(traceSource._id.toString());
+      });
+
+      const connectionVariableInput = {
+        id: new ObjectId().toString(),
+        type: 'CONNECTION',
+        name: 'Connection',
+        variableName: 'conn',
+      };
+
+      it('accepts a source with a connection variable', async () => {
+        const response = await sendFilters([
+          connectionVariableInput,
+          sqlFilterInput({
+            connectionId: '$conn',
+            sourceId: traceSource._id.toString(),
+          }),
+        ]);
+
+        expect(response.status).toBe(200);
+        expect(response.body.data.filters[1]).toMatchObject({
+          connectionId: '$conn',
+          sourceId: traceSource._id.toString(),
+        });
+      });
+
+      it('accepts a data source variable and round-trips it through GET', async () => {
+        const response = await sendFilters([
+          connectionVariableInput,
+          {
+            id: new ObjectId().toString(),
+            type: 'DATA_SOURCE',
+            name: 'Traces source',
+            variableName: 'traces',
+            allowedSourceKinds: [SourceKind.Trace],
+          },
+          sqlFilterInput({ connectionId: '$conn', sourceId: '$traces' }),
+        ]);
+        expect(response.status).toBe(200);
+        expect(response.body.data.filters[2]).toMatchObject({
+          connectionId: '$conn',
+          sourceId: '$traces',
+        });
+
+        const getResponse = await authRequest(
+          'get',
+          `${BASE_URL}/${response.body.data.id}`,
+        ).expect(200);
+        expect(getResponse.body.data.filters).toEqual(
+          response.body.data.filters,
+        );
+      });
+
+      it('rejects a reference to an unknown data source variable', async () => {
+        const response = await sendFilters([
+          sqlFilterInput({ sourceId: '$traces' }),
+        ]);
+
+        expect(response.status).toBe(400);
+        expect(JSON.stringify(response.body)).toMatch(
+          /does not name a data source variable/,
+        );
       });
     });
 
@@ -6647,6 +6996,105 @@ describe('External API v2 Dashboards - new format', () => {
           "Unrecognized key(s) in object: 'label'",
         );
       });
+    });
+  });
+
+  describe('exemplar settings enabled on an existing tile', () => {
+    // The unchanged-tile exemption keys on the source id, but an id nobody was
+    // following is not the same as one about to draw markers: while exemplars
+    // were off the source could have been deleted or stopped being a Trace
+    // source with no effect at all.
+    it('validates the trace source when exemplars are switched on', async () => {
+      const createResponse = await authRequest('post', BASE_URL)
+        .send({
+          name: 'Exemplar enable test',
+          tiles: [
+            {
+              name: 'Latency',
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 3,
+              config: {
+                displayType: 'line',
+                sourceId: metricSource._id.toString(),
+                select: [{ aggFn: 'avg', valueExpression: 'Duration' }],
+                enableExemplars: false,
+                exemplarTraceSourceId: traceSource._id.toString(),
+              },
+            },
+          ],
+          tags: [],
+        })
+        .expect(200);
+
+      const dashboardId = createResponse.body.data.id;
+      const tile = createResponse.body.data.tiles[0];
+
+      // The source stops being a Trace source while nothing was following it.
+      await Source.collection.updateOne(
+        { _id: traceSource._id },
+        { $set: { kind: SourceKind.Log } },
+      );
+
+      const response = await authRequest('put', `${BASE_URL}/${dashboardId}`)
+        .send({
+          name: 'Exemplar enable test',
+          tiles: [
+            {
+              ...tile,
+              config: { ...tile.config, enableExemplars: true },
+            },
+          ],
+          tags: [],
+        })
+        .expect(400);
+
+      expect(response.body.message).toContain(
+        'exemplarTraceSourceId must reference a Trace source',
+      );
+    });
+
+    it('still exempts a tile whose exemplars were already on', async () => {
+      const createResponse = await authRequest('post', BASE_URL)
+        .send({
+          name: 'Exemplar already-on test',
+          tiles: [
+            {
+              name: 'Latency',
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 3,
+              config: {
+                displayType: 'line',
+                sourceId: metricSource._id.toString(),
+                select: [{ aggFn: 'avg', valueExpression: 'Duration' }],
+                enableExemplars: true,
+                exemplarTraceSourceId: traceSource._id.toString(),
+              },
+            },
+          ],
+          tags: [],
+        })
+        .expect(200);
+
+      const dashboardId = createResponse.body.data.id;
+      const tile = createResponse.body.data.tiles[0];
+
+      await Source.collection.updateOne(
+        { _id: traceSource._id },
+        { $set: { kind: SourceKind.Log } },
+      );
+
+      // enableExemplars stays true, so this is the exemption, not the transition.
+      await authRequest('put', `${BASE_URL}/${dashboardId}`)
+        .send({
+          name: 'Exemplar already-on test - renamed',
+          tiles: [{ ...tile }],
+          tags: [],
+        })
+        .expect(200);
     });
   });
 

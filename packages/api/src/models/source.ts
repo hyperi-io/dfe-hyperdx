@@ -1,6 +1,7 @@
 import {
   BaseSourceSchema,
   LogSourceSchema,
+  MapKeyIndexPartSelection,
   MetricsDataType,
   MetricSourceSchema,
   PROMQL_SOURCE_BACKENDS,
@@ -12,7 +13,7 @@ import {
   UseTextIndex,
 } from '@hyperdx/common-utils/dist/types';
 import mongoose, { Schema } from 'mongoose';
-import z from 'zod';
+import z from 'zod/v3';
 
 import { objectIdSchema } from '@/utils/zod';
 
@@ -190,6 +191,11 @@ export const LogSource = Source.discriminator<ILogSource>(
       type: MetadataMaterializedViewsMongoSchema,
       default: undefined,
     },
+    mapKeyIndexMaxParts: Number,
+    mapKeyIndexPartSelection: {
+      type: String,
+      enum: Object.values(MapKeyIndexPartSelection),
+    },
     orderByExpression: String,
   }),
 );
@@ -241,6 +247,11 @@ export const TraceSource = Source.discriminator<ITraceSource>(
     metadataMaterializedViews: {
       type: MetadataMaterializedViewsMongoSchema,
       default: undefined,
+    },
+    mapKeyIndexMaxParts: Number,
+    mapKeyIndexPartSelection: {
+      type: String,
+      enum: Object.values(MapKeyIndexPartSelection),
     },
     orderByExpression: String,
   }),

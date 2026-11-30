@@ -11,7 +11,7 @@ import express from 'express';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import request from 'supertest';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import { processRequest, validateRequest } from 'zod-express-middleware';
 
 import * as dfe from '@/dfe/validated-request';
