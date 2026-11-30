@@ -10,6 +10,7 @@ import {
   unquoteIdentifier,
 } from '@hyperdx/common-utils/dist/core/metadata';
 import { splitAndTrimWithBracket } from '@hyperdx/common-utils/dist/core/utils';
+import { quoteJsonSegment } from '@hyperdx/common-utils/dist/dfe/jsonPath';
 import {
   CATEGORICAL_PALETTE_TOKENS,
   ChartPaletteToken,
@@ -1193,10 +1194,7 @@ export const mergePath = (
       if (arrayIndexes?.has(i + 1) && /^\d+$/.test(v)) {
         return `${expr}[${Number(v) + 1}]`;
       }
-      const quoted = v
-        .split('.')
-        .map(v => (v.startsWith('`') && v.endsWith('`') ? v : `\`${v}\``))
-        .join('.');
+      const quoted = v.split('.').map(quoteJsonSegment).join('.');
       return `${expr}.${quoted}`;
     }, key);
   }
