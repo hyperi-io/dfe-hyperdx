@@ -10,24 +10,8 @@
 # delete any id the scanner no longer reports.
 
 [[IgnoredVulns]]
-id = "GHSA-rmxm-3fg6-px4f"
-reason = "@hono/node-server 1.19.19: the bypass is in serveStatic. The only parent is @modelcontextprotocol/sdk, which imports getRequestListener and never serveStatic, and no workspace source imports the package."
-
-[[IgnoredVulns]]
-id = "GHSA-p498-v437-472g"
-reason = "@humanfs/node: eslint's file layer, not in the image."
-
-[[IgnoredVulns]]
-id = "GHSA-2g4f-4pwh-qvx6"
-reason = "ajv 6.12.6: schema-utils 3 under webpack build plugins, not in the image, which ships ajv 8.20.0."
-
-[[IgnoredVulns]]
 id = "GHSA-378v-28hj-76wf"
 reason = "bn.js 5.2.1: browserify-rsa and browserify-sign under Storybook, not in the image."
-
-[[IgnoredVulns]]
-id = "GHSA-2wm5-q62r-hmrv"
-reason = "colord: stylelint, not in the image."
 
 [[IgnoredVulns]]
 id = "GHSA-vc2v-76pw-4v95"
@@ -36,6 +20,10 @@ reason = "compression 1.8.1: serve's exact pin, an app devDependency, not in the
 [[IgnoredVulns]]
 id = "GHSA-3xgq-45jj-v275"
 reason = "cross-spawn 5.1.0: spawndamnit under @changesets/cli, not in the image, which ships 7.0.6."
+
+[[IgnoredVulns]]
+id = "GHSA-ghv9-86vm-4v8m"
+reason = "cross-spawn: the injection runs only on Windows, through cmd.exe, and the image is Linux. 7.0.6 ships under @modelcontextprotocol/sdk, where only client/stdio.js loads it, and no api source imports that module. 5.1.0 is spawndamnit under @changesets/cli, not in the image."
 
 [[IgnoredVulns]]
 id = "GHSA-8cw4-87c7-c6xx"
@@ -54,8 +42,24 @@ id = "GHSA-3g3m-2fjr-6pw4"
 reason = "glob: moderate, and the bypass needs a caller relying on an AbortSignal to bound a walk of a tree an attacker chose; every caller here (jest, rollup, rimraf, sucrase, swagger-jsdoc, the CLI) walks our own source or build tree."
 
 [[IgnoredVulns]]
+id = "GHSA-qxr8-q827-836c"
+reason = "glob 14.0.2: the CLI workspace, not in the image, and its ignore patterns are written in code."
+
+[[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
 reason = "minimatch: moderate, and the amplification needs an attacker-written pattern; every caller here (eslint, jest, nodemon, serve-handler, glob) is given patterns written in code or config, never request input."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+reason = "minimatch 8.0.7 to 11.0.3: escape() output matters only where a caller escapes untrusted input into a pattern. The copies sit under rimraf, jest, typescript-eslint, nx and the CLI's glob, none in the image, and each matches patterns written in code or config."
+
+[[IgnoredVulns]]
+id = "GHSA-hqmv-qgp3-jx75"
+reason = "minimatch 11.0.3: glob 14 under the CLI workspace, not in the image, and its patterns are written in code."
+
+[[IgnoredVulns]]
+id = "GHSA-cf2h-pxjq-68xw"
+reason = "minimatch 11.0.3: glob 14 under the CLI workspace, not in the image, and the quadratic compile needs an attacker-written pattern."
 
 [[IgnoredVulns]]
 id = "GHSA-6g55-p6wh-862q"
@@ -88,6 +92,82 @@ reason = "tmp 0.0.33: external-editor under CLI prompts, not in the image."
 [[IgnoredVulns]]
 id = "GHSA-ph9p-34f9-6g65"
 reason = "tmp 0.0.33: external-editor under CLI prompts, not in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-25mm-r35j-6hgm"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-3wwj-8j6r-q339"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-4pf9-5fpx-xmr6"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-6wwr-g865-f46r"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-72fp-85cc-g945"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-7c32-79xj-j3jp"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-98v3-7xjr-fg83"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-ffhw-4r4q-5cwv"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-gvrf-jx37-rjv5"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-hqgx-p3r3-2cfg"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-jmj2-9c5q-vw73"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-mhqm-9wj8-w7r4"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-mpg7-vg3p-wc3m"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-p96f-8xj2-g85p"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-ph3c-p786-j4rp"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-qv2w-fc3h-pm27"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-rgjp-p5j7-w36x"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-wpwg-r92p-fjjh"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-6jpm-p5cq-9q44"
+reason = "terser 5.44.1: terser-webpack-plugin and html-minifier-terser at build time, not in the image. The leak puts our own source into our own build's source map."
 
 [[IgnoredVulns]]
 id = "GHSA-2gqq-gqf2-x968"
@@ -166,13 +246,9 @@ id = "GHSA-g84c-rxfj-3j2c"
 reason = "webpack-dev-middleware: Storybook's dev server, not in the image."
 
 [[IgnoredVulns]]
-id = "GHSA-96hv-2xvq-fx4p"
-reason = "ws 8.20.1: ink, jsdom and storybook, not in the image."
+id = "GHSA-37g9-w4hg-h9qr"
+reason = "ws 7.5.11: react-devtools-core under the CLI workspace, not in the image. The 8.x copies resolve 8.23.0, the fix."
 
 [[IgnoredVulns]]
 id = "GHSA-48c2-rrv3-qjmp"
 reason = "yaml 2.8.1: lint-staged, not in the image."
-
-[[IgnoredVulns]]
-id = "GHSA-mrhx-c7xc-m3w5"
-reason = "zod: mitigated, not fixed. 3.25.76 is the image's only copy. Any signed-in member reaches its v3 array walk through /dashboards, /saved-search and /pinned-filters bodies, and the MCP SDK runs its v4 core on engine-only /mcp. security/patches/0004 413s a JSON body past 2,000 array elements or 20,000 object members before any route validates it. No 3.x release carries the fix. 4.1.13, 4.3.6 and 4.4.3 are eslint, knip and Stryker tooling, not in the image."
