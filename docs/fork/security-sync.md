@@ -2211,3 +2211,68 @@ The 22 `osv-scanner.toml` ignores the scanner reported unused are deleted.
 | Run                        | main                                    | This change     |
 | -------------------------- | --------------------------------------- | --------------- |
 | osv-scanner on `yarn.lock` | 48 rows, 16 packages, 20 unused ignores | no issues found |
+
+## 2026-12-02 - http-proxy-middleware 4.2.2 pinned, tar and the rest recorded
+
+29 open Dependabot alerts on main at `49f2ef3f4`, most from advisories published
+2026-12-01. A traversal of `yarn.lock` from the api's and the app's production
+`dependencies`, applying `resolutions` and each workspace's own `package.json`,
+finds two of the eight packages in the image: http-proxy-middleware and
+cross-spawn. It is a traversal, not a `yarn workspaces focus` install, and the
+Next trace was not rebuilt.
+
+| Alerts        | Package                | In the image         | Verdict                                                      |
+| ------------- | ---------------------- | -------------------- | ------------------------------------------------------------ |
+| 441, 442      | http-proxy-middleware  | 4.1.1, api and Next  | pinned `^4.2.2` in `security/overrides.yaml`, no live vector |
+| 445, 446      | cross-spawn            | 7.0.6, under MCP SDK | Windows only, dismissed, recorded in `osv-scanner.toml`      |
+| 450-466       | tar 7.5.22             | no                   | dismissed, recorded, the #444 verdict                        |
+| 440, 443, 447 | minimatch              | no                   | dismissed, recorded                                          |
+| 437, 439      | glob                   | no                   | dismissed, recorded                                          |
+| 448           | ws 7.5.11              | no                   | dismissed, recorded                                          |
+| 449           | terser 5.44.1          | no                   | dismissed, recorded                                          |
+| 438           | webpack-dev-middleware | no                   | dismissed, already recorded                                  |
+
+### http-proxy-middleware - in the image twice, neither path reachable
+
+`packages/api/package.json:51` declares it for the ClickHouse proxy, and
+`packages/app/pages/api/[...all].ts` uses it for Next's `/api` proxy. #442
+crashes the process from an `Upgrade` request and a reset, but 4.1.1 subscribes
+to the server's `upgrade` event only when `ws` is true
+(`dist/http-proxy-middleware.js:94`), and neither proxy sets `ws` or wires
+`.upgrade`. #441 needs `fixRequestBody`, and nothing in `packages/` calls it.
+
+Pinned anyway, because the entry is one generated line. Upstream took 4.2.2 in
+hyperdxio/hyperdx#3880, 24 commits past our base, so `--check` unwinds it at the
+next sync. The lockfile moves http-proxy-middleware to 4.2.2 and httpxy 0.5.3 to
+0.5.6.
+
+### cross-spawn - Windows only, and the fix is under the age gate
+
+The injection runs through `cmd.exe` on Windows, and the image is Linux. The
+image copy is 7.0.6 under `@modelcontextprotocol/sdk` 1.32.2, where only
+`client/stdio.js` loads it, and nothing in `packages/api/src` imports that
+module. The 5.1.0 copy is spawndamnit under `@changesets/cli`. The fix, 7.1.0,
+was published 2026-11-28 and is inside `npmMinimalAgeGate` until 2026-12-05, so
+it is not pinned.
+
+### tar - one parent, and it never runs
+
+`yarn.lock` has one tar entry, `tar@npm:^7.5.7` at 7.5.22, and its one parent is
+`node-gyp@npm:latest` (13.1.0), Yarn's implicit build dependency for fsevents
+and evp_bytestokey. It unpacks Node headers at install and is not in the image.
+node-gyp 13.1.0 is the latest and asks for `^7.5.7`, and 17 of the 18 advisories
+are fixed only in tar 8. GHSA-ph3c-p786-j4rp is fixed in 7.5.24, inside the
+range, which clears the age gate on 2026-12-03.
+
+minimatch 8.0.7 to 11.0.3, glob 9.3.5 to 14.0.2 and ws 7.5.11 sit under jest,
+rimraf, typescript-eslint, nx, Stryker and the CLI workspace, and every pattern
+they match is written in code or config. terser runs at build. The ws 8.x copies
+already resolve 8.23.0, the fix.
+
+Six `osv-scanner.toml` ignores the scanner reported unused are deleted. One is
+zod GHSA-mrhx-c7xc-m3w5: `yarn.lock` now resolves only zod 4.6.7, above that
+advisory's range.
+
+| Run                        | main                                   | This change     |
+| -------------------------- | -------------------------------------- | --------------- |
+| osv-scanner on `yarn.lock` | 32 rows, 12 packages, 6 unused ignores | no issues found |

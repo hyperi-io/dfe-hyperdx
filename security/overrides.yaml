@@ -40,7 +40,23 @@
 #   `--check` tells you when. Delete the entry, delete the resolutions line,
 #   run `yarn install` to re-resolve, done.
 
-overrides: []
+overrides:
+  - package: http-proxy-middleware
+    range: '^4.2.2'
+    advisory: GHSA-hvp5-3mrg-q5hg
+    severity: high
+    vector: >-
+      No live vector. It is pinned because the vulnerable copy ships twice, in
+      the api's production focus (packages/api/package.json:51) and in Next's
+      trace of pages/api/[...all].ts, and the fix is one generated line.
+      GHSA-hvp5-3mrg-q5hg crashes the process from an Upgrade request, but 4.1.1
+      subscribes to the server's upgrade event only when `ws` is true
+      (dist/http-proxy-middleware.js:94), and neither
+      routers/api/clickhouseProxy.ts nor pages/api/[...all].ts sets `ws` or
+      wires `.upgrade`. GHSA-vp89-2qrg-8fwc, cleared by the same pin, needs
+      fixRequestBody, which nothing in packages/ calls.
+    upstream: hyperdxio/hyperdx#3880
+    added: 2026-12-02
 # Example of the shape (keep commented - an empty register is the goal state):
 #
 #   - package: some-parser
