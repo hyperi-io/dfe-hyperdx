@@ -20,6 +20,7 @@ quality:
     # Spike records name the files they proposed at the time, not files the repo holds.
     - .hyperi/spikes
     # Upstream's Dockerfiles, identical to the merge base. hadolint flags COPY --from a named build context (DL3022), unpinned apk add (DL3018) and shell-form CMD (DL3025).
+    - docker/documentdb/Dockerfile
     - docker/hyperdx/Dockerfile
     - docker/otel-collector/Dockerfile
     - packages/api/Dockerfile
