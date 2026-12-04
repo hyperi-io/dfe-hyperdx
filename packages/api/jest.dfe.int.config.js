@@ -32,4 +32,10 @@ module.exports = {
     ...(base.setupFiles ?? []),
     '<rootDir>/dfe/__tests__/int-store.setup.ts',
   ],
+  // Each test waits for every model's index builds, so a unique index exists
+  // before a test races it.
+  setupFilesAfterEnv: [
+    ...(base.setupFilesAfterEnv ?? []),
+    '<rootDir>/dfe/__tests__/int-indexes.setup.ts',
+  ],
 };
