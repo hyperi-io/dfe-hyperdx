@@ -26,6 +26,10 @@ id = "GHSA-ghv9-86vm-4v8m"
 reason = "cross-spawn: the injection runs only on Windows, through cmd.exe, and the image is Linux. 7.0.6 ships under @modelcontextprotocol/sdk, where only client/stdio.js loads it, and no api source imports that module. 5.1.0 is spawndamnit under @changesets/cli, not in the image."
 
 [[IgnoredVulns]]
+id = "GHSA-m6qr-m48x-3xhh"
+reason = "cross-spawn: the argument injection runs only on Windows, through cmd.exe, and the image is Linux. 7.0.6 ships under @modelcontextprotocol/sdk, where only client/stdio.js loads it, and no api source imports that module."
+
+[[IgnoredVulns]]
 id = "GHSA-8cw4-87c7-c6xx"
 reason = "csv-parse: csv under @changesets/cli, not in the image."
 
@@ -60,6 +64,14 @@ reason = "minimatch 11.0.3: glob 14 under the CLI workspace, not in the image, a
 [[IgnoredVulns]]
 id = "GHSA-cf2h-pxjq-68xw"
 reason = "minimatch 11.0.3: glob 14 under the CLI workspace, not in the image, and the quadratic compile needs an attacker-written pattern."
+
+[[IgnoredVulns]]
+id = "GHSA-25v4-hrwm-qj9f"
+reason = "mongoose 6.13.12: the sanitizeFilter bypass needs sanitizeFilter turned on, and no api source sets it. Below the register's bar, medium."
+
+[[IgnoredVulns]]
+id = "GHSA-rxm2-55pg-68q6"
+reason = "mongoose 6.13.12: a forged _bsontype object has to reach an ObjectId or String cast, and request ids pass objectIdSchema, a string check (packages/api/src/utils/zod.ts). Below the register's bar, low."
 
 [[IgnoredVulns]]
 id = "GHSA-6g55-p6wh-862q"
@@ -163,6 +175,14 @@ reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build d
 
 [[IgnoredVulns]]
 id = "GHSA-wpwg-r92p-fjjh"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-9hmx-4f52-v64x"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-xm6h-2993-3ch9"
 reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
 
 [[IgnoredVulns]]
