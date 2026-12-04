@@ -14,7 +14,7 @@
 // Usage: node scripts/dfe-lint-ours.mjs <oxlint|oxfmt>
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,10 +28,11 @@ const REPO_ROOT = path.resolve(
 );
 
 const OXLINT_EXTS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs']);
+// No .md: upstream's .oxfmtrc.json sets proseWrap "always", and our markdown is
+// never hard-wrapped. markdownlint checks it instead.
 const OXFMT_EXTS = new Set([
   ...OXLINT_EXTS,
   '.json',
-  '.md',
   '.yml',
   '.yaml',
   '.css',
@@ -94,9 +95,25 @@ if (tool !== 'oxlint' && tool !== 'oxfmt') {
   process.exit(2);
 }
 
+// oxfmt never touches an upstream file we edit in place (.fork-surface) or the
+// shipped pyodide build: reformatting either adds merge-conflict surface.
+function forkSurface() {
+  return new Set(
+    readFileSync(path.join(REPO_ROOT, '.fork-surface'), 'utf8')
+      .split('\n')
+      .map(line => line.trim())
+      .filter(line => line && !line.startsWith('#')),
+  );
+}
+
 const exts = tool === 'oxlint' ? OXLINT_EXTS : OXFMT_EXTS;
+const skip = tool === 'oxfmt' ? forkSurface() : new Set();
 const files = changedFiles().filter(
-  f => exts.has(path.extname(f)) && existsSync(path.join(REPO_ROOT, f)),
+  f =>
+    exts.has(path.extname(f)) &&
+    !skip.has(f) &&
+    !(tool === 'oxfmt' && f.startsWith('packages/app/public/')) &&
+    existsSync(path.join(REPO_ROOT, f)),
 );
 
 // A sync that touches nothing of ours is legitimately green, and both tools
