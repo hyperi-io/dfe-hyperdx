@@ -72,6 +72,8 @@ fi
 echo ""
 echo "Fetching upstream (needed for the drift report)..."
 git fetch --no-tags upstream
+# Same SHAs as our history, which was rewritten with .upstream-message-filter.
+"$REPO_ROOT/scripts/upstream-filter.py"
 
 # 5. Reconnect the squashed import to upstream history (see the note above).
 #    Needs upstream fetched first, hence the ordering.

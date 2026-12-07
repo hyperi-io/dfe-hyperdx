@@ -746,6 +746,10 @@ expects undeclared static-filter keys to persist is skipped by name in
 - `docker-compose.ci.yml` - the integration harness's ClickHouse image pinned by
   digest, tag kept. When upstream bumps the version the line conflicts: take
   their tag and pin its digest again.
+- `.upstream-message-filter` + `scripts/upstream-filter.py` - rewrites the
+  fetched upstream refs with the same commit-message filter our history was
+  rewritten with, so SHAs match and the merge base survives a fetch. It filters
+  one upstream commit message, a name we don't carry.
 - `.upstream-version` + `scripts/upstream-pin.py` - the upstream pin, verified
   against `git merge-base` rather than trusted
 - `security/overrides.yaml`, `security/patches/`,

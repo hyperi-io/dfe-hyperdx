@@ -107,7 +107,9 @@ jobs:
           UPSTREAM_REF_INPUT: ${{ inputs.upstream_ref }}
         run: |
           git remote add upstream "$UPSTREAM_URL" 2>/dev/null || true
+          pip install --disable-pip-version-check git-filter-repo==2.47.0
           git fetch --tags upstream
+          scripts/upstream-filter.py
           ref="${UPSTREAM_REF_INPUT}"
           if [ -z "$ref" ]; then ref="upstream/main"; fi
           echo "ref=$ref" >> "$GITHUB_OUTPUT"

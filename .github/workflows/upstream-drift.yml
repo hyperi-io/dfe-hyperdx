@@ -51,6 +51,16 @@ jobs:
           git remote add upstream "$UPSTREAM_URL" 2>/dev/null || true
           git fetch --no-tags upstream
 
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.14'
+
+      - name: Filter upstream refs
+        run: |
+          pip install --disable-pip-version-check git-filter-repo==2.47.0
+          scripts/upstream-filter.py
+
       # The report is the artefact. It goes to the step summary so it is
       # readable without opening logs, and to stdout for the run record.
       - name: Report conflict-surface drift

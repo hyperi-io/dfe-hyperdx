@@ -70,6 +70,11 @@ jobs:
       - name: Install semgrep
         run: pip install --disable-pip-version-check semgrep
 
+      - name: Filter upstream refs
+        run: |
+          pip install --disable-pip-version-check git-filter-repo==2.47.0
+          scripts/upstream-filter.py
+
       # .semgrepignore scopes hyperi-ci's quality scan to our code. This job
       # sorts ours from inherited itself, so it scans without that file.
       - name: Set aside the quality-scan scope
