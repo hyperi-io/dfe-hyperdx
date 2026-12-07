@@ -569,7 +569,8 @@ has none of it either.
 ## Before you start
 
 ```bash
-git fetch upstream
+git fetch --tags --force upstream
+scripts/upstream-filter.py
 .githooks/fork-surface-check.py --drift
 ```
 
@@ -577,6 +578,8 @@ git fetch upstream
 the cheap moment to shrink a delta down the
 [cheapest-edit ladder](design.md#the-cheapest-edit-ladder), long before a merge
 turns it into a conflict. `upstream-drift.yml` runs it daily.
+
+**`scripts/upstream-filter.py` runs straight after every `git fetch upstream`.** Our history was rewritten to drop a name we don't carry from one upstream commit message (`.upstream-message-filter`), which gave that commit and every later one a new SHA. The fetch brings upstream's original SHAs back, and the script rewrites `refs/remotes/upstream/*` and the `@hyperdx/*` tags with the same rules, so they match ours again. Skip it and `git merge-base HEAD upstream/main` falls back to before that commit, `upstream-pin.py --verify` fails, and the next merge replays months of upstream history. It is idempotent, `--check` reports without changing anything, and it needs `git filter-repo` on PATH. The workflows and `fork-setup.sh` run it already. `--force` on the fetch lets it replace tags the script rewrote last time.
 
 **A stale `upstream/main` lies quietly.** One measurement taken against a ref
 that had not been fetched in weeks reported 34 commits of drift and 2 conflicts,
