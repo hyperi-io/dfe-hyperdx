@@ -628,6 +628,17 @@ class UpstreamPinTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("pin agrees with the tree", result.stdout)
 
+    def test_verify_reads_the_upstream_sha_off_an_import_commit(self) -> None:
+        real = "a" * 40
+        tree = f"{self.fork.upstream_sha}^{{tree}}"
+        imported = git(self.fork.dir, "commit-tree", tree, "-m", "import", "-m", f"Upstream-SHA: {real}").stdout.strip()
+        git(self.fork.dir, "merge", "-q", "-s", "ours", "--allow-unrelated-histories", "-m", "join", imported)
+        git(self.fork.dir, "update-ref", "refs/remotes/upstream/main", imported)
+        self._write_pin(real)
+        result = self.fork.run("upstream-pin.py", "--verify")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_verify_fails_when_a_merge_moved_the_base_but_not_the_pin(self) -> None:
         self._write_pin("0" * 40)
         result = self.fork.run("upstream-pin.py", "--verify")

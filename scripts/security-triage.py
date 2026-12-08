@@ -557,7 +557,7 @@ def section_carried(drafter: Drafter) -> str:
     if "overrides: []" in register and not patches:
         return "\n".join(lines + ["Nothing carried - the goal state."])
 
-    _, log = _run("git", "log", "--oneline", "-80", "upstream/main")
+    _, log = _run("git", "log", "--oneline", "-80", "upstream/latest")
     verdict = drafter.draft(
         f"THE REGISTER:\n```yaml\n{register[:4000]}\n```\n\n"
         f"CARRIED PATCHES: {', '.join(patches) or 'none'}\n\n"

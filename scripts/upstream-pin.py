@@ -75,7 +75,9 @@ def read_pin() -> dict[str, str]:
 
 def merge_base() -> str:
     """Where our history actually joins upstream's."""
-    return _git("merge-base", "HEAD", UPSTREAM_REF)
+    base = _git("merge-base", "HEAD", UPSTREAM_REF)
+    trailer = "--format=%(trailers:key=Upstream-SHA,valueonly)"
+    return _git("log", "-1", trailer, base) or base
 
 
 def write_pin(ref: str, sha: str, synced: str) -> None:
@@ -113,7 +115,7 @@ def _verify() -> int:
 
     if not actual:
         print(
-            "upstream ref unavailable - run: git fetch upstream\n"
+            "upstream ref unavailable - run: git fetch origin\n"
             "Declining to verify rather than passing a check that ran on nothing.",
             file=sys.stderr,
         )
@@ -139,7 +141,7 @@ def _verify() -> int:
 def _name_for(ref: str, sha: str) -> str:
     """A durable label for the commit, preferring an upstream release tag.
 
-    The scheduled sync merges `upstream/main`, and recording that as the pin
+    A sync can merge `upstream/latest`, and recording that as the pin
     names a moving branch rather than the release we are actually on - useless
     the moment the branch advances. The nearest release tag is the answer to
     "which upstream is this build?"; the raw ref is kept when there is none.

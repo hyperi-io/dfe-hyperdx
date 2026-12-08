@@ -68,10 +68,14 @@ class RunFromAnotherCheckoutTest(unittest.TestCase):
         # A fork with no upstream remote yet, so the script has to add one.
         self.fork = root / "fork"
         git(root, "clone", "-q", str(upstream), str(self.fork))
+        # Unreachable, as origin is to CI's Quality job.
+        git(self.fork, "remote", "set-url", "origin", str(root / "no-origin"))
         git(self.fork, "config", "user.email", "test@dfe.hyperi.io")
         git(self.fork, "config", "user.name", "test")
         (self.fork / "scripts").mkdir()
         shutil.copy(SCRIPT, self.fork / "scripts" / "dfe-lint-ours.mjs")
+        pin = git(upstream, "rev-parse", "HEAD").stdout.strip()
+        (self.fork / ".upstream-version").write_text(f"upstream_sha: {pin}\n", encoding="utf-8")
         ours = self.fork / "packages" / "demo" / "src" / "dfe"
         ours.mkdir(parents=True)
         (ours / "thing.ts").write_text("export const thing = 1;\n", encoding="utf-8")
