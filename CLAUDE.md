@@ -99,7 +99,7 @@ need migrating.
    exactly. It does not understand our intent and does not prove the replayed
    result still behaves correctly. The test gate is the real guarantee.
 
-5. **Never merge upstream onto `main` by hand.**
+5. **A sync needs a person's go-ahead ([docs/fork/sync-cycle.md](docs/fork/sync-cycle.md)): never start or schedule one unasked, and never merge upstream onto `main` by hand.**
    `.github/workflows/upstream-sync.yml` runs the merge on a bot branch, lets
    rerere replay, runs build + test, then opens a PR. `main` is never touched
    directly.

@@ -1,6 +1,6 @@
 # Project:   dfe-hyperdx
 # File:      .github/workflows/upstream-sync.yml
-# Purpose:   Scheduled upstream-drift sync -- merge hyperdxio/hyperdx into a bot
+# Purpose:   Manual upstream sync -- merge hyperdxio/hyperdx into a bot
 #            branch, let git rerere replay our resolved conflicts, build+test,
 #            then open a PR (clean) or an issue (unresolved conflicts remain).
 #
@@ -11,7 +11,7 @@
 # so an upstream bump is a real 3-way merge, not a clean rebase. `git rerere` records
 # each conflict resolution once and replays it on every later merge, so recurring
 # conflicts on the same upstream files resolve themselves. This job runs that
-# merge on a schedule against a bot branch and surfaces the result -- it NEVER
+# merge on demand against a bot branch and surfaces the result -- it NEVER
 # touches `main` directly. A human reviews + merges the PR.
 #
 # The rr-cache (recorded resolutions) is persisted between runs via actions/cache
@@ -22,8 +22,6 @@
 name: upstream-sync
 
 'on':
-  schedule:
-    - cron: '17 6 * * 1' # Mondays 06:17 UTC -- weekly drift check
   workflow_dispatch:
     inputs:
       upstream_ref:
@@ -31,7 +29,7 @@ name: upstream-sync
         required: false
         default: ''
         description:
-          'Upstream ref to merge (tag/branch). Empty -> upstream/main.'
+          'Upstream ref to merge (tag/branch). Empty -> upstream/latest.'
       base_ref:
         type: string
         required: false
@@ -107,11 +105,16 @@ jobs:
           UPSTREAM_REF_INPUT: ${{ inputs.upstream_ref }}
         run: |
           git remote add upstream "$UPSTREAM_URL" 2>/dev/null || true
-          git fetch --tags upstream
+          git fetch --tags upstream +refs/heads/main:refs/remotes/upstream/latest
           ref="${UPSTREAM_REF_INPUT}"
-          if [ -z "$ref" ]; then ref="upstream/main"; fi
+          if [ -z "$ref" ]; then ref="upstream/latest"; fi
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
           echo "short=$(git rev-parse --short "$ref")" >> "$GITHUB_OUTPUT"
+          # We merge upstream's tree, never its commits: see docs/fork/sync-cycle.md.
+          git fetch --no-tags origin +refs/heads/upstream-import:refs/remotes/upstream/main
+          import="$(git commit-tree "$ref^{tree}" -p upstream/main -m "upstream $ref" -m "Upstream-SHA: $(git rev-parse "$ref^{commit}")")"
+          git update-ref refs/remotes/upstream/main "$import"
+          echo "import=$import" >> "$GITHUB_OUTPUT"
 
       # The sync branch is cut BEFORE the layer is stripped. Doing it the other
       # way round strips the checked-out tree and then throws that tree away,
@@ -142,7 +145,7 @@ jobs:
       # ("local changes would be overwritten by merge"), and the failure handler
       # below then finds no unresolved files, runs `git commit --no-edit`, gets
       # a non-zero exit, and dies under `bash -e` before writing `status` - so
-      # every later step is skipped and the weekly run produces nothing at all.
+      # every later step is skipped and the run produces nothing at all.
       #
       # Latent while the register is empty, because --unapply is then a no-op
       # and the tree stays clean. It breaks the first time someone registers a
@@ -160,7 +163,7 @@ jobs:
       - name: Merge upstream (rerere replays)
         id: merge
         env:
-          REF: ${{ steps.ref.outputs.ref }}
+          REF: ${{ steps.ref.outputs.import }}
           BRANCH: ${{ steps.branch.outputs.branch }}
         run: |
           ref="$REF"
@@ -237,8 +240,9 @@ jobs:
         if:
           steps.merge.outputs.status == 'clean' || steps.merge.outputs.status ==
           'replayed'
-        run:
+        run: |
           git push --force-with-lease origin '${{ steps.merge.outputs.branch }}'
+          git push origin '${{ steps.ref.outputs.import }}:refs/heads/upstream-import'
 
       # THE SAFETY NET. rerere only replays TEXTUAL conflict resolutions; it
       # cannot tell whether an upstream change silently broke the behaviour of
@@ -268,6 +272,7 @@ jobs:
           # below the version main held.
           regressed="$(scripts/lockfile-floor.py --base "$BASE_SHA" --names)"
           if [ -n "$regressed" ]; then
+            # shellcheck disable=SC2086 # split on purpose: one argument per package
             yarn up -R $regressed
           fi
           scripts/lockfile-floor.py --base "$BASE_SHA"
@@ -340,14 +345,9 @@ jobs:
           cat triage.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Open sync PR
-        # `inputs` is EMPTY on a schedule, so `inputs.open_pr` is null, and
-        # GitHub coerces null and false alike to 0 - `inputs.open_pr != false`
-        # is therefore FALSE on every cron run, which silently turned the weekly
-        # sync into a merge-and-push with nobody told. Gate on the event first.
         if:
           (steps.merge.outputs.status == 'clean' || steps.merge.outputs.status
-          == 'replayed') && (github.event_name != 'workflow_dispatch' ||
-          inputs.open_pr)
+          == 'replayed') && inputs.open_pr
         env:
           GH_TOKEN: ${{ github.token }}
           TEST: ${{ steps.test.outcome }}
@@ -367,7 +367,7 @@ jobs:
           The security layer did NOT re-apply cleanly. Read the block below for which patch and why -- it is one of two very different things. STALE (neither direction applies) is the signal, not a fault: either upstream fixed it their own way (delete the patch) or the code moved (re-derive it), and the drafted verdict is in the run summary. AMBIGUOUS is a hazard: the patch applies in BOTH directions, so it names more than one site and the tooling refused to guess which. Re-derive it against the current tree before merging."
           fi
           {
-            echo "Automated upstream drift sync (rerere replay: ${{ steps.merge.outputs.status }})."
+            echo "Upstream sync (rerere replay: ${{ steps.merge.outputs.status }})."
             echo
             echo "$note"
             echo

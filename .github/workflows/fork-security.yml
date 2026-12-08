@@ -32,7 +32,7 @@ name: fork-security
   push:
     branches: [main]
   schedule:
-    - cron: '41 5 * * 1' # Mondays, alongside the upstream sync window
+    - cron: '41 5 * * 1' # Mondays
   workflow_dispatch: {}
 
 permissions:
@@ -41,9 +41,6 @@ permissions:
 concurrency:
   group: fork-security-${{ github.ref }}
   cancel-in-progress: true
-
-env:
-  UPSTREAM_URL: https://github.com/hyperdxio/hyperdx.git
 
 jobs:
   attribute:
@@ -59,8 +56,7 @@ jobs:
       # gate rather than failing the build on 100+ inherited findings.
       - name: Fetch upstream
         run: |
-          git remote add upstream "$UPSTREAM_URL" 2>/dev/null || true
-          git fetch --no-tags upstream
+          git fetch --no-tags origin +refs/heads/upstream-import:refs/remotes/upstream/main
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7

@@ -7,7 +7,7 @@
 // Copyright: (c) 2026 HYPERI PTY LIMITED
 //
 // The gate's scope is COMPUTED, never a path list: everything changed relative
-// to the merge-base with upstream -- files we added, plus upstream files we have
+// to the pinned upstream commit -- files we added, plus upstream files we have
 // actually touched. An untouched upstream file can never appear in it, so the
 // gate stays correct after every upstream sync with no list to maintain.
 //
@@ -43,44 +43,25 @@ function git(...args) {
   return execFileSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
 }
 
-function ensureUpstream() {
+function ensureUpstream(sha) {
   try {
     git('remote', 'get-url', 'upstream');
   } catch {
     git('remote', 'add', 'upstream', UPSTREAM_URL);
   }
-  execFileSync(
-    'git',
-    [
-      'fetch',
-      '--quiet',
-      'upstream',
-      '+refs/heads/main:refs/remotes/upstream/main',
-    ],
-    { cwd: REPO_ROOT, stdio: 'inherit' },
-  );
+  execFileSync('git', ['fetch', '--quiet', 'upstream', sha], {
+    cwd: REPO_ROOT,
+    stdio: 'inherit',
+  });
 }
 
-function mergeBase() {
-  // A shallow checkout (release-path CI) has no common ancestor within its
-  // horizon and merge-base exits 1 with no message; deepen once and retry.
-  try {
-    return git('merge-base', 'HEAD', 'upstream/main');
-  } catch {
-    if (git('rev-parse', '--is-shallow-repository') === 'true') {
-      execFileSync('git', ['fetch', '--quiet', '--unshallow', 'origin'], {
-        cwd: REPO_ROOT,
-        stdio: 'inherit',
-      });
-    }
-    return git('merge-base', 'HEAD', 'upstream/main');
-  }
-}
-
+// A tree diff against the pin needs no shared history, so a shallow checkout
+// with no credential for origin still works.
 function changedFiles() {
-  ensureUpstream();
-  const base = mergeBase();
-  const out = git('diff', '--name-only', '--diff-filter=d', `${base}...HEAD`);
+  const pin = readFileSync(path.join(REPO_ROOT, '.upstream-version'), 'utf8');
+  const base = pin.match(/^upstream_sha:[ \t]*['"]?([0-9a-f]{40})/m)[1];
+  ensureUpstream(base);
+  const out = git('diff', '--name-only', '--diff-filter=d', `${base}..HEAD`);
   return out ? out.split('\n') : [];
 }
 

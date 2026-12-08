@@ -24,7 +24,7 @@ name: upstream-drift
 
 'on':
   schedule:
-    - cron: '17 5 * * *' # daily, an hour before the weekly sync window
+    - cron: '17 5 * * *' # daily
   workflow_dispatch: {}
 
 permissions:
@@ -49,7 +49,8 @@ jobs:
       - name: Fetch upstream
         run: |
           git remote add upstream "$UPSTREAM_URL" 2>/dev/null || true
-          git fetch --no-tags upstream
+          git fetch --no-tags upstream +refs/heads/main:refs/remotes/upstream/latest
+          git fetch --no-tags origin +refs/heads/upstream-import:refs/remotes/upstream/main
 
       # The report is the artefact. It goes to the step summary so it is
       # readable without opening logs, and to stdout for the run record.
