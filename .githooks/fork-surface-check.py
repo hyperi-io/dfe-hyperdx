@@ -37,7 +37,7 @@ Usage::
     .githooks/fork-surface-check.py --base origin/main
 
     # EARLY WARNING - what has upstream changed under our deltas?
-    git fetch upstream && .githooks/fork-surface-check.py --drift
+    git fetch upstream && git fetch origin && .githooks/fork-surface-check.py --drift
 
     # what is catalogued that should not be?
     .githooks/fork-surface-check.py --audit
@@ -334,8 +334,7 @@ def report_drift(catalogue: list[str]) -> int:
     baseline = upstream_baseline()
     if not baseline or not _git("rev-parse", "--verify", "-q", LATEST_REF):
         print(
-            "upstream ref unavailable - run: git fetch upstream && git fetch origin",
-            file=sys.stderr,
+            "upstream ref unavailable - run: scripts/fork-setup.sh", file=sys.stderr
         )
         return 0
     trailer = "--format=%(trailers:key=Upstream-SHA,valueonly)"
@@ -537,7 +536,7 @@ def main() -> int:
     if not baseline:
         print(
             "NOTE: upstream ref unavailable, so upstream-existence could not be\n"
-            "confirmed. Fetch it with: git fetch upstream\n",
+            "confirmed. Fetch it with: scripts/fork-setup.sh\n",
             file=sys.stderr,
         )
     return 0 if warn_only else 1

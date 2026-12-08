@@ -655,7 +655,7 @@ class UpstreamPinTest(unittest.TestCase):
         self.assertEqual(self.fork.run("upstream-pin.py", "--verify").returncode, 0)
 
     def test_set_names_a_branch_by_its_release_tag(self) -> None:
-        """The scheduled sync merges upstream/main; a branch name is not a pin."""
+        """A sync can merge a branch; a branch name is not a pin."""
         git(self.fork.dir, "tag", "@hyperdx/app@2.29.0", self.fork.upstream_sha)
         result = self.fork.run("upstream-pin.py", "--set", "upstream/main")
 

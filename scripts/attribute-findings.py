@@ -335,7 +335,7 @@ def main() -> int:
         # findings, which is exactly the unworkable state this tool exists to
         # avoid. Say so loudly and let the run continue.
         print(
-            "ERROR: no upstream merge base (run: git fetch upstream).\n"
+            "ERROR: no upstream merge base (run: scripts/fork-setup.sh).\n"
             "Cannot attribute findings; not gating.",
             file=sys.stderr,
         )

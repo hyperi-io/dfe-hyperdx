@@ -57,13 +57,9 @@ function ensureUpstream(sha) {
 
 // A tree diff against the pin needs no shared history, so a shallow checkout
 // with no credential for origin still works.
-function pinnedSha() {
-  const pin = readFileSync(path.join(REPO_ROOT, '.upstream-version'), 'utf8');
-  return pin.match(/^upstream_sha:\s*(\w+)/m)[1];
-}
-
 function changedFiles() {
-  const base = pinnedSha();
+  const pin = readFileSync(path.join(REPO_ROOT, '.upstream-version'), 'utf8');
+  const base = pin.match(/^upstream_sha:[ \t]*['"]?([0-9a-f]{40})/m)[1];
   ensureUpstream(base);
   const out = git('diff', '--name-only', '--diff-filter=d', `${base}..HEAD`);
   return out ? out.split('\n') : [];

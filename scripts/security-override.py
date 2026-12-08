@@ -460,7 +460,7 @@ def _check() -> int:
     if upstream is None:
         # stdout, not stderr: the drift workflow tees stdout into its summary.
         print(
-            "upstream lockfile unavailable - run: git fetch upstream\n"
+            "upstream lockfile unavailable - run: scripts/fork-setup.sh\n"
             "Declining to judge a pin against a baseline that could not be read."
         )
         return 1
@@ -593,7 +593,7 @@ def _verify() -> int:
     base = _base_resolutions()
     if base is None:
         print(
-            "upstream ref unavailable - run: git fetch upstream\n"
+            "upstream ref unavailable - run: scripts/fork-setup.sh\n"
             "Declining to verify rather than passing a check that ran on nothing.",
             file=sys.stderr,
         )
@@ -672,7 +672,7 @@ def _unapply() -> int:
     base = _base_resolutions()
     if base is None:
         print(
-            "upstream ref unavailable - run: git fetch upstream\n"
+            "upstream ref unavailable - run: scripts/fork-setup.sh\n"
             "Refusing to rewrite the block from a baseline that could not be read.",
             file=sys.stderr,
         )
@@ -710,7 +710,7 @@ def _apply() -> int:
     base = _base_resolutions()
     if base is None:
         print(
-            "upstream ref unavailable - run: git fetch upstream\n"
+            "upstream ref unavailable - run: scripts/fork-setup.sh\n"
             "Refusing to rewrite the block from a baseline that could not be read.",
             file=sys.stderr,
         )

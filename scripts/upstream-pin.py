@@ -115,7 +115,7 @@ def _verify() -> int:
 
     if not actual:
         print(
-            "upstream ref unavailable - run: git fetch origin\n"
+            "upstream ref unavailable - run: scripts/fork-setup.sh\n"
             "Declining to verify rather than passing a check that ran on nothing.",
             file=sys.stderr,
         )
