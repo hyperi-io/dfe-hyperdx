@@ -1,0 +1,634 @@
+$spacing-xs: 4px;
+$spacing-sm: 8px;
+$spacing-md: 12px;
+$spacing-lg: 16px;
+$nav-item-height: 34px;
+$nav-item-height-collapsed: 28px;
+$header-height: 58px;
+$help-button-size: 28px;
+$search-input-height: 28px;
+$radius-sm: 4px;
+$radius-md: 8px;
+$radius-lg: 10px;
+$font-size-xs: 10px;
+$font-size-sm: 11px;
+$font-size-md: 13px;
+$font-size-lg: 14px;
+$transition-fast: 0.1s ease;
+$transition-normal: 0.15s ease;
+$transition-slow: 0.2s ease;
+
+/* Mixins */
+@mixin text-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@mixin flex-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@mixin interactive-press {
+  &:active {
+    transform: translate(0, 1px);
+  }
+}
+
+/* Layout */
+
+.navGhost {
+  transition: width 0.2s ease;
+  will-change: width;
+  flex-shrink: 0;
+}
+
+// Covers the page while the rail's full nav is open on a compact viewport.
+// Dimming sits one layer below the nav, in the same layer as top-level drawers.
+.navScrim {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  border: 0;
+  padding: 0;
+  background: rgb(0 0 0 / 40%);
+  cursor: pointer;
+}
+
+.nav {
+  // Matches the app shell. The overlay nav is position: fixed with body scroll
+  // locked, so anything laid out past the small viewport is unreachable on a
+  // phone. See --app-viewport-height in styles/globals.css.
+  height: var(--app-viewport-height);
+  max-height: var(--app-viewport-height);
+  display: flex;
+  flex-flow: column nowrap;
+  justify-content: space-between;
+  border-right: 1px solid var(--color-border);
+  background: var(--color-bg-sidenav);
+  overflow: hidden;
+  transition: width 0.2s ease;
+  flex-shrink: 0;
+
+  &Fixed {
+    position: fixed;
+  }
+
+  // Same layer as a top-level drawer (`contextZIndex + 10` from
+  // ZIndexContext, see DBRowSidePanel). The scrim is one below. PageHeader
+  // itself is z-index 2, so this covers the page chrome.
+  &Overlay {
+    top: 0;
+    left: 0;
+    z-index: 10;
+    box-shadow: 4px 0 16px rgb(0 0 0 / 25%);
+  }
+
+  // Closing the overlay drops the nav back into the flow. Animating its width
+  // from the overlay width would push the page content sideways first.
+  &CompactRail {
+    transition: none;
+  }
+
+  &Collapsed {
+    .navLinks {
+      padding-inline: 0;
+      align-items: center;
+    }
+
+    .navItem {
+      padding-inline: $spacing-sm;
+      justify-content: center;
+      height: $nav-item-height-collapsed;
+      margin-block: $spacing-xs;
+    }
+
+    .navItemIcon {
+      margin-right: 0;
+    }
+  }
+}
+
+.header {
+  padding-inline: $spacing-lg;
+  padding-block: $spacing-md;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+
+  &Expanded {
+    height: $header-height;
+  }
+
+  &Collapsed {
+    flex-flow: column nowrap;
+    justify-content: flex-start;
+    align-items: center;
+    padding-inline: 0;
+    padding-block: $spacing-md;
+    min-height: $header-height;
+    gap: $spacing-sm;
+    width: 100%;
+  }
+}
+
+.logoLink {
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text);
+
+  // Shrinkable (not growable) so a long label can still ellipsis when the
+  // sidebar is narrow, without stretching this link to fill the empty
+  // header space next to it (that space shouldn't be part of the link).
+  min-width: 0;
+}
+
+.logoIconWrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.collapseButton {
+  /* Click UI token names are camelCase. */
+  /* stylelint-disable custom-property-pattern */
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: var(--click-button-iconButton-sm-space-y)
+    var(--click-button-iconButton-sm-space-x);
+  border: var(--click-button-stroke) solid
+    var(--click-button-iconButton-color-primary-stroke-default);
+  border-radius: var(--click-button-iconButton-radii-all);
+  background: var(--click-button-iconButton-color-primary-background-default);
+  color: var(--click-button-iconButton-color-primary-text-default);
+  cursor: pointer;
+  line-height: 0;
+
+  svg {
+    width: var(--click-image-sm-size-width);
+    height: var(--click-image-sm-size-height);
+  }
+
+  &:hover {
+    border-color: var(--click-button-iconButton-color-primary-stroke-hover);
+    background: var(--click-button-iconButton-color-primary-background-hover);
+    color: var(--click-button-iconButton-color-primary-text-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--click-global-color-outline-default);
+    outline-offset: 2px;
+  }
+
+  &Collapsed {
+    transform: rotate(180deg);
+  }
+  /* stylelint-enable custom-property-pattern */
+}
+
+.scrollContainer {
+  max-height: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.viewport {
+  // Force the ScrollArea's content wrapper to fill the viewport height so the
+  // nav links can flex-grow and pin the onboarding section to the bottom.
+  > div {
+    display: flex !important;
+    flex-direction: column;
+    min-height: 100%;
+  }
+}
+
+.footer {
+  flex-shrink: 0;
+  position: relative;
+
+  // Scroll-fade cue fixed above the footer. Works on small screens where the
+  // whole nav (including the pinned onboarding banner) scrolls: content fading
+  // off the bottom of the viewport gets the cue regardless of layout.
+  &::before {
+    content: '';
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    right: 0;
+    height: 40px;
+    background: linear-gradient(
+      to top,
+      var(--color-bg-sidenav) 0%,
+      transparent 100%
+    );
+    pointer-events: none;
+    z-index: 1;
+  }
+}
+
+/* Navigation Links */
+
+.navLinks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-inline: $spacing-lg;
+  margin-top: $spacing-sm;
+  flex: 1 1 auto;
+}
+
+.navItem {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-decoration: none;
+  color: var(--color-text-sidenav-link);
+  font-size: $font-size-lg;
+
+  @include text-truncate;
+
+  user-select: none;
+  gap: 10px;
+  padding-inline: $spacing-lg;
+  height: $nav-item-height;
+  border-radius: $radius-sm;
+
+  &:hover {
+    color: var(--color-text-sidenav-link-active);
+    background: var(--color-bg-sidenav-link-active);
+  }
+
+  &:focus-visible {
+    outline: none;
+    background: var(--color-bg-sidenav-link-active);
+  }
+
+  &Active {
+    color: var(--color-text-sidenav-link-active);
+    background: var(--color-bg-sidenav-link-active);
+
+    &:hover {
+      background: var(--color-bg-sidenav-link-active);
+    }
+  }
+}
+
+.navItemContent {
+  display: flex;
+  align-items: center;
+}
+
+.navItemIcon {
+  margin-right: $spacing-md;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  transition: color $transition-slow;
+}
+
+.navItemBadge {
+  margin-left: auto;
+}
+
+/* Sparkles scattered over the Help "?" icon when there's an unseen release,
+   so the icon reads as "shiny". Monochrome, in the theme's brand colour
+   (HyperDX green in dark mode). */
+.helpIcon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+// Shared by both sparkles so the reduced-motion rule below stays one selector.
+.sparkleGlyph {
+  color: var(--color-text-brand);
+  pointer-events: none;
+  animation: whats-new-twinkle 1.8s ease-in-out infinite;
+}
+
+.helpSparkle {
+  position: absolute;
+}
+
+// One inline glyph marking the "What's new" menu label, sized to the label text
+// rather than scattered like the nav-icon set. Opening the menu marks the
+// release seen, so the nav sparkle has already stopped by the time this shows
+// and the two never animate at once.
+.whatsNewLabelSparkle {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  vertical-align: -1px;
+}
+
+.helpSparkleA {
+  top: -3px;
+  right: -4px;
+  width: 8px;
+  height: 8px;
+  animation-delay: 0s;
+}
+
+.helpSparkleB {
+  bottom: -2px;
+  left: -3px;
+  width: 5px;
+  height: 5px;
+  animation-delay: 0.6s;
+}
+
+.helpSparkleC {
+  top: 3px;
+  left: -5px;
+  width: 4px;
+  height: 4px;
+  animation-delay: 1.2s;
+}
+
+@keyframes whats-new-twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.8) rotate(0deg);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.15) rotate(15deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  // Static but visible, not hidden: the sparkle carries information.
+  .sparkleGlyph {
+    animation: none;
+    opacity: 0.9;
+  }
+}
+
+.navItemToggle {
+  @include flex-center;
+
+  padding: $spacing-xs;
+  margin-right: -$spacing-xs;
+  background: none;
+  border: none;
+  cursor: pointer;
+  border-radius: $radius-sm;
+  color: var(--color-text-muted);
+  transition:
+    background-color $transition-normal,
+    color $transition-normal,
+    transform $transition-fast;
+
+  &:hover {
+    background: var(--color-bg-sidenav-link-active-hover);
+    color: var(--color-text-sidenav-link-active);
+    transform: scale(1.1);
+  }
+
+  &:active {
+    transform: scale(0.95);
+  }
+}
+
+/* Sub-menu (Collapsible sections) */
+
+.subMenu {
+  overflow-x: hidden;
+  max-width: 100%;
+  padding: $spacing-xs $spacing-xs;
+  padding-bottom: 0;
+}
+
+.subMenuItem {
+  display: block;
+  color: var(--color-text-sidenav-link);
+  text-decoration: none;
+  font-size: $font-size-md;
+  padding-left: $spacing-lg;
+  padding-block: 2px;
+  transition: color $transition-slow;
+
+  @include text-truncate;
+
+  border-radius: $radius-sm;
+  margin-bottom: 2px;
+
+  &:hover {
+    color: var(--color-text-sidenav-link-active);
+  }
+
+  &:focus-visible {
+    outline: none;
+    background: var(--color-bg-sidenav-link-active);
+  }
+
+  i {
+    vertical-align: top;
+  }
+
+  &Active {
+    color: var(--color-text-sidenav-link-active);
+    background: var(--color-bg-sidenav-link-active);
+  }
+}
+
+/* Groups (Saved Searches, Dashboards) */
+
+.groupLabel {
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  font-size: $font-size-sm;
+  letter-spacing: 1px;
+  margin-bottom: 2px;
+  margin-top: 6px;
+  padding-left: $spacing-lg;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--color-text-sidenav-link);
+  }
+}
+
+.groupDragOver {
+  opacity: 0.7;
+  background: #ffffff1a;
+  border-radius: $radius-lg;
+}
+
+/* Search Input */
+
+.searchInput {
+  input {
+    min-height: $search-input-height;
+    height: $search-input-height;
+    line-height: $search-input-height;
+  }
+}
+
+.shortcutHint {
+  white-space: nowrap;
+  letter-spacing: -1px;
+  color: var(--color-text-muted);
+  background: var(--color-bg-surface);
+  border-radius: $radius-sm;
+  padding: 0 $spacing-xs;
+  font-size: $font-size-xs;
+  margin-right: $spacing-lg;
+
+  &Ctrl {
+    letter-spacing: -2px;
+  }
+}
+
+/* Empty States */
+
+.emptyMessage {
+  color: var(--color-text-muted);
+  font-size: $font-size-md - 1px;
+  margin: $spacing-sm $spacing-lg;
+
+  @include text-truncate;
+}
+
+/* User Menu */
+
+.userMenu {
+  cursor: pointer;
+  margin: $spacing-sm;
+  padding: $spacing-xs $spacing-sm;
+  border-radius: $radius-md;
+  transition:
+    background-color $transition-slow,
+    transform $transition-fast;
+  max-width: 100%;
+  overflow: hidden;
+
+  &:hover {
+    background: var(--color-bg-sidenav-link-active);
+  }
+
+  @include interactive-press;
+
+  &Collapsed {
+    padding: 2px;
+    margin: $spacing-sm auto 0.875rem;
+    background: transparent;
+    border: none !important;
+    width: fit-content;
+
+    &:hover {
+      background: var(--color-bg-sidenav-link-active);
+    }
+
+    @include interactive-press;
+  }
+}
+
+.userMenuInfo {
+  flex: 1;
+  overflow: hidden;
+}
+
+.userMenuName {
+  max-width: 100%;
+
+  @include text-truncate;
+}
+
+.userMenuTeam {
+  font-size: $font-size-sm;
+  max-width: 100%;
+  max-height: $spacing-lg;
+
+  @include text-truncate;
+}
+
+/* Help Button */
+
+.helpButton {
+  @include flex-center;
+
+  cursor: pointer;
+  margin: 0 $spacing-sm $spacing-sm;
+  width: $help-button-size;
+  height: $help-button-size;
+  border-radius: 50%;
+  border: 1px solid var(--color-border);
+  transition:
+    background-color $transition-slow,
+    transform $transition-fast,
+    border-color $transition-slow;
+
+  &:hover {
+    background: var(--color-bg-sidenav-link-active);
+    border-color: var(--color-border);
+  }
+
+  @include interactive-press;
+
+  &Collapsed {
+    margin: 0 auto $spacing-sm;
+    border: none;
+    background: transparent;
+
+    &:hover {
+      background: var(--color-bg-sidenav-link-active);
+    }
+
+    @include interactive-press;
+  }
+}
+
+/* Onboarding Section */
+
+.onboardingSection {
+  flex-shrink: 0;
+  position: relative;
+  z-index: 2; // Sit above the footer's scroll-fade so the banner isn't shaded.
+  background: var(--color-bg-sidenav);
+  padding-left: $spacing-sm;
+  padding-right: $spacing-md;
+  margin-top: $spacing-lg;
+}
+
+/* Feedback */
+
+.feedbackLabel {
+  @include text-truncate;
+
+  line-height: 1.2;
+}
+
+.feedbackHide {
+  cursor: pointer;
+  flex-shrink: 0;
+
+  &:hover {
+    color: var(--color-text-sidenav-link-active);
+  }
+}
+
+/* Scrollbar Customization */
+
+.scrollbar {
+  .thumb {
+    background-color: var(--color-border);
+  }
+}

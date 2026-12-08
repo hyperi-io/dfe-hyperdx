@@ -1,0 +1,124 @@
+import { useCallback, useEffect } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+import { z } from 'zod/v3';
+import { Separator } from '@clickhouse/click-ui';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { TableConnection } from '@hyperdx/common-utils/dist/core/metadata';
+import { Button, Drawer, Group, Stack } from '@mantine/core';
+import { IconPlayerPlay } from '@tabler/icons-react';
+
+import { HeatmapScaleControl } from '@/components/DBHeatmapChart/HeatmapScaleControl';
+import { SQLInlineEditorControlled } from '@/components/SQLEditor/SQLInlineEditor';
+
+const HeatmapSettingsSchema = z.object({
+  value: z.string().trim().min(1),
+  count: z.string().trim().optional(),
+  scaleType: z.enum(['log', 'linear']).default('log'),
+});
+
+export type HeatmapSettingsValues = z.infer<typeof HeatmapSettingsSchema>;
+
+export default function HeatmapSettingsDrawer({
+  opened,
+  onClose,
+  connection,
+  sourceId,
+  dateRange,
+  parentRef,
+  defaultValues,
+  onSubmit,
+}: {
+  opened: boolean;
+  onClose: () => void;
+  connection: TableConnection;
+  sourceId?: string;
+  dateRange?: [Date, Date];
+  parentRef?: HTMLElement | null;
+  defaultValues: HeatmapSettingsValues;
+  onSubmit: (v: HeatmapSettingsValues) => void;
+}) {
+  const form = useForm({
+    resolver: zodResolver(HeatmapSettingsSchema),
+    defaultValues,
+  });
+
+  useEffect(() => {
+    form.reset(defaultValues);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- form object is stable from useForm
+  }, [defaultValues]);
+
+  const handleClose = useCallback(() => {
+    form.reset(defaultValues);
+    onClose();
+  }, [onClose, form, defaultValues]);
+
+  const scaleType = useWatch({ control: form.control, name: 'scaleType' });
+
+  return (
+    <Drawer
+      title="Display Settings"
+      opened={opened}
+      onClose={handleClose}
+      position="right"
+      size="sm"
+      lockScroll={false}
+    >
+      <form onSubmit={form.handleSubmit(onSubmit)}>
+        <Stack gap="md">
+          <HeatmapScaleControl
+            value={scaleType}
+            onChange={v => form.setValue('scaleType', v)}
+          />
+
+          <Separator size="xs" />
+
+          <SQLInlineEditorControlled
+            parentRef={parentRef}
+            tableConnection={connection}
+            sourceId={sourceId}
+            dateRange={dateRange}
+            control={form.control}
+            name="value"
+            size="xs"
+            tooltipText="Controls the Y axis range and scale — defines the metric plotted vertically."
+            placeholder="SQL expression"
+            onSubmit={form.handleSubmit(onSubmit)}
+            label="Value"
+            error={form.formState.errors.value?.message}
+            rules={{ required: true }}
+            enableVariables
+          />
+
+          <SQLInlineEditorControlled
+            parentRef={parentRef}
+            tableConnection={connection}
+            sourceId={sourceId}
+            dateRange={dateRange}
+            control={form.control}
+            name="count"
+            placeholder="SQL expression"
+            size="xs"
+            tooltipText="Controls the color intensity (Z axis) — shows how frequently or strongly each value occurs."
+            onSubmit={form.handleSubmit(onSubmit)}
+            label="Count"
+            error={form.formState.errors.count?.message}
+          />
+
+          <Separator size="xs" />
+          <Group gap="xs" justify="flex-end">
+            <Button variant="secondary" onClick={handleClose}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              type="submit"
+              leftSection={<IconPlayerPlay size={16} />}
+            >
+              Apply
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </Drawer>
+  );
+}
