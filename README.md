@@ -23,7 +23,7 @@ The frontend answers on <http://localhost:8080/>, and the external API docs on <
 
 ## Keeping up with upstream
 
-`.github/workflows/upstream-sync.yml` runs the sync weekly and opens a PR, so the usual answer is to review that PR rather than merge by hand. `main` is never merged into directly. The cycle in one line: strip our temporary security layer, merge upstream, put the layer back on the new upstream, then gate on build and test. Step by step, including how to add a security pin or patch: [docs/fork/sync-cycle.md](docs/fork/sync-cycle.md).
+`.github/workflows/upstream-sync.yml` runs a sync when a person dispatches it, and opens a PR to review. `main` is never merged into directly. The cycle in one line: strip our temporary security layer, merge upstream, put the layer back on the new upstream, then gate on build and test. Step by step, including how to add a security pin or patch: [docs/fork/sync-cycle.md](docs/fork/sync-cycle.md).
 
 Every in-place edit to an upstream file is catalogued in `.fork-surface` before it lands, and `.githooks/fork-surface-check.py` enforces it. New code goes under `packages/{api,app}/src/dfe/`, which does not exist upstream.
 

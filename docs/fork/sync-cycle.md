@@ -7,6 +7,15 @@ Why the fork is built this way is [design.md](design.md). The catalogue of what
 we changed is [what-we-changed.md](what-we-changed.md). This file is the
 procedure.
 
+## When we sync
+
+By hand, when a newer upstream is worth it, never on a timer. A sync costs hand-resolving and a full test cycle, so it waits for a fix or feature we need. In short:
+
+- The fork stays shaped to merge cleanly: our code under `dfe/`, and every in-place edit to an upstream file listed in `.fork-surface`.
+- A person decides the newer upstream is worth taking. Nothing schedules it.
+- The merge runs, and rerere replays our recorded resolutions. Whatever it can't replay is resolved by hand, and rerere records that in the clone that resolved it.
+- The security layer is rebuilt on the new tree. The workflow drafts the triage, and a person fixes or dismisses each advisory with its reason.
+
 ---
 
 ## The one idea
@@ -602,9 +611,9 @@ cache does not prime you. Each has to see the conflict once.
 
 Prime a clone by doing an upstream merge by hand on a `sync/<tag>` branch,
 resolving each conflict, and running `git rerere` (or committing, which records
-the same thing). CI persists its own cache via actions/cache, so the first
-run after a new conflict files a drift issue and the run after that
-replays.
+the same thing). CI persists its own cache via actions/cache, but a
+conflicted run aborts the merge and files a drift issue without resolving
+anything, so CI never learns a new resolution. Resolve a new conflict in a clone.
 
 Use MERGE, not rebase-onto-upstream. This is a shared repo, and rerere replays
 either way.

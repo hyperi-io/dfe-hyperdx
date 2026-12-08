@@ -124,7 +124,7 @@ The five rules that follow from it:
 3. Never bulk-reformat an upstream file. A repo-wide formatter rewrites lines
    we do not own, which destroys rerere's ability to replay and makes every
    later sync a fresh hand-resolve.
-4. Never merge upstream onto `main` by hand. The sync workflow does it on a bot
+4. A sync needs a person's go-ahead, and never merge upstream onto `main` by hand. The sync workflow does it on a bot
    branch and opens a PR.
 5. All our work happens in the fork. Features, fixes and security fixes land
    here, and raising them upstream is not part of the process. When

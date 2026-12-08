@@ -37,7 +37,7 @@ commits of upstream had moved the context around every hunk.
 
 That is the mechanism worth taking from this row: **rerere's value decays with
 backlog.** A resolution recorded against a 20-commit gap is worthless at 116.
-The weekly cadence is not a nicety, it is what keeps the preimages matching.
+So the gap between syncs decides how much is resolved by hand.
 
 Which is why the alarm mattered. `gh issue create --label 'upstream-sync'` needs
 the label to exist and this repo never had one, so the call failed on every

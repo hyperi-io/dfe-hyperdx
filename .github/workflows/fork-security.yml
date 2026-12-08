@@ -32,7 +32,7 @@ name: fork-security
   push:
     branches: [main]
   schedule:
-    - cron: '41 5 * * 1' # Mondays, alongside the upstream sync window
+    - cron: '41 5 * * 1' # Mondays
   workflow_dispatch: {}
 
 permissions:

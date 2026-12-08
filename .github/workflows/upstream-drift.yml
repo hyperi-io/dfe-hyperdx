@@ -24,7 +24,7 @@ name: upstream-drift
 
 'on':
   schedule:
-    - cron: '17 5 * * *' # daily, an hour before the weekly sync window
+    - cron: '17 5 * * *' # daily
   workflow_dispatch: {}
 
 permissions:
