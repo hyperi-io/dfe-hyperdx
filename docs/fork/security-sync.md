@@ -2276,3 +2276,22 @@ advisory's range.
 | Run                        | main                                   | This change     |
 | -------------------------- | -------------------------------------- | --------------- |
 | osv-scanner on `yarn.lock` | 32 rows, 12 packages, 6 unused ignores | no issues found |
+
+## 2026-12-09 - two mongodb driver advisories, neither reachable
+
+Two advisories against the MongoDB Node.js driver, published 2026-12-08 23:20 UTC, on main at `2c7b81e22`. Dependabot had raised no alert yet. osv-scanner reported both.
+
+| Advisory            | Severity | Fixed in      | Copies in the image | Verdict             |
+| ------------------- | -------- | ------------- | ------------------- | ------------------- |
+| GHSA-qmhq-mh7j-xr7c | critical | 7.8.0         | 4.17.2, 6.16.0      | no vector, recorded |
+| GHSA-77w5-j825-v4qm | high     | 6.22.0, 7.8.0 | 6.16.0              | no vector, recorded |
+
+`yarn workspaces focus @hyperdx/api --production` leaves two copies, and both talk to the store. `node_modules/mongoose/node_modules/mongodb` is mongoose 6.13.12's exact pin, and every model read and write goes through it. `node_modules/mongodb` is the api's own `^6.15.0`, and the focus install warns that it feeds connect-mongo's `^4.1.0` peer. `api-app.ts:61` builds the session store from `mongoUrl: config.MONGO_URI`, and connect-mongo 4.6.0 opens its own client with `MongoClient.connect(options.mongoUrl, options.mongoOptions)` (`build/main/lib/MongoStore.js:110`). The app's copy is imported only by `tests/e2e/utils/db-helpers.ts`, so Next does not trace it.
+
+GHSA-qmhq needs a `mongodb+srv://` URI and control of the DNS answers the driver gets. The advisory says so: "Applications using mongodb:// connection strings are not impacted". Every DFE deploy hands HyperDX a `mongodb://` URI naming one host - dfe-infra `argocd/values/apps/dfe-hyperdx/values.yaml:133` and `helm/charts/dfe-extras/values.yaml:226`, dfe-docker `docker-compose.yml:701`, and our `docker-compose.dfe.yml:100`. TLS doesn't stop the redirect, so an operator who sets an SRV string in `mongodb.uri` trusts every DNS answer on the path. Use a `mongodb://` host list until the driver reaches 7.8.0. There is no fix to pin either. 4.x and 6.x have no patched release, and mongoose 6 is bound to the 4.x driver.
+
+GHSA-77w5 needs `timeoutMS`, the experimental client-side operation timeout. Nothing in `packages/api` sets it, `connectDB` passes `heartbeatFrequencyMS` and `maxPoolSize` only (`models/index.ts:62`), connect-mongo passes no client options, and no DFE `MONGO_URI` carries it. The 4.x copy is below the range. Were an operator to add `timeoutMS` to the URI, replies on the session-store client could cross between users. A name-keyed override would move mongoose's pinned 4.17.2 as well, so the ignore stays until upstream's lockfile resolves 6.22.0 or later.
+
+| Run                        | main                 | This change         |
+| -------------------------- | -------------------- | ------------------- |
+| osv-scanner on `yarn.lock` | 13 rows, 10 packages | 10 rows, 8 packages |
