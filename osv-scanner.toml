@@ -51,7 +51,7 @@ reason = "glob: moderate, and the bypass needs a caller relying on an AbortSigna
 
 [[IgnoredVulns]]
 id = "GHSA-c6wh-w8c3-cv3g"
-reason = "glob 7.1.6, 7.2.3, 9.3.5, 10.5.0 and 14.0.2: none is in the api's production set or the app's, which hold no glob. 7.1.6 is swagger-jsdoc, 7.2.3 is rimraf 3 and test-exclude, 9.3.5 is rimraf 4, 10.5.0 is jest and sucrase, and 14.0.2 is the CLI workspace, all dev or tooling."
+reason = "glob: the bypass needs a caller passing an absolute ignore pattern with a root or cwd an attacker chose. 7.1.6 ships in the Next standalone trace under swagger-jsdoc, which calls glob.sync on a pattern written in code with no ignore option. 7.2.3 (rimraf 3, test-exclude, @rollup/plugin-commonjs), 9.3.5 (rimraf 4), 10.5.0 (jest, sucrase) and 14.0.2 (the CLI workspace) are not in the image."
 
 [[IgnoredVulns]]
 id = "GHSA-qxr8-q827-836c"
