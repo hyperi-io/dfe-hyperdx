@@ -66,6 +66,14 @@ id = "GHSA-cf2h-pxjq-68xw"
 reason = "minimatch 11.0.3: glob 14 under the CLI workspace, not in the image, and the quadratic compile needs an attacker-written pattern."
 
 [[IgnoredVulns]]
+id = "GHSA-qmhq-mh7j-xr7c"
+reason = "mongodb 4.17.2 (mongoose's exact pin) and 6.16.0 (connect-mongo's session store) both ship, and both connect from MONGO_URI. The redirect needs a mongodb+srv:// URI and control of its DNS answers. Every DFE deploy sets a mongodb:// URI with one host. No 4.x or 6.x fix exists. docs/fork/security-sync.md 2026-12-09."
+
+[[IgnoredVulns]]
+id = "GHSA-77w5-j825-v4qm"
+reason = "mongodb 6.16.0: connect-mongo's session store, built from MONGO_URI with no client options (api-app.ts:61). The leak needs timeoutMS set, and no api source or DFE MONGO_URI sets it. 4.17.2 is below the advisory's range. docs/fork/security-sync.md 2026-12-09."
+
+[[IgnoredVulns]]
 id = "GHSA-25v4-hrwm-qj9f"
 reason = "mongoose 6.13.12: the sanitizeFilter bypass needs sanitizeFilter turned on, and no api source sets it. Below the register's bar, medium."
 
