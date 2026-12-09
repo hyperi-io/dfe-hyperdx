@@ -30,6 +30,10 @@ id = "GHSA-m6qr-m48x-3xhh"
 reason = "cross-spawn: the argument injection runs only on Windows, through cmd.exe, and the image is Linux. 7.0.6 ships under @modelcontextprotocol/sdk, where only client/stdio.js loads it, and no api source imports that module."
 
 [[IgnoredVulns]]
+id = "GHSA-w3gc-668g-rf8f"
+reason = "cross-spawn: the command injection runs only on Windows, through cmd.exe, and the image is Linux. 7.0.6 ships under @modelcontextprotocol/sdk, where only client/stdio.js loads it, and no api source imports that module. 5.1.0 is spawndamnit under @changesets/cli, not in the image."
+
+[[IgnoredVulns]]
 id = "GHSA-8cw4-87c7-c6xx"
 reason = "csv-parse: csv under @changesets/cli, not in the image."
 
@@ -44,6 +48,10 @@ reason = "esbuild 0.27.4: tsx's dev server on Windows, not in the image."
 [[IgnoredVulns]]
 id = "GHSA-3g3m-2fjr-6pw4"
 reason = "glob: moderate, and the bypass needs a caller relying on an AbortSignal to bound a walk of a tree an attacker chose; every caller here (jest, rollup, rimraf, sucrase, swagger-jsdoc, the CLI) walks our own source or build tree."
+
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+reason = "glob: the bypass needs a caller passing an absolute ignore pattern with a root or cwd an attacker chose. 7.1.6 ships in the Next standalone trace under swagger-jsdoc, which calls glob.sync on a pattern written in code with no ignore option. 7.2.3 (rimraf 3, test-exclude, @rollup/plugin-commonjs), 9.3.5 (rimraf 4), 10.5.0 (jest, sucrase) and 14.0.2 (the CLI workspace) are not in the image."
 
 [[IgnoredVulns]]
 id = "GHSA-qxr8-q827-836c"
@@ -183,6 +191,18 @@ reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build d
 
 [[IgnoredVulns]]
 id = "GHSA-xm6h-2993-3ch9"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-9239-v992-p74f"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-343g-5v7x-x325"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-5qxq-cgm8-6j7r"
 reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
 
 [[IgnoredVulns]]
