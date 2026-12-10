@@ -784,7 +784,10 @@ expects undeclared static-filter keys to persist is skipped by name in
 - `.github/workflows/docker-build.yml` - three deltas. The first two are for the
   same failure (#51). A `Free disk space` step calling
   `scripts/ci/free-disk-space.sh 40` in each of the two jobs that run OCB, and
-  all three jobs moved from `ubuntu-24.04` to `arc-native-16cpu`.
+  all three jobs moved from `ubuntu-24.04` to the runner map's `linux-x64` large
+  label, `arc-native-16cpu` while the repo is private and the free hosted runner
+  once it is public. On the hosted runner the 40 GB assert decides whether the
+  reclaim was enough.
 
   The bundled collector compiles the full OTel contrib set and does not fit in
   the 14 GB a hosted runner guarantees, so the build died 941 seconds in with
