@@ -785,7 +785,7 @@ expects undeclared static-filter keys to persist is skipped by name in
   same failure (#51). A `Free disk space` step calling
   `scripts/ci/free-disk-space.sh 40` in each of the two jobs that run OCB, and
   all three jobs moved from `ubuntu-24.04` to the runner map's `linux-x64` large
-  label, `arc-native-16cpu` while the repo is private and the free hosted runner
+  label, `arc-native-16x32` while the repo is private and the free hosted runner
   once it is public. On the hosted runner the 40 GB assert decides whether the
   reclaim was enough.
 
@@ -795,12 +795,12 @@ expects undeclared static-filter keys to persist is skipped by name in
   job that wanted it. The assert is the half that pays - freeing space alone
   just moves the cliff.
 
-  `arc-native-16cpu` is what actually fixes it. Measured on the first real run:
-  **226 GB free** against the 14 GB a hosted runner guarantees, plus 16 cores
-  for a compile that took 941 seconds on 4. The reclaim finds nothing to delete
+  On ARC the pod had **226 GB free**, and the reclaim finds nothing to delete
   there and says so (`reclaimed 0 GB`) - the ARC image carries none of the
-  hosted toolchains. The 62 GB figure in `hyperi-infra/docs/CLICKHOUSE-CI.md`
-  describes ARC NODES for the ClickHouse build and does not apply to this pod.
+  hosted toolchains. On the hosted `ubuntu-26.04` runner the reclaim frees 35 GB
+  and leaves 122 GB, so the assert passes on both. The 62 GB figure in
+  `hyperi-infra/docs/CLICKHOUSE-CI.md` describes ARC NODES for the ClickHouse
+  build and does not apply to this pod.
 
   So the script keeps a lever for each and the assert covers both. A hosted
   runner has ~8 GB of toolchains for languages we never build, and a shared
