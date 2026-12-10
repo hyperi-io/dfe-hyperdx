@@ -46,7 +46,7 @@ jobs:
   # OTel Collector image (Go build via OCB) — docker/otel-collector/Dockerfile.
   otel-collector-image:
     name: Build OTel Collector Image
-    runs-on: arc-native-16cpu
+    runs-on: ${{ fromJSON(vars.HYPERCI_RUNNERS)[github.event.repository.visibility == 'public' && 'public' || 'private']['linux-x64'].large }}
     timeout-minutes: 25
     permissions:
       contents: read
@@ -109,7 +109,7 @@ jobs:
   # stage backs the all-in-one targets below.
   app-image:
     name: Build App Image
-    runs-on: arc-native-16cpu
+    runs-on: ${{ fromJSON(vars.HYPERCI_RUNNERS)[github.event.repository.visibility == 'public' && 'public' || 'private']['linux-x64'].large }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -191,7 +191,7 @@ jobs:
   # only COPY the prod output. Pushes to main ignore the filter entirely.
   all-in-one-image:
     name: Build All-in-One Image
-    runs-on: arc-native-16cpu
+    runs-on: ${{ fromJSON(vars.HYPERCI_RUNNERS)[github.event.repository.visibility == 'public' && 'public' || 'private']['linux-x64'].large }}
     timeout-minutes: 40
     permissions:
       contents: read
