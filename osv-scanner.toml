@@ -99,7 +99,7 @@ reason = "mongoose 6.13.12: the sanitizeFilter bypass needs sanitizeFilter turne
 
 [[IgnoredVulns]]
 id = "GHSA-5554-xpxf-j3jr"
-reason = "mongoose 6.13.12: the projection bypass needs a user-controlled select() or projection, and every api projection is a literal. No 6.x fix. Below the register's bar, medium."
+reason = "mongoose 6.13.12: the projection bypass needs a user-controlled select() or projection, and every api projection is written in code. No 6.x fix. Below the register's bar, medium."
 
 [[IgnoredVulns]]
 id = "GHSA-rxm2-55pg-68q6"
