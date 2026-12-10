@@ -142,6 +142,12 @@ VERDICTS: dict[str, tuple[str, str]] = {
         "devDependency, and only storybook dev serves it. GitHub's scope field "
         "reads the lockfile, not the image, and calls this runtime.",
     ),
+    "css-what": (
+        "not_used",
+        "Dev only - css-select under renderkid, pretty-error and "
+        "html-webpack-plugin in @storybook/builder-webpack5. GitHub's scope "
+        "field reads the lockfile, not the image, and calls this runtime.",
+    ),
     # Build-time only: they shape the bundle, they do not run in it.
     "browserslist": (
         "not_used",

@@ -38,6 +38,18 @@ id = "GHSA-8cw4-87c7-c6xx"
 reason = "csv-parse: csv under @changesets/cli, not in the image."
 
 [[IgnoredVulns]]
+id = "GHSA-2xp8-p559-r942"
+reason = "css-what 6.1.0: css-select under renderkid, pretty-error and html-webpack-plugin in Storybook's webpack builder, not in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-4x64-245j-54h4"
+reason = "css-what 6.1.0: css-select under renderkid, pretty-error and html-webpack-plugin in Storybook's webpack builder, not in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-9j36-46c5-8qff"
+reason = "css-what 6.1.0: css-select under renderkid, pretty-error and html-webpack-plugin in Storybook's webpack builder, not in the image."
+
+[[IgnoredVulns]]
 id = "GHSA-848j-6mx2-7j84"
 reason = "elliptic: no fixed release. browserify-sign and create-ecdh under Storybook, not in the image."
 
@@ -84,6 +96,10 @@ reason = "mongodb 6.16.0: connect-mongo's session store, built from MONGO_URI wi
 [[IgnoredVulns]]
 id = "GHSA-25v4-hrwm-qj9f"
 reason = "mongoose 6.13.12: the sanitizeFilter bypass needs sanitizeFilter turned on, and no api source sets it. Below the register's bar, medium."
+
+[[IgnoredVulns]]
+id = "GHSA-5554-xpxf-j3jr"
+reason = "mongoose 6.13.12: the projection bypass needs a user-controlled select() or projection, and every api projection is a literal. No 6.x fix. Below the register's bar, medium."
 
 [[IgnoredVulns]]
 id = "GHSA-rxm2-55pg-68q6"
