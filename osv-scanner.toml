@@ -87,7 +87,7 @@ reason = "minimatch 11.0.3: glob 14 under the CLI workspace, not in the image, a
 
 [[IgnoredVulns]]
 id = "GHSA-c5cf-gf4q-92vj"
-reason = "mongodb 6.16.0: connect-mongo's session store. The bug is in the driver's MONGODB-OIDC environment handling, and no DFE deploy uses that mechanism: the chart connects to its in-cluster DocumentDB with a username and password in MONGO_URI (authMechanism=SCRAM-SHA-256), so the OIDC code never runs. Fixed in 7.9.0."
+reason = "mongodb 6.16.0: connect-mongo's session store, built from MONGO_URI with no client options (api-app.ts:61). The leak needs an OIDC_CALLBACK or OIDC_HUMAN_CALLBACK, which only the options object can set, so none exists whatever the URI says. 4.17.2 is below the range. Fixed in 7.9.0. docs/fork/security-sync.md 2026-12-11."
 
 [[IgnoredVulns]]
 id = "GHSA-qmhq-mh7j-xr7c"

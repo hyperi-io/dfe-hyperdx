@@ -2295,3 +2295,11 @@ GHSA-77w5 needs `timeoutMS`, the experimental client-side operation timeout. Not
 | Run                        | main                 | This change         |
 | -------------------------- | -------------------- | ------------------- |
 | osv-scanner on `yarn.lock` | 13 rows, 10 packages | 10 rows, 8 packages |
+
+## 2026-12-11 - mongodb OIDC ENVIRONMENT advisory, not reachable
+
+GHSA-c5cf-gf4q-92vj (medium, 6.5, fixed in 7.9.0, range `>= 6.7.0, < 7.9.0`) lets the driver's `MONGODB-OIDC` environment handling skip `ALLOWED_HOSTS` and hand a human-callback bearer token to the wrong host. The advisory says the callbacks "can be specified only in the options object", never in the URI. Dependabot raised it as #486, #487 and #488.
+
+Only the 6.16.0 copy is in range: mongoose's pinned 4.17.2 is below it. That copy serves connect-mongo's session store, which `api-app.ts:61` builds as `new MongoStore({ mongoUrl: config.MONGO_URI })`, and connect-mongo 4.6.0 passes its `mongoOptions`, empty by default, to `MongoClient.connect` (`build/main/lib/MongoStore.js:110`). No api or app source passes `OIDC_CALLBACK`, `OIDC_HUMAN_CALLBACK` or `authMechanismProperties`. So no callback exists for a token to leak from, even where an operator points `mongodb.uri` at an external service with `authMechanism=MONGODB-OIDC`. Every DFE deploy uses `SCRAM-SHA-256` today: dfe-infra `helm/charts/dfe-extras/values.yaml:234`, `argocd/values/apps/dfe-hyperdx/values.yaml:145`, and dfe-docker `docker-compose.yml:710`.
+
+The ignore in `osv-scanner.toml` stays until upstream's lockfile resolves 7.9.0 or later. Dependabot #486-#488 are dismissed as `not_used` with the same reason.
