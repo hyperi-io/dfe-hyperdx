@@ -86,6 +86,10 @@ id = "GHSA-cf2h-pxjq-68xw"
 reason = "minimatch 11.0.3: glob 14 under the CLI workspace, not in the image, and the quadratic compile needs an attacker-written pattern."
 
 [[IgnoredVulns]]
+id = "GHSA-c5cf-gf4q-92vj"
+reason = "mongodb 6.16.0: connect-mongo's session store. The bug is in the driver's MONGODB-OIDC environment handling, and no DFE deploy uses that mechanism: the chart connects to its in-cluster DocumentDB with a username and password in MONGO_URI (authMechanism=SCRAM-SHA-256), so the OIDC code never runs. Fixed in 7.9.0."
+
+[[IgnoredVulns]]
 id = "GHSA-qmhq-mh7j-xr7c"
 reason = "mongodb 4.17.2 (mongoose's exact pin) and 6.16.0 (connect-mongo's session store) both ship, and both connect from MONGO_URI. The redirect needs a mongodb+srv:// URI and control of its DNS answers. Every DFE deploy sets a mongodb:// URI with one host. No 4.x or 6.x fix exists. docs/fork/security-sync.md 2026-12-09."
 
