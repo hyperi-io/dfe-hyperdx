@@ -60,7 +60,8 @@ quality:
         rule cannot follow'
     - tool: runner-rules
       id: .github/workflows/release-reminder.yml
-      reason: "Upstream HyperDX's workflow, and an edit adds merge-conflict surface"
+      reason:
+        "Upstream HyperDX's workflow, and an edit adds merge-conflict surface"
   # Packages whose registry metadata carries no licence field. Each is pinned to the version read, so a new version is asked again.
   dep_licenses:
     overrides:
