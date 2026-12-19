@@ -16,6 +16,7 @@ import {
 } from './dfe/middleware/admin-lockdown';
 import { dropClientCredentials } from './dfe/middleware/clickhouse-proxy-credentials';
 import { blockProvisionedWrites } from './dfe/middleware/provisioned-lockdown';
+import { dfeShareMongoClient } from './dfe/mongo-failover';
 import { mountObservability } from './dfe/observability';
 import dfeSourcesRouter from './dfe/routers/dfe-sources';
 import queryExportRouter from './dfe/routers/query-export';
@@ -58,7 +59,7 @@ const sess: session.SessionOptions & { cookie: session.CookieOptions } = {
     maxAge: 1000 * 60 * 60 * 24 * 30, // 30 days
   },
   rolling: true,
-  store: new MongoStore({ mongoUrl: config.MONGO_URI }),
+  store: new MongoStore(dfeShareMongoClient({ mongoUrl: config.MONGO_URI })),
 };
 
 app.set('trust proxy', 1);
