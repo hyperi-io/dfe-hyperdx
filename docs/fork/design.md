@@ -49,6 +49,8 @@ config:
     htmlLabels: true
   elk:
     preset: modelOrder
+    nodePlacementStrategy: BRANDES_KOEPF
+    nodePlacementAlignment: BALANCED
   themeVariables:
     fontSize: 15px
     lineColor: "#64748B"
@@ -72,6 +74,7 @@ config:
     .labelBkg{background:transparent!important}
     span.edgeLabel{display:inline-block;background:#FFFFFF!important;color:#1E293B;border:1px solid #94A3B8;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:500}
     span.edgeLabel p{background:transparent!important}
+    span.edgeLabel:empty{display:none}
     .label-icon{width:20px;height:20px;vertical-align:-4px;margin-right:6px}
     .icon-shape path[stroke-width="0"][fill="none"]{fill:#FFFFFF;stroke:#FFFFFF;stroke-width:12px;stroke-linejoin:round}
     .icon-shape p{background:transparent!important;color:#0F172A}
@@ -83,34 +86,22 @@ config:
     .ui .label-icon{color:#D9480F}
     .ext .label-icon{color:#64748B}
 ---
-flowchart TB
+flowchart LR
   accTitle: L4 Detail -- The cheapest-edit ladder
   accDescr: If the change can live under dfe it goes there and costs nothing. If not and the upstream file can change by one token, the logic goes under dfe and the call site swaps one identifier. If not and it can be an addition next to a brace, append an else-if. Otherwise edit in place and catalogue it.
-  subgraph ladder["Cheapest first"]
-    direction TB
-    subgraph s1["Step 1"]
-      direction LR
-      q1{"<b>Can it live<br/>under dfe/?</b>"}
-      a1(["<b>Put it there,</b><br/><span>costs nothing</span>"])
-      q1 -->|yes| a1
-    end
-    subgraph s2["Step 2"]
-      direction LR
-      q2{"<b>Can the upstream file<br/>change by ONE TOKEN?</b>"}
-      a2(["<b>Logic in dfe/,</b><br/><span>swap the identifier</span>"])
-      q2 -->|yes| a2
-    end
-    subgraph s3["Step 3"]
-      direction LR
-      q3{"<b>Can it be an<br/>ADDITION?</b>"}
-      a3(["<b>Append an else-if</b>"])
-      q3 -->|yes| a3
-    end
-    a4(["<b>Edit in place</b><br/><span>and CATALOGUE</span>"])
-    s1 -->|no| s2
-    s2 -->|no| s3
-    s3 -->|no| a4
-  end
+  q1{"<b>Can it live<br/>under dfe/?</b>"}
+  q2{"<b>Can the upstream file<br/>change by ONE TOKEN?</b>"}
+  q3{"<b>Can it be an<br/>ADDITION?</b>"}
+  a4(["<b>Edit in place</b><br/><span>and CATALOGUE</span>"])
+  a1(["<b>Put it there,</b><br/><span>costs nothing</span>"])
+  a2(["<b>Logic in dfe/,</b><br/><span>swap the identifier</span>"])
+  a3(["<b>Append an else-if</b>"])
+  q1 -->|no| q2
+  q2 -->|no| q3
+  q3 -->|no| a4
+  q1 -->|yes| a1
+  q2 -->|yes| a2
+  q3 -->|yes| a3
   class q1,q2,q3 decision
   class a1,a2,a3 part
   class a4 error
@@ -125,10 +116,6 @@ flowchart TB
   classDef error fill:#FFFFFF,stroke:#C2410C,stroke-width:3px,color:#0F172A
   classDef control fill:#FFFFFF,stroke:#334155,stroke-width:3px,color:#0F172A
   classDef part fill:#FFFFFF,stroke:#94A3B8,stroke-width:1.5px,color:#0F172A
-  style ladder fill:none,stroke:#0072B2,stroke-width:1.5px,stroke-dasharray:6 4
-  style s1 fill:none,stroke:#0072B2,stroke-width:1.5px,stroke-dasharray:6 4
-  style s2 fill:none,stroke:#0072B2,stroke-width:1.5px,stroke-dasharray:6 4
-  style s3 fill:none,stroke:#0072B2,stroke-width:1.5px,stroke-dasharray:6 4
 ```
 
 _Figure 1. L4 Detail -- The cheapest-edit ladder. Edit in place is the costliest

@@ -43,6 +43,8 @@ config:
     htmlLabels: true
   elk:
     preset: modelOrder
+    nodePlacementStrategy: BRANDES_KOEPF
+    nodePlacementAlignment: BALANCED
   themeVariables:
     fontSize: 15px
     lineColor: "#64748B"
@@ -66,6 +68,7 @@ config:
     .labelBkg{background:transparent!important}
     span.edgeLabel{display:inline-block;background:#FFFFFF!important;color:#1E293B;border:1px solid #94A3B8;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:500}
     span.edgeLabel p{background:transparent!important}
+    span.edgeLabel:empty{display:none}
     .label-icon{width:20px;height:20px;vertical-align:-4px;margin-right:6px}
     .icon-shape path[stroke-width="0"][fill="none"]{fill:#FFFFFF;stroke:#FFFFFF;stroke-width:12px;stroke-linejoin:round}
     .icon-shape p{background:transparent!important;color:#0F172A}
@@ -126,6 +129,8 @@ config:
     htmlLabels: true
   elk:
     preset: modelOrder
+    nodePlacementStrategy: BRANDES_KOEPF
+    nodePlacementAlignment: BALANCED
   themeVariables:
     fontSize: 15px
     lineColor: "#64748B"
@@ -149,6 +154,7 @@ config:
     .labelBkg{background:transparent!important}
     span.edgeLabel{display:inline-block;background:#FFFFFF!important;color:#1E293B;border:1px solid #94A3B8;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:500}
     span.edgeLabel p{background:transparent!important}
+    span.edgeLabel:empty{display:none}
     .label-icon{width:20px;height:20px;vertical-align:-4px;margin-right:6px}
     .icon-shape path[stroke-width="0"][fill="none"]{fill:#FFFFFF;stroke:#FFFFFF;stroke-width:12px;stroke-linejoin:round}
     .icon-shape p{background:transparent!important;color:#0F172A}
@@ -160,30 +166,23 @@ config:
     .ui .label-icon{color:#D9480F}
     .ext .label-icon{color:#64748B}
 ---
-flowchart TB
+flowchart LR
   accTitle: L4 Detail -- Seeding a team connection
   accDescr: A request takes the team's seed claim if it is free and asks the engine for the caller's connection. The team's own user creates the connection and its sources. An engine 401 or 403, or another ClickHouse user, is refused with 403. Any other answer lets the request in and retries later. A request that finds the claim held waits for that seed, then carries on if the connection exists or retries later.
   claim{"<b>Seed claim<br/>free?</b>"}
-  subgraph free["Claim free"]
-    direction LR
-    ask{"<b>Engine<br/>answer?</b>"}
-    create(["<b>Create connection and sources</b>"])
-    refuse(["<b>Reject, 403</b>"])
-    ask -->|team's user| create
-    ask -->|refused| refuse
-  end
-  subgraph held["Claim held"]
-    direction LR
-    wait("<b>Wait up to 30 seconds</b>")
-    carry(["<b>Carry on</b>"])
-    wait -->|seeded| carry
-  end
+  ask{"<b>Engine<br/>answer?</b>"}
+  wait("<b>Wait up to 30 seconds</b>")
+  create(["<b>Create connection and sources</b>"])
+  refuse(["<b>Reject, 403</b>"])
   later(["<b>Let in, retry later</b>"])
-  claim -->|free| free
-  claim -->|held| held
-  free ~~~ held
+  carry(["<b>Carry on</b>"])
+  claim -->|free| ask
+  claim -->|held| wait
+  ask -->|team's user| create
+  ask -->|refused| refuse
   ask -.->|no answer| later
   wait -.->|not seeded| later
+  wait -->|seeded| carry
   class claim,ask decision
   class wait,create,later,carry part
   class refuse error
@@ -198,8 +197,6 @@ flowchart TB
   classDef error fill:#FFFFFF,stroke:#C2410C,stroke-width:3px,color:#0F172A
   classDef control fill:#FFFFFF,stroke:#334155,stroke-width:3px,color:#0F172A
   classDef part fill:#FFFFFF,stroke:#94A3B8,stroke-width:1.5px,color:#0F172A
-  style free fill:none,stroke:#0072B2,stroke-width:1.5px,stroke-dasharray:6 4
-  style held fill:none,stroke:#0072B2,stroke-width:1.5px,stroke-dasharray:6 4
 ```
 
 _Figure 2. L4 Detail -- Seeding a team connection. The no answer and not seeded

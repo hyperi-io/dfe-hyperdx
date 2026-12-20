@@ -25,6 +25,8 @@ config:
     htmlLabels: true
   elk:
     preset: modelOrder
+    nodePlacementStrategy: BRANDES_KOEPF
+    nodePlacementAlignment: BALANCED
   themeVariables:
     fontSize: 15px
     lineColor: "#64748B"
@@ -48,6 +50,7 @@ config:
     .labelBkg{background:transparent!important}
     span.edgeLabel{display:inline-block;background:#FFFFFF!important;color:#1E293B;border:1px solid #94A3B8;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:500}
     span.edgeLabel p{background:transparent!important}
+    span.edgeLabel:empty{display:none}
     .label-icon{width:20px;height:20px;vertical-align:-4px;margin-right:6px}
     .icon-shape path[stroke-width="0"][fill="none"]{fill:#FFFFFF;stroke:#FFFFFF;stroke-width:12px;stroke-linejoin:round}
     .icon-shape p{background:transparent!important;color:#0F172A}
@@ -59,34 +62,31 @@ config:
     .ui .label-icon{color:#D9480F}
     .ext .label-icon{color:#64748B}
 ---
-flowchart TB
+flowchart LR
   accTitle: L4 Detail -- Telemetry write path
   accDescr: Applications send OTLP and Fluentd input and browsers send rrweb events to the collector receivers. Processors transform and batch them, and the routing connector writes rrweb events to hyperdx_sessions and everything else to the OTel tables.
-  subgraph path["Write path"]
+  subgraph sources["Sources"]
     direction TB
-    subgraph sources["Sources"]
-      direction LR
-      otlp("<b>Apps</b><br/><span>OTLP</span>")
-      fluent("<b>Apps</b><br/><span>Fluentd</span>")
-      rrweb("<b>Browsers</b><br/><span>rrweb</span>")
-      otlp ~~~ fluent ~~~ rrweb
-    end
-    subgraph collect["Collector"]
-      direction LR
-      receivers("<b>Receivers</b>")
-      processors("<b>Processors</b><br/><span>transform and batch</span>")
-      receivers --> processors
-    end
-    subgraph route["Routing connector"]
-      direction LR
-      routing{"<b>rr-web.event<br/>present?</b>"}
-      sessions[("<b>hyperdx_sessions</b>")]
-      otel[("<b>otel_logs, traces, metrics</b>")]
-      routing -->|yes| sessions
-      routing -->|no| otel
-    end
-    sources --> collect --> route
+    otlp("<b>Apps</b><br/><span>OTLP</span>")
+    fluent("<b>Apps</b><br/><span>Fluentd</span>")
+    rrweb("<b>Browsers</b><br/><span>rrweb</span>")
+    otlp ~~~ fluent ~~~ rrweb
   end
+  subgraph collect["Collector"]
+    direction TB
+    receivers("<b>Receivers</b>")
+    processors("<b>Processors</b><br/><span>transform, batch</span>")
+    receivers --> processors
+  end
+  subgraph route["Routing connector"]
+    direction LR
+    routing{"<b>rr-web.event?</b>"}
+    sessions[("<b>hyperdx_sessions</b>")]
+    otel[("<b>otel_logs, traces, metrics</b>")]
+    routing -->|yes| sessions
+    routing -->|no| otel
+  end
+  sources --> collect --> route
   class otlp,fluent,rrweb ext
   class receivers,processors part
   class routing decision
@@ -102,7 +102,6 @@ flowchart TB
   classDef error fill:#FFFFFF,stroke:#C2410C,stroke-width:3px,color:#0F172A
   classDef control fill:#FFFFFF,stroke:#334155,stroke-width:3px,color:#0F172A
   classDef part fill:#FFFFFF,stroke:#94A3B8,stroke-width:1.5px,color:#0F172A
-  style path fill:none,stroke:#0072B2,stroke-width:1.5px,stroke-dasharray:6 4
   style sources fill:none,stroke:#0072B2,stroke-width:1.5px,stroke-dasharray:6 4
   style collect fill:none,stroke:#0072B2,stroke-width:1.5px,stroke-dasharray:6 4
   style route fill:none,stroke:#0072B2,stroke-width:1.5px,stroke-dasharray:6 4
@@ -200,6 +199,8 @@ config:
     htmlLabels: true
   elk:
     preset: modelOrder
+    nodePlacementStrategy: BRANDES_KOEPF
+    nodePlacementAlignment: BALANCED
   themeVariables:
     fontSize: 15px
     lineColor: "#64748B"
@@ -223,6 +224,7 @@ config:
     .labelBkg{background:transparent!important}
     span.edgeLabel{display:inline-block;background:#FFFFFF!important;color:#1E293B;border:1px solid #94A3B8;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:500}
     span.edgeLabel p{background:transparent!important}
+    span.edgeLabel:empty{display:none}
     .label-icon{width:20px;height:20px;vertical-align:-4px;margin-right:6px}
     .icon-shape path[stroke-width="0"][fill="none"]{fill:#FFFFFF;stroke:#FFFFFF;stroke-width:12px;stroke-linejoin:round}
     .icon-shape p{background:transparent!important;color:#0F172A}
