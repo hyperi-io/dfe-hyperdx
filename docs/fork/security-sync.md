@@ -2303,3 +2303,35 @@ GHSA-c5cf-gf4q-92vj (medium, 6.5, fixed in 7.9.0, range `>= 6.7.0, < 7.9.0`) let
 Only the 6.16.0 copy is in range: mongoose's pinned 4.17.2 is below it. That copy serves connect-mongo's session store, which `api-app.ts:61` builds as `new MongoStore({ mongoUrl: config.MONGO_URI })`, and connect-mongo 4.6.0 passes its `mongoOptions`, empty by default, to `MongoClient.connect` (`build/main/lib/MongoStore.js:110`). No api or app source passes `OIDC_CALLBACK`, `OIDC_HUMAN_CALLBACK` or `authMechanismProperties`. So no callback exists for a token to leak from, even where an operator points `mongodb.uri` at an external service with `authMechanism=MONGODB-OIDC`. Every DFE deploy uses `SCRAM-SHA-256` today: dfe-infra `helm/charts/dfe-extras/values.yaml:234`, `argocd/values/apps/dfe-hyperdx/values.yaml:145`, and dfe-docker `docker-compose.yml:710`.
 
 The ignore in `osv-scanner.toml` stays until upstream's lockfile resolves 7.9.0 or later. Dependabot #486-#488 are dismissed as `not_used` with the same reason.
+
+## 2026-12-20 - semver range ReDoS, and Go and busybox CVEs in images we don't publish
+
+### semver - GHSA-rfgr-cjwv-66j6, not reachable
+
+osv-scanner on main at `98f5ba4c9` (CI run 50589466515) reported 9 rows, all one advisory: GHSA-rfgr-cjwv-66j6, medium, 6.2, `AV:L`, published 2026-12-15. A long run of `v` or `=` in a range string makes range parsing quadratic. It needs an untrusted range passed to `new Range()`, `satisfies()`, `validRange()` or the `*Satisfying()` helpers. Single-version parsing and comparison aren't affected. Fixed in 5.7.3, 6.3.2 and 7.8.6.
+
+The api's production closure, walked from `yarn.lock` and each workspace's `dependencies`, holds one copy: 7.5.4 under jsonwebtoken 9.0.3. Its three call sites test `process.version` against literal ranges (`lib/asymmetricKeyDetailsSupported.js:3`, `lib/psSupported.js:3`, `lib/rsaPssKeyDetailsSupported.js:3`). The app's closure adds 7.8.5 under sharp 0.35.5, which Next traces into the image. sharp tests `process.versions.node` against its own `engines.node` (`dist/libvips.cjs:83`), and its other calls are `coerce` and `gte`. 7.5.2 under node-gyp runs only at install. Nothing under `packages/` imports semver.
+
+So no request reaches a range parser, and medium is below THE BAR anyway. The ignore in `osv-scanner.toml` goes once upstream's lockfile resolves the fixed versions. 7.8.6 clears `npmMinimalAgeGate` on 2026-12-22.
+
+That closure is a lockfile walk, not a `yarn workspaces focus` run, and the Next trace's own `next/dist/compiled/semver` isn't in `yarn.lock`, so osv-scanner can't see it.
+
+### Trivy - 43 alerts, all in images `docker-build.yml` never pushes
+
+The Docker Build run on the same commit (50589466045) uploaded 43 open code-scanning alerts, 29 under `trivy-all-in-one` and 14 under `trivy-otel-collector`. The `app` category has none.
+
+| CVE                             | Package                     | Where                                              | Fixed in                |
+| ------------------------------- | --------------------------- | -------------------------------------------------- | ----------------------- |
+| CVE-2026-97044, -97047          | golang.org/x/net, stdlib    | otelcontribcol, opampsupervisor, gomplate, migrate | 0.64.0, 1.26.12, 1.27.5 |
+| CVE-2026-97048, -97049, -97053  | stdlib 1.26.11, 1.27.3      | otelcontribcol, opampsupervisor, gomplate, migrate | 1.26.12, 1.27.5         |
+| CVE-2026-97050                  | stdlib 1.27.3               | opampsupervisor, gomplate                          | 1.27.5                  |
+| CVE-2026-116591                 | klauspost/compress 1.19.2   | gomplate                                           | 1.20.2                  |
+| CVE-2026-38754, CVE-2026-124747 | busybox 1.37.0-r31 (Alpine) | the collector image's Alpine base                  | r33, r35                |
+
+Every one sits in a binary or package that `docker/otel-collector/Dockerfile` puts in upstream's collector image, or that the all-in-one targets of `docker/hyperdx/Dockerfile` build the same way. `docker-build.yml` builds all three images with `push: false` (lines 89, 152, 236, 262). The image we publish is the root `Dockerfile` (`.hyperi-ci.yaml` `release.container`): a Debian `node` trixie-slim base carrying the api and the app, with no Go binary and no Alpine package. DFE runs `otel/opentelemetry-collector-contrib` as its collector (dfe-infra `helm/charts/otel-collector/values.yaml:8`, dfe-docker `docker-compose.yml:585`).
+
+The alerts are dismissed as won't fix with that reason, as #233-#235 were on 2026-12-10. Both Dockerfiles are upstream's and unchanged from `.upstream-version`, so the fixes arrive with upstream's next base-image or Go bump.
+
+| Run                        | main              | This change     |
+| -------------------------- | ----------------- | --------------- |
+| osv-scanner on `yarn.lock` | 9 rows, 1 package | no issues found |

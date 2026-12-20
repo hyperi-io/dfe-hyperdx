@@ -134,6 +134,10 @@ id = "GHSA-c2qf-rxjj-qqgw"
 reason = "semver: 5.7.1 and 7.0.0 come from nodemon and its update notifier, not in the image, which ships 7.5.2 and later."
 
 [[IgnoredVulns]]
+id = "GHSA-rfgr-cjwv-66j6"
+reason = "semver: the ReDoS needs an untrusted range string. The image's copies serve jsonwebtoken 9.0.3, which tests process.version against three literal ranges, and sharp 0.35.5, which tests process.versions.node against its own engines field. No api or app source imports semver. Medium, fixed in 5.7.3, 6.3.2 and 7.8.6. docs/fork/security-sync.md 2026-12-20."
+
+[[IgnoredVulns]]
 id = "GHSA-52f5-9888-hmc6"
 reason = "tmp 0.0.33: external-editor under CLI prompts, not in the image."
 
