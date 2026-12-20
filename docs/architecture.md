@@ -19,6 +19,8 @@ config:
     htmlLabels: true
   elk:
     preset: modelOrder
+    nodePlacementStrategy: BRANDES_KOEPF
+    nodePlacementAlignment: BALANCED
   themeVariables:
     fontSize: 15px
     lineColor: "#64748B"
@@ -42,6 +44,7 @@ config:
     .labelBkg{background:transparent!important}
     span.edgeLabel{display:inline-block;background:#FFFFFF!important;color:#1E293B;border:1px solid #94A3B8;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:500}
     span.edgeLabel p{background:transparent!important}
+    span.edgeLabel:empty{display:none}
     .label-icon{width:20px;height:20px;vertical-align:-4px;margin-right:6px}
     .icon-shape path[stroke-width="0"][fill="none"]{fill:#FFFFFF;stroke:#FFFFFF;stroke-width:12px;stroke-linejoin:round}
     .icon-shape p{background:transparent!important;color:#0F172A}
@@ -53,7 +56,7 @@ config:
     .ui .label-icon{color:#D9480F}
     .ext .label-icon{color:#64748B}
 ---
-flowchart TB
+flowchart LR
   accTitle: L2 Services -- dfe-hyperdx
   accDescr: The DFE console frames the HyperDX UI, which calls the HyperDX API. The API asks the DFE engine about each session, queries ClickHouse and keeps its documents in DocumentDB. The dashboard provisioner writes shipped dashboards to DocumentDB.
   console("<b>DFE console</b><br/><span>dfe-ui</span>")
@@ -61,16 +64,17 @@ flowchart TB
     direction LR
     app[["<b>HyperDX UI</b><br/><span>Next.js</span>"]]
     api[["<b>HyperDX API</b><br/><span>Express</span>"]]
-    provisioner("<b>Dashboard provisioner</b><br/><span>writes the shipped dashboards</span>")
+    provisioner("<b>Dashboard provisioner</b><br/><span>shipped dashboards</span>")
   end
   subgraph back["Behind it"]
-    direction LR
+    direction TB
     engine("<b>DFE engine</b><br/><span>session and identity</span>")
     ch[("<b>ClickHouse</b>")]
     docdb[("<b>DocumentDB</b>")]
   end
   console -->|frames| app
   app --> api
+  app ~~~ provisioner
   api -->|sessions| engine
   api -->|queries| ch
   api -->|documents| docdb
