@@ -34,7 +34,11 @@ env:
 jobs:
   integration:
     name: Integration on DocumentDB (shard ${{ matrix.shard }})
-    runs-on: ubuntu-26.04
+    runs-on:
+      ${{ fromJSON(vars.HYPERCI_RUNNERS ||
+      '{}')[(github.event.pull_request.head.repo.fork ||
+      github.event.repository.visibility == 'public') && 'public' ||
+      'private']['linux-x64'].large }}
     # The whole suite took 949s serially on DocumentDB, so it is split like upstream's.
     timeout-minutes: 30
     strategy:
