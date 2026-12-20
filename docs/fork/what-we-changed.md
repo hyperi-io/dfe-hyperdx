@@ -132,9 +132,9 @@ surface._ Up: [The fork](README.md).
 ## Data layer: DocumentDB
 
 DocumentDB is PostgreSQL with the DocumentDB extensions and a Mongo
-wire-protocol gateway in one container. **HyperDX application code is
-unchanged** - Mongoose, `connect-mongo` and `passport-local-mongoose` all talk
-to the gateway unmodified.
+wire-protocol gateway in one container. **The Mongo libraries are unchanged** -
+Mongoose, `connect-mongo` and `passport-local-mongoose` all talk to the gateway
+unmodified.
 
 - `docker-compose.dfe.yml` - production override, replaces `db` with
   `documentdb` and repoints `MONGO_URI`
@@ -142,6 +142,25 @@ to the gateway unmodified.
 
 Rationale:
 [../decisions/0006-documentdb-document-store.md](../decisions/0006-documentdb-document-store.md).
+
+**A failover rebuilds the client (`dfe/mongo-failover.ts`).** After a failover
+behind one address, the pool's open connections still reach the demoted node,
+and its gateway refuses every write with code 50. The driver keeps its pool for
+that code, so writes failed until the pod restarted. Now the first command
+refused with code 50 naming a primary, or with a not-primary code, closes and
+reconnects the same `MongoClient` and counts `hyperdx.mongodb.failover_resets`.
+One rebuild runs at a time, at most once every 5 seconds, and its connect
+retries until it succeeds.
+
+Code 50 counts only when its message names a primary, because a maxTimeMS expiry
+carries it too. `connect-mongo` reads and writes through mongoose's collections
+(`dfeShareMongoClient`) in place of a second pool, so the session store rides
+the rebuild and follows mongoose to the new client a reconnect opens. The deltas
+are one import and one identifier in **`models/index.ts`** (`dfeConnect` for
+`mongoose.connect`, which turns on command monitoring) and one import and one
+wrapped argument in **`api-app.ts`**. `dfe/__tests__/mongo-failover.test.ts`
+drives both against a wire-protocol fake, and
+`session-store-reconnect.int.test.ts` signs in across a server restart.
 
 ## Engine token authentication
 

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { serializeError } from 'serialize-error';
 
 import * as config from '@/config';
+import { dfeConnect } from '@/dfe/mongo-failover';
 import { getCounter } from '@/utils/instrumentation';
 import logger from '@/utils/logger';
 
@@ -59,7 +60,7 @@ export const connectDB = async (options?: mongoose.ConnectOptions) => {
   if (config.MONGO_URI == null) {
     throw new Error('MONGO_URI is not set');
   }
-  await mongoose.connect(config.MONGO_URI, {
+  await dfeConnect(config.MONGO_URI, {
     heartbeatFrequencyMS: 10000, // retry failed heartbeats
     maxPoolSize: 100, // 5 nodes -> max 1000 connections
     ...options,
