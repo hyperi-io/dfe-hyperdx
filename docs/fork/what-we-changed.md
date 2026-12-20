@@ -153,14 +153,14 @@ One rebuild runs at a time, at most once every 5 seconds, and its connect
 retries until it succeeds.
 
 Code 50 counts only when its message names a primary, because a maxTimeMS expiry
-carries it too. `connect-mongo` takes mongoose's client through
-`dfeShareMongoClient` in place of a second pool, so one rebuild covers the
-models and the session store. The deltas are one import and one identifier in
-**`models/index.ts`** (`dfeConnect` for `mongoose.connect`, which turns on
-command monitoring) and one import and one wrapped argument in
-**`api-app.ts`**.
-`dfe/__tests__/mongo-failover.test.ts` drives both against a wire-protocol fake
-whose open connections refuse writes once demoted.
+carries it too. `connect-mongo` reads and writes through mongoose's collections
+(`dfeShareMongoClient`) in place of a second pool, so the session store rides
+the rebuild and follows mongoose to the new client a reconnect opens. The deltas
+are one import and one identifier in **`models/index.ts`** (`dfeConnect` for
+`mongoose.connect`, which turns on command monitoring) and one import and one
+wrapped argument in **`api-app.ts`**. `dfe/__tests__/mongo-failover.test.ts`
+drives both against a wire-protocol fake, and
+`session-store-reconnect.int.test.ts` signs in across a server restart.
 
 ## Engine token authentication
 

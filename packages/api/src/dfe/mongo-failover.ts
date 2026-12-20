@@ -136,25 +136,31 @@ export async function dfeConnect(
   return connected;
 }
 
-function connectedClient(): Promise<MongoClient> {
+function connected(): Promise<void> {
   const { connection } = mongoose;
   if (connection.readyState === mongoose.ConnectionStates.connected) {
-    return Promise.resolve(connection.getClient());
+    return Promise.resolve();
   }
-  return new Promise(resolve =>
-    connection.once('connected', () => resolve(connection.getClient())),
-  );
+  return new Promise(resolve => connection.once('connected', () => resolve()));
 }
 
 /**
- * connect-mongo options that use mongoose's client in place of opening a
- * second pool, so the session store shares the failover rebuild.
+ * connect-mongo options that go through mongoose's connection in place of a
+ * second pool. Mongoose's collections follow the connection to whichever
+ * client it holds, after a failover rebuild or a reconnect.
  */
 export function dfeShareMongoClient(options: StoreOptions): StoreOptions {
   const { mongoUrl: _ownClient, ...shared } = options;
-  // connect-mongo's types resolve the api's mongodb 6, but its peer range is
-  // the mongodb 4 that mongoose runs, which is what this client is
+  const viaMongoose = {
+    db: () => ({
+      collection: (name: string) => mongoose.connection.collection(name),
+    }),
+    // The connection belongs to mongoose, so the store never closes it
+    close: async () => {},
+  };
+  const client = connected().then(() => viaMongoose);
+  // connect-mongo calls only db().collection() and close() on its client,
+  // though its types name the api's mongodb 6 MongoClient
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-  const clientPromise = connectedClient() as unknown as StoreClient;
-  return { ...shared, clientPromise };
+  return { ...shared, clientPromise: client as unknown as StoreClient };
 }

@@ -81,10 +81,17 @@ describe('isFailoverError', () => {
 
 describe('a primary failover', () => {
   let fake: FakeMongo;
+  let setSession: (sid: string) => Promise<void>;
 
   beforeAll(async () => {
     fake = await startFakeMongo();
     mongo.uri = fake.uri;
+    // As api-app.ts builds its store, before mongoose connects
+    const store = new MongoStore(dfeShareMongoClient({ mongoUrl: mongo.uri }));
+    setSession = sid =>
+      new Promise<void>((resolve, reject) =>
+        store.set(sid, SESSION, err => (err ? reject(err) : resolve())),
+      );
     await connectDB({ serverSelectionTimeoutMS: 2000 });
   });
 
@@ -94,16 +101,10 @@ describe('a primary failover', () => {
   });
 
   test('a write the demoted primary refuses rebuilds the client for every user of it', async () => {
+    expect(dfeShareMongoClient({ mongoUrl: mongo.uri })).not.toHaveProperty(
+      'mongoUrl',
+    );
     const client = mongoose.connection.getClient();
-    const shared = dfeShareMongoClient({ mongoUrl: mongo.uri });
-    expect(shared).not.toHaveProperty('mongoUrl');
-    await expect(shared.clientPromise).resolves.toBe(client);
-
-    const store = new MongoStore(shared);
-    const setSession = (sid: string) =>
-      new Promise<void>((resolve, reject) =>
-        store.set(sid, SESSION, err => (err ? reject(err) : resolve())),
-      );
     const notes = mongoose.connection.db.collection('notes');
     await notes.insertOne({ n: 1 });
     await setSession('before');
@@ -132,6 +133,17 @@ describe('a primary failover', () => {
     });
     await expect(setSession('after')).resolves.toBeUndefined();
     expect(rebuilds).toBe(1);
+  });
+
+  test('the session store follows mongoose to the client a reconnect opens', async () => {
+    const before = mongoose.connection.getClient();
+    await setSession('first');
+
+    await mongoose.disconnect();
+    await connectDB({ serverSelectionTimeoutMS: 2000 });
+
+    expect(mongoose.connection.getClient()).not.toBe(before);
+    await expect(setSession('second')).resolves.toBeUndefined();
   });
 
   test.each<Refusal>(['reply', 'writeErrors'])(
