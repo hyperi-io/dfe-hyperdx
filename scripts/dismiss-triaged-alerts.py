@@ -84,6 +84,12 @@ VERDICTS: dict[str, tuple[str, str]] = {
         "HDX_PREVIEW_INLINE_API is 'true', and no DFE deploy sets it. 3.15.0 is "
         "dev only, via jest.",
     ),
+    "glob": (
+        "not_used",
+        "glob 14.0.2 is the CLI workspace's, a developer tool absent from the "
+        "image. The only call is globSync over the user's own sourcemap "
+        "directory, with a fixed ignore, never a request.",
+    ),
     "postcss": ("not_used", ABSENT),
     "nanoid": ("not_used", ABSENT),
     "image-size": (
