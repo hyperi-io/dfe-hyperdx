@@ -2335,3 +2335,12 @@ The alerts are dismissed as won't fix with that reason, as #233-#235 were on 202
 | Run                        | main              | This change     |
 | -------------------------- | ----------------- | --------------- |
 | osv-scanner on `yarn.lock` | 9 rows, 1 package | no issues found |
+
+## 2026-12-22 - glob ignore bypass, not reachable
+
+GHSA-c6wh-w8c3-cv3g (medium, fixed in 14.0.6, range `>= 14.0.0, < 14.0.6`) drops an absolute `ignore` pattern when the `root` or `cwd` path contains braces. Dependabot raised it as #492 against the one copy in range.
+
+`yarn.lock` resolves glob 14.0.2 for a single parent, `@hyperdx/cli` (`packages/cli/package.json:53`). The other copies are 7.1.6, 7.2.3, 9.3.5 and 10.5.0, all below the range. The root `Dockerfile` installs `yarn workspaces focus @hyperdx/api --production` (line 85), and neither the api nor the app depends on `@hyperdx/cli`, so the copy is not in the image. The CLI is a developer tool the operator runs. Its two `globSync` calls (`packages/cli/src/sourcemaps.ts:190`, `:201`) walk a directory the user names with the fixed ignore `**/node_modules/**/*`, a relative pattern the bug doesn't touch. No request supplies the root.
+
+So no vector, and medium is below THE BAR in `security/overrides.yaml`. #492 is dismissed as `not_used` with that reason. The CLI's range `^14.0.2` takes 14.0.9 (released 2026-12-08) on upstream's next lockfile refresh.
+
