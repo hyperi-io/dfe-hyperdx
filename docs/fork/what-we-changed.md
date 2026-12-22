@@ -429,6 +429,12 @@ expects undeclared static-filter keys to persist is skipped by name in
   would hit every column and move about 170 upstream assertions and snapshots.
   Pinned from config to rendered SQL by `dfe/__tests__/jsonAggregates.test.ts`.
 
+  A plain word searched over a whole JSON column renders as `lower(_json)`, which
+  ClickHouse refuses. `coerceWholeJsonSearch` reads the column as its `toString()`
+  text with the JSON escapes taken off, and turns `word*` and `*word` into word
+  matches. `dfe/__tests__/jsonWordSearch.int.test.ts` lists the rows each term
+  returns.
+
   ORDER BY was left alone until 2026-08-26 and now coerces via
   `dfeCoerceOrderBy`, which walks both the string and the `valueExpression[]`
   forms. This is a deliberate reversal, and it trades one wrong answer for
@@ -860,10 +866,10 @@ expects undeclared static-filter keys to persist is skipped by name in
   touched the file four times, and the conflict is trivial either way: take
   ours, then re-run `yarn ratchet:update` after the sync so the numbers match
   the merged tree.
-- `package.json` `resolutions` - one generated fork pin,
-  `http-proxy-middleware ^4.2.2`, which upstream's base does not carry. It is
-  generated from `security/overrides.yaml` by
-  `scripts/security-override.py --apply`, so edit the register, never this line.
+- `package.json` `resolutions` - two generated fork pins,
+  `http-proxy-middleware ^4.2.2` and `papaparse ^5.7.1`, which upstream's base
+  does not carry. They are generated from `security/overrides.yaml` by
+  `scripts/security-override.py --apply`, so edit the register, never these lines.
   The vectors are in the register entries. `--check` judges the pin against
   upstream's own lockfile at our merge base, never ours: the pin makes our
   lockfile resolve above its own floor, so ours would call every live pin

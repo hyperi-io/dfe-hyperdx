@@ -26,6 +26,8 @@
  * dropping the row stored as `Int64`. A wrong number on a chart is worse than
  * an error, because nobody investigates it.
  */
+import SqlString from 'sqlstring';
+
 import { convertCHDataTypeToJSType, JSDataType } from '@/clickhouse';
 import { findJsonExpressions } from '@/core/utils';
 
@@ -502,7 +504,95 @@ export async function dfeCoerceJsonPaths(
     tableName,
     connectionId,
   });
-  return jsonColumns ? coerceJsonPathsInSql(condition, jsonColumns) : condition;
+  return jsonColumns
+    ? coerceWholeJsonSearch(
+        coerceJsonPathsInSql(condition, jsonColumns),
+        jsonColumns,
+      )
+    : condition;
+}
+
+/**
+ * The text a plain-word search reads from a whole JSON column.
+ *
+ * `toString()` gives JSON text, which escapes `"`, `\` and `/` and writes a
+ * newline or tab as two characters, so a term would miss the value it names.
+ * `char(1)` holds each escaped backslash while the other escapes come off, and a
+ * control escape becomes a space so the words either side of it stay apart.
+ */
+function renderSearchText(column: string): string {
+  const held = String.raw`replaceAll(toString(${column}), '\\\\', char(1))`;
+  const spaced = String.raw`replaceRegexpAll(${held}, '\\\\([bfnrt]|u00[0-9a-fA-F][0-9a-fA-F])', ' ')`;
+  const bare = String.raw`replaceRegexpAll(${spaced}, '\\\\(["/])', '\\1')`;
+  return String.raw`replaceAll(${bare}, char(1), '\\')`;
+}
+
+// An ASCII character other than a letter or digit ends a word, which is where
+// `hasToken` splits.
+const WORD_EDGE = '[^0-9a-z[:^ascii:]]';
+
+/**
+ * A `word*` or `*word` LIKE as a regex over words, or undefined for any other.
+ *
+ * On a whole column those two anchor to the start and end of the JSON text,
+ * which begins `{` and ends `}`, so they would never match.
+ */
+function wordAnchorRegex(literal: string): string | undefined {
+  const pattern = literal.slice(1, -1).replace(/\\(.)/gs, '$1');
+  const parts = /^(%?)((?:\\.|[^\\%])+)(%?)$/s.exec(pattern);
+  if (!parts) return undefined;
+  const [, leading = '', body = '', trailing = ''] = parts;
+  if (leading === trailing) return undefined;
+
+  const term = body
+    .replace(/\\(.)/gs, '$1')
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return leading ? `${term}($|${WORD_EDGE})` : `(^|${WORD_EDGE})${term}`;
+}
+
+// `lower(column)` and the LIKE that may follow it, where the argument is one
+// bare or backticked name and nothing else.
+const LOWERED_COLUMN =
+  // eslint-disable-next-line security/detect-unsafe-regex -- the alternatives share no first character, so matching is linear
+  /\blower\(\s*(`[^`]+`|[A-Za-z_]\w*)\s*\)(?:\s+(NOT\s+)?LIKE\s+lower\(('(?:[^'\\]|\\.)*')\))?/g;
+
+/**
+ * Give an unfielded Lucene term text to read on a native `JSON` column.
+ *
+ * Every such term renders as `lower(column)`, with `hasToken` or `LIKE`, and
+ * `lower` refuses `JSON` with code 43. Only a whole column is rewritten: a
+ * sub-path, a `String` column and text inside a literal are left alone.
+ */
+export function coerceWholeJsonSearch(
+  sql: string,
+  jsonColumns: Iterable<string>,
+): string {
+  const columns = new Set(jsonColumns);
+  const literalSpans = quotedSpans(sql);
+
+  return sql.replace(
+    LOWERED_COLUMN,
+    (
+      match: string,
+      column: string,
+      negated: string | undefined,
+      literal: string | undefined,
+      index: number,
+    ) => {
+      if (!columns.has(stripBackticks(column))) return match;
+      if (literalSpans.some(([from, to]) => index >= from && index < to))
+        return match;
+
+      const text = `lower(${renderSearchText(column)})`;
+      if (literal === undefined) return text;
+
+      const regex = wordAnchorRegex(literal);
+      const not = negated ? 'NOT ' : '';
+      return regex === undefined
+        ? `${text} ${not}LIKE lower(${literal})`
+        : `${not}match(${text}, lower(${SqlString.escape(regex)}))`;
+    },
+  );
 }
 
 /** The table's native `JSON` column names, or undefined when unreadable. */

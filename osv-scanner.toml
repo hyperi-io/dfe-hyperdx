@@ -110,6 +110,10 @@ id = "GHSA-rxm2-55pg-68q6"
 reason = "mongoose 6.13.12: a forged _bsontype object has to reach an ObjectId or String cast, and request ids pass objectIdSchema, a string check (packages/api/src/utils/zod.ts). Below the register's bar, low."
 
 [[IgnoredVulns]]
+id = "GHSA-wp8c-jm64-5g84"
+reason = "parse5 7.3.0: jsdom under jest-environment-jsdom, an app devDependency, not in the image."
+
+[[IgnoredVulns]]
 id = "GHSA-6g55-p6wh-862q"
 reason = "postcss: 8.4.38 is inlined in rrweb-snapshot for session replay in the browser, which has no fs to read a source map from; 8.5.6 is stylelint's."
 
