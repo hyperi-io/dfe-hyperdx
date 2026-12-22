@@ -2369,3 +2369,27 @@ GHSA-wp8c-jm64-5g84 (high, range `>= 7.0.0, < 8.1.1`) is a denial of service thr
 | Run                        | main                         | This change     |
 | -------------------------- | ---------------------------- | --------------- |
 | osv-scanner on `yarn.lock` | 2 rows, papaparse and parse5 | no issues found |
+
+## 2026-12-23 - es-toolkit, domutils and hono, none reachable
+
+### es-toolkit - template injection
+
+GHSA-mc5p-3gj7-h877 (CVE-2026-144776, high, fixed in 1.53.1, range `>= 1.26.0, < 1.53.1`) lets untrusted `options` passed to `template` in `es-toolkit/compat` run as JavaScript. Dependabot raised it as #495.
+
+`yarn.lock` resolves two copies, and no package of ours imports either:
+
+- 1.49.0 under recharts 3.9.1 (`packages/app/package.json:96`), in the app's browser bundle. recharts' source imports `throttle` and ten functions by path, `es-toolkit/compat/get` to `uniqBy`. `template` isn't one of them.
+- 1.45.1 under ink 6.8.0 (`packages/cli/package.json:54`), which imports `throttle` alone. The CLI isn't in the image.
+
+So no vector, and nothing is pinned. #495 is dismissed as `not_used` with that reason. Both parents ask for `^1.39`, so upstream's next lockfile refresh can take the fix.
+
+### domutils and hono - reported by osv-scanner
+
+Dependabot has no alert for these six.
+
+- domutils 2.8.0 has five advisories on hostile HTML and feeds (two high, three medium, fixed in 4.1.0). It comes only through Storybook's webpack builder, so it isn't in the image.
+- GHSA-fchq-xxfc-3c5m (low, fixed in hono 4.13.26) is in hono's AWS Lambda adapters. hono 4.13.16 ships in the api under `@modelcontextprotocol/sdk` 1.32.2, whose source imports `hono`, `hono/cors` and `@hono/node-server` alone.
+
+| Run                        | main               | This change     |
+| -------------------------- | ------------------ | --------------- |
+| osv-scanner on `yarn.lock` | 8 rows, 3 packages | no issues found |
