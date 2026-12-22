@@ -860,10 +860,10 @@ expects undeclared static-filter keys to persist is skipped by name in
   touched the file four times, and the conflict is trivial either way: take
   ours, then re-run `yarn ratchet:update` after the sync so the numbers match
   the merged tree.
-- `package.json` `resolutions` - one generated fork pin,
-  `http-proxy-middleware ^4.2.2`, which upstream's base does not carry. It is
-  generated from `security/overrides.yaml` by
-  `scripts/security-override.py --apply`, so edit the register, never this line.
+- `package.json` `resolutions` - two generated fork pins,
+  `http-proxy-middleware ^4.2.2` and `papaparse ^5.7.1`, which upstream's base
+  does not carry. They are generated from `security/overrides.yaml` by
+  `scripts/security-override.py --apply`, so edit the register, never these lines.
   The vectors are in the register entries. `--check` judges the pin against
   upstream's own lockfile at our merge base, never ours: the pin makes our
   lockfile resolve above its own floor, so ours would call every live pin
