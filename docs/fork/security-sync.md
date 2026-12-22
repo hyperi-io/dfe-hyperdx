@@ -2344,7 +2344,9 @@ GHSA-c6wh-w8c3-cv3g (medium, fixed in 14.0.6, range `>= 14.0.0, < 14.0.6`) drops
 
 So no vector, and medium is below THE BAR in `security/overrides.yaml`. #492 is dismissed as `not_used` with that reason. The CLI's range `^14.0.2` takes 14.0.9 (released 2026-12-08) on upstream's next lockfile refresh.
 
-## 2026-12-22 - papaparse 5.7.2 pinned, quadratic CSV parse not reachable
+## 2026-12-22 - papaparse 5.7.2 pinned, parse5 recorded, neither reachable
+
+### papaparse - pinned, the quadratic CSV parse is not reachable
 
 GHSA-2m3w-6mh6-8j3w (CVE-2026-127056, high, fixed in 5.7.1) makes `Papa.parse` quadratic on quoted CSV with no delimiter. Dependabot raised it as #493.
 
@@ -2354,10 +2356,16 @@ GHSA-2m3w-6mh6-8j3w (CVE-2026-127056, high, fixed in 5.7.1) makes `Papa.parse` q
 - the CSV download in the table chart (`HDXMultiSeriesTableChart.tsx:488`)
 - the CSV download and copy for selected rows (`components/DBTable/RowSelectionMenu.tsx:41`, `:68`)
 
-The api doesn't depend on papaparse and nothing calls `Papa.parse`, so no input reaches the parser.
+The api doesn't depend on papaparse and nothing calls `Papa.parse`, so no input reaches the parser. The published v0.3.29-rc.2 image agrees: one browser chunk holds papaparse, one module requires it, and that module calls `unparse`.
 
 Pinned anyway at `^5.7.1` in `security/overrides.yaml`, because the entry is one generated line. The lockfile moves 5.5.3 to 5.7.2. The two versions' `unparse` gave the same output for 40,466 generated tables under the options `csv.ts` passes, quotes, newlines, a BOM and formula prefixes included. Upstream took 5.7.1 in hyperdxio/hyperdx#4005, so once a sync takes that commit `--check` flags the pin for removal.
 
-| Run                        | main                          | This change        |
-| -------------------------- | ----------------------------- | ------------------ |
-| osv-scanner on `yarn.lock` | 2 rows, papaparse and parse5  | 1 row, parse5 only |
+### parse5 - recorded, not in the image
+
+GHSA-wp8c-jm64-5g84 (high, range `>= 7.0.0, < 8.1.1`) is a denial of service through wrong low-surrogate pairing. Dependabot has no alert for it. osv-scanner reports it.
+
+`yarn.lock` resolves one copy, 7.3.0, under jsdom 26.1.0 and `@types/jsdom`. Both come from `jest-environment-jsdom`, an app devDependency (`packages/app/package.json:145`). The api's production focus doesn't install the app's tree. The v0.3.29-rc.2 amd64 image, built from `5992ad998`, has no `parse5` or `jsdom` package, and none of its 30,250 JavaScript files holds parse5's error codes, the Next standalone trace and browser chunks included. The ignore is in `osv-scanner.toml`.
+
+| Run                        | main                         | This change     |
+| -------------------------- | ---------------------------- | --------------- |
+| osv-scanner on `yarn.lock` | 2 rows, papaparse and parse5 | no issues found |
