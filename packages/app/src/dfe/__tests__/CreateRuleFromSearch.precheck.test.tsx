@@ -294,6 +294,78 @@ describe('Create Rule pre-check', () => {
     },
   );
 
+  const LOOSE = 'This rule matches part of a value.';
+  const answersWithWarnings = () =>
+    engineAnswers(() =>
+      Promise.resolve({ valid: true, warnings: [LOOSE, 'Second warning.'] }),
+    );
+
+  /** Click Create Rule once the check has answered. */
+  const clickCreate = async (user: UserEvent) => {
+    const button = screen.getByTestId('create-rule-from-search-button');
+    await waitFor(() => expect(validateCalls()).toHaveLength(1));
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+  };
+
+  it('lists the warnings on the first click and creates from the list', async () => {
+    jest.spyOn(window, 'open').mockImplementation(() => null);
+    answersWithWarnings();
+    const user = userEvent.setup();
+
+    renderButton();
+
+    expect(screen.queryByTestId('create-rule-precheck')).toBeNull();
+    await clickCreate(user);
+    const message = await screen.findByTestId('create-rule-precheck');
+    expect(message).toHaveAttribute('role', 'dialog');
+    expect(message).toHaveTextContent(LOOSE);
+    expect(message).toHaveTextContent('Second warning.');
+    expect(createCalls()).toHaveLength(0);
+
+    await user.click(screen.getByTestId('create-rule-confirm'));
+
+    await waitFor(() => expect(createCalls()).toHaveLength(1));
+    await waitFor(() =>
+      expect(screen.queryByTestId('create-rule-precheck')).toBeNull(),
+    );
+  });
+
+  it('writes nothing when the warnings are dismissed', async () => {
+    answersWithWarnings();
+    const user = userEvent.setup();
+
+    renderButton();
+
+    await clickCreate(user);
+    await screen.findByTestId('create-rule-precheck');
+    await user.keyboard('{Escape}');
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('create-rule-precheck')).toBeNull(),
+    );
+    expect(createCalls()).toHaveLength(0);
+  });
+
+  it.each([
+    ['no warnings key', { valid: true }],
+    ['an empty list', { valid: true, warnings: [] }],
+    ['warnings that are not a list', { valid: true, warnings: 'loose' }],
+    ['a list with no text in it', { valid: true, warnings: [1, null] }],
+    ['no body', null],
+  ])('creates on one click for %s', async (_name, body) => {
+    jest.spyOn(window, 'open').mockImplementation(() => null);
+    engineAnswers(() => Promise.resolve(body));
+    const user = userEvent.setup();
+
+    renderButton();
+
+    await clickCreate(user);
+
+    await waitFor(() => expect(createCalls()).toHaveLength(1));
+    expect(screen.queryByTestId('create-rule-precheck')).toBeNull();
+  });
+
   it('closes the explanation on a time-range change the check ignores', async () => {
     const rangedConfig: ChartConfigWithDateRange = {
       ...CONFIG,

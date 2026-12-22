@@ -8,7 +8,12 @@
 import { useEffect, useState } from 'react';
 import { ChartConfig } from '@hyperdx/common-utils/dist/types';
 
-import { errorResponse, parseRefusal, RuleCheck } from '@/dfe/ruleCheck';
+import {
+  errorResponse,
+  parseRefusal,
+  parseWarnings,
+  RuleCheck,
+} from '@/dfe/ruleCheck';
 import { exportSql, validateRule } from '@/dfe/ruleRequests';
 
 // chartConfig already follows the search bar behind a debounce, so this only
@@ -29,8 +34,8 @@ async function check(
   }
   try {
     const { rawSql } = await exportSql(chartConfig);
-    await validateRule(rawSql, savedSearchName);
-    return { state: 'valid' };
+    const body = await validateRule(rawSql, savedSearchName);
+    return { state: 'valid', warnings: parseWarnings(body) };
   } catch (err) {
     const response = errorResponse(err);
     if (response?.status === 404 || response?.status === 405) {

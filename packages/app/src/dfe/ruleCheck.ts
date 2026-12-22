@@ -13,7 +13,7 @@ export const RULE_EMPTY_FILTER = 'rule_empty_filter';
 export type RuleCheck =
   | { state: 'idle' }
   | { state: 'checking' }
-  | { state: 'valid' }
+  | { state: 'valid'; warnings: string[] }
   // The engine could not be asked, so the button stays as it was and a failure
   // after Create is pressed still reaches the toast.
   | { state: 'unavailable' }
@@ -45,6 +45,11 @@ export function parseRefusal(body: unknown): Refusal | undefined {
     detail,
     droppedBounds: strings(body.dropped_bounds),
   };
+}
+
+/** The warnings a 200 answer carries, empty from a body without any. */
+export function parseWarnings(body: unknown): string[] {
+  return isRecord(body) ? strings(body.warnings) : [];
 }
 
 /** The words shown beside Create Rule for a refusal. */

@@ -115,7 +115,7 @@ which forwards it to the engine route that writes nothing,
 `POST /api/v1/rules/from-hyperdx/validate`. A 422 turns the button off and says
 why, and any other failure leaves it on. A 404 or 405, from an older engine,
 stops the check for the session. A read-only session gets no button and no
-check.
+check. With warnings, a click lists them and a second button creates the rule.
 
 It holds plain `useState`, not react-query's `useMutation`, because upstream's
 tests render `DBSearchPage` behind a PARTIAL `@tanstack/react-query` mock.
