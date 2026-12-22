@@ -1,5 +1,6 @@
 import {
   coerceJsonPathsInSql,
+  coerceWholeJsonSearch,
   dfeCoerceJsonPaths,
   dfeCoerceOrderBy,
   dfeJsonAggregates,
@@ -570,5 +571,67 @@ describe('dfeCoerceOrderBy', () => {
   it('returns the config untouched when the source has no table', async () => {
     const config = { orderBy: 'Body.a', connection: 'conn' };
     expect(await dfeCoerceOrderBy(config, metadata)).toBe(config);
+  });
+});
+
+describe('coerceWholeJsonSearch', () => {
+  // The column as text: JSON from toString(), with the escapes taken off.
+  const text = coerceWholeJsonSearch('lower(_json)', ['_json']);
+
+  it('reads a JSON column as unescaped text', () => {
+    expect(text).toBe(
+      String.raw`lower(replaceAll(replaceRegexpAll(replaceRegexpAll(replaceAll(toString(_json), '\\\\', char(1)), '\\\\([bfnrt]|u00[0-9a-fA-F][0-9a-fA-F])', ' '), '\\\\(["/])', '\\1'), char(1), '\\'))`,
+    );
+  });
+
+  it.each([
+    [
+      "(hasToken(lower(_json), lower('u1')))",
+      `(hasToken(${text}, lower('u1')))`,
+    ],
+    [
+      "(NOT hasToken(lower(_json), lower('u1')))",
+      `(NOT hasToken(${text}, lower('u1')))`,
+    ],
+    ["(lower(_json) LIKE lower('%u1%'))", `(${text} LIKE lower('%u1%'))`],
+    [
+      "(lower(`_json`) LIKE lower('%u1%'))",
+      `(${text.replace('toString(_json)', 'toString(`_json`)')} LIKE lower('%u1%'))`,
+    ],
+  ])('rewrites %s', (sql, expected) => {
+    expect(coerceWholeJsonSearch(sql, ['_json'])).toBe(expected);
+  });
+
+  const edge = '[^0-9a-z[:^ascii:]]';
+
+  it.each([
+    ['u1%', `match(${text}, lower('(^|${edge})u1'))`],
+    ['%u1', `match(${text}, lower('u1($|${edge})'))`],
+    [String.raw`10.0\\_1%`, `match(${text}, lower('(^|${edge})10\\\\.0_1'))`],
+  ])('matches words for the wildcard %s', (pattern, expected) => {
+    expect(
+      coerceWholeJsonSearch(`lower(_json) LIKE lower('${pattern}')`, ['_json']),
+    ).toBe(expected);
+    expect(
+      coerceWholeJsonSearch(`lower(_json) NOT LIKE lower('${pattern}')`, [
+        '_json',
+      ]),
+    ).toBe(`NOT ${expected}`);
+  });
+
+  it.each([
+    ['a String column', "hasToken(lower(body), lower('u1'))"],
+    ['a sub-path', "lower(_json.user) LIKE lower('u1%')"],
+    ['an already coerced column', "lower(toString(_json)) LIKE lower('u1%')"],
+    ['another column of a similar name', "lower(x_json) LIKE lower('u1%')"],
+    ['text inside a literal', "msg = 'lower(_json) LIKE lower(\\'a%\\')'"],
+    ['an empty condition', ''],
+  ])('leaves %s alone', (_, sql) => {
+    expect(coerceWholeJsonSearch(sql, ['_json'])).toBe(sql);
+  });
+
+  it('leaves a table with no JSON column alone', () => {
+    const sql = "hasToken(lower(_json), lower('u1'))";
+    expect(coerceWholeJsonSearch(sql, [])).toBe(sql);
   });
 });

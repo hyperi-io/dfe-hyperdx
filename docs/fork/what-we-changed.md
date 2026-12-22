@@ -429,6 +429,12 @@ expects undeclared static-filter keys to persist is skipped by name in
   would hit every column and move about 170 upstream assertions and snapshots.
   Pinned from config to rendered SQL by `dfe/__tests__/jsonAggregates.test.ts`.
 
+  A plain word searched over a whole JSON column renders as `lower(_json)`, which
+  ClickHouse refuses. `coerceWholeJsonSearch` reads the column as its `toString()`
+  text with the JSON escapes taken off, and turns `word*` and `*word` into word
+  matches. `dfe/__tests__/jsonWordSearch.int.test.ts` lists the rows each term
+  returns.
+
   ORDER BY was left alone until 2026-08-26 and now coerces via
   `dfeCoerceOrderBy`, which walks both the string and the `valueExpression[]`
   forms. This is a deliberate reversal, and it trades one wrong answer for
