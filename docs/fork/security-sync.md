@@ -2343,3 +2343,21 @@ GHSA-c6wh-w8c3-cv3g (medium, fixed in 14.0.6, range `>= 14.0.0, < 14.0.6`) drops
 `yarn.lock` resolves glob 14.0.2 for a single parent, `@hyperdx/cli` (`packages/cli/package.json:53`). The other copies are 7.1.6, 7.2.3, 9.3.5 and 10.5.0, all below the range. The root `Dockerfile` installs `yarn workspaces focus @hyperdx/api --production` (line 85), and neither the api nor the app depends on `@hyperdx/cli`, so the copy is not in the image. The CLI is a developer tool the operator runs. Its two `globSync` calls (`packages/cli/src/sourcemaps.ts:190`, `:201`) walk a directory the user names with the fixed ignore `**/node_modules/**/*`, a relative pattern the bug doesn't touch. No request supplies the root.
 
 So no vector, and medium is below THE BAR in `security/overrides.yaml`. #492 is dismissed as `not_used` with that reason. The CLI's range `^14.0.2` takes 14.0.9 (released 2026-12-08) on upstream's next lockfile refresh.
+
+## 2026-12-22 - papaparse 5.7.2 pinned, quadratic CSV parse not reachable
+
+GHSA-2m3w-6mh6-8j3w (CVE-2026-127056, high, fixed in 5.7.1) makes `Papa.parse` quadratic on quoted CSV with no delimiter. Dependabot raised it as #493.
+
+`yarn why papaparse` gives one parent, `@hyperdx/app` (`packages/app/package.json:84`). The one import is `packages/app/src/utils/csv.ts:1`, and its one call is `Papa.unparse` at line 7, the serialiser. Three places run it, each on a click in the user's own browser tab:
+
+- the CSV download in search results (`components/DBRowTable.tsx:1169`)
+- the CSV download in the table chart (`HDXMultiSeriesTableChart.tsx:488`)
+- the CSV download and copy for selected rows (`components/DBTable/RowSelectionMenu.tsx:41`, `:68`)
+
+The api doesn't depend on papaparse and nothing calls `Papa.parse`, so no input reaches the parser.
+
+Pinned anyway at `^5.7.1` in `security/overrides.yaml`, because the entry is one generated line. The lockfile moves 5.5.3 to 5.7.2. The two versions' `unparse` gave the same output for 40,466 generated tables under the options `csv.ts` passes, quotes, newlines, a BOM and formula prefixes included. Upstream took 5.7.1 in hyperdxio/hyperdx#4005, so once a sync takes that commit `--check` flags the pin for removal.
+
+| Run                        | main                          | This change        |
+| -------------------------- | ----------------------------- | ------------------ |
+| osv-scanner on `yarn.lock` | 2 rows, papaparse and parse5  | 1 row, parse5 only |

@@ -57,6 +57,17 @@ overrides:
       fixRequestBody, which nothing in packages/ calls.
     upstream: hyperdxio/hyperdx#3880
     added: 2026-12-02
+  - package: papaparse
+    range: '^5.7.1'
+    advisory: GHSA-2m3w-6mh6-8j3w
+    severity: high
+    vector: >-
+      No live vector. It is pinned because the vulnerable copy is bundled into
+      the app's browser code and the fix is one generated line. The quadratic
+      scan is in Papa.parse. The one import, packages/app/src/utils/csv.ts, calls
+      Papa.unparse alone, from the CSV download and copy buttons.
+    upstream: hyperdxio/hyperdx#4005
+    added: 2026-12-22
 # Example of the shape (keep commented - an empty register is the goal state):
 #
 #   - package: some-parser
