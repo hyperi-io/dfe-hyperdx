@@ -87,8 +87,9 @@ export function CreateRuleFromSearch({
   const writeActionProps = readOnly ? { display: 'none' as const } : {};
   // The engine is asked before Create is pressed. A refusal turns the button
   // off and is explained on hover and focus, and in full when it is clicked.
-  // Nothing shows until the user acts, because a time-only search is the
-  // ordinary state of the page.
+  // A search that would save with warnings lists them on the first click and is
+  // created from the list. Nothing shows until the user acts, because a
+  // time-only search is the ordinary state of the page.
   const check = useRuleCheck(
     chartConfig,
     savedSearchName,
@@ -96,11 +97,13 @@ export function CreateRuleFromSearch({
   );
   const refusal = check.state === 'refused' ? check.refusal : undefined;
   const copy = refusal ? refusalCopy(refusal) : undefined;
+  const warnings = check.state === 'valid' ? check.warnings : [];
+  const hasPopover = copy !== undefined || warnings.length > 0;
   const [open, setOpen] = useState(false);
-  // The explanation closes on any change to the search, the time range
-  // included, which the check itself ignores, and on a new answer.
+  // The popover closes on any change to the search, the time range included,
+  // which the check itself ignores, and on a new answer.
   const searchKey = JSON.stringify(chartConfig);
-  useEffect(() => setOpen(false), [refusal, searchKey]);
+  useEffect(() => setOpen(false), [check, searchKey]);
   const hintId = useId();
 
   const onClick = useCallback(async () => {
@@ -155,7 +158,9 @@ export function CreateRuleFromSearch({
 
   return (
     <Popover
-      opened={open && copy !== undefined}
+      opened={open && hasPopover}
+      // The warnings hold a button, which a keyboard has to be able to reach.
+      trapFocus={copy === undefined}
       // onDismiss is Escape or a click outside. onClose only reports the close.
       onDismiss={() => setOpen(false)}
       position="bottom-end"
@@ -180,7 +185,7 @@ export function CreateRuleFromSearch({
               size="xs"
               // A refused button stays focusable and says why, so it is
               // aria-disabled rather than disabled.
-              onClick={copy ? () => setOpen(value => !value) : onClick}
+              onClick={hasPopover ? () => setOpen(value => !value) : onClick}
               loading={isPending}
               disabled={
                 !chartConfig ||
@@ -190,7 +195,7 @@ export function CreateRuleFromSearch({
               data-disabled={copy ? true : undefined}
               aria-disabled={copy ? true : undefined}
               aria-describedby={copy ? hintId : undefined}
-              aria-expanded={copy ? open : undefined}
+              aria-expanded={hasPopover ? open : undefined}
               // Focus stays on the button, so Escape is read here too.
               onKeyDown={event => event.key === 'Escape' && setOpen(false)}
               style={{ flexShrink: 0 }}
@@ -206,7 +211,38 @@ export function CreateRuleFromSearch({
           )}
         </span>
       </Popover.Target>
-      <Popover.Dropdown data-testid="create-rule-precheck" role="status">
+      <Popover.Dropdown
+        data-testid="create-rule-precheck"
+        role={copy ? 'status' : 'dialog'}
+      >
+        {warnings.length > 0 && (
+          <Stack gap="xs">
+            <Text size="sm" fw={600}>
+              Check before creating this rule.
+            </Text>
+            {warnings.map(warning => (
+              // A search term can be longer than the popover, with no space in it.
+              <Text
+                key={warning}
+                size="sm"
+                style={{ overflowWrap: 'anywhere' }}
+              >
+                {warning}
+              </Text>
+            ))}
+            <Button
+              data-testid="create-rule-confirm"
+              variant="primary"
+              size="xs"
+              onClick={() => {
+                setOpen(false);
+                void onClick();
+              }}
+            >
+              Create rule anyway
+            </Button>
+          </Stack>
+        )}
         {copy && (
           <Stack gap="xs">
             <Text size="sm" fw={600}>
