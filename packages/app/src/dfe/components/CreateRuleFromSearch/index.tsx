@@ -69,6 +69,25 @@ export function isChartConfigStale(
   return !!sourceId && chartConfig?.source !== sourceId;
 }
 
+// The search page's controls, which the explanation has to open below however
+// they wrap: they sit under the button and take clicks.
+const SEARCH_CONTROLS = '[data-testid="search-form"]';
+
+// The offset used where the button is not inside the search controls.
+const DEFAULT_OFFSET = 48;
+
+// The gap left between the last control and the explanation.
+const CONTROLS_GAP = 8;
+
+export function offsetBelowSearchControls(button: Element): number {
+  const controls = button.closest(SEARCH_CONTROLS);
+  if (!controls) return DEFAULT_OFFSET;
+  const below =
+    controls.getBoundingClientRect().bottom -
+    button.getBoundingClientRect().bottom;
+  return Math.max(0, below) + CONTROLS_GAP;
+}
+
 export function CreateRuleFromSearch({
   chartConfig,
   savedSearchName,
@@ -105,6 +124,19 @@ export function CreateRuleFromSearch({
   const searchKey = JSON.stringify(chartConfig);
   useEffect(() => setOpen(false), [check, searchKey]);
   const hintId = useId();
+  const [offset, setOffset] = useState(DEFAULT_OFFSET);
+  const measure = useCallback(
+    (event: { currentTarget: Element }) =>
+      setOffset(offsetBelowSearchControls(event.currentTarget)),
+    [],
+  );
+  // A resize re-wraps the controls, so the measured offset no longer holds.
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener('resize', close);
+    return () => window.removeEventListener('resize', close);
+  }, [open]);
 
   const onClick = useCallback(async () => {
     setIsPending(true);
@@ -164,20 +196,24 @@ export function CreateRuleFromSearch({
       // onDismiss is Escape or a click outside. onClose only reports the close.
       onDismiss={() => setOpen(false)}
       position="bottom-end"
-      // Clear the search bar's second row (time range, refresh, Run).
-      offset={48}
+      offset={offset}
       width={340}
       shadow="md"
     >
       <Popover.Target>
-        <span style={{ display: 'inline-flex', flexShrink: 0 }}>
+        <span
+          style={{ display: 'inline-flex', flexShrink: 0 }}
+          // Measured before the tooltip or the explanation opens.
+          onPointerEnter={measure}
+          onFocus={measure}
+          onClickCapture={measure}
+        >
           <Tooltip
             label={copy?.summary}
             disabled={copy === undefined || open}
             events={{ hover: true, focus: true, touch: true }}
             position="bottom-end"
-            // Below the second row of the search bar, as the explanation is.
-            offset={48}
+            offset={offset}
           >
             <Button
               data-testid="create-rule-from-search-button"
