@@ -30,6 +30,7 @@ import {
   restoreReplacements,
   splitAndTrimWithBracket,
 } from '@/core/utils';
+import { dfeQueryErrorMessage } from '@/dfe/queryTooLarge';
 import { dfeIsRowLimitRejected } from '@/dfe/rowLimitRejected';
 import { isBuilderChartConfig } from '@/guards';
 import { ChartConfigWithOptDateRange, QuerySettings } from '@/types';
@@ -730,7 +731,10 @@ export abstract class BaseClickhouseClient {
             } catch {
               debugSql = props.query;
             }
-            err = new ClickHouseQueryError(error.message, debugSql);
+            err = new ClickHouseQueryError(
+              dfeQueryErrorMessage(error.message),
+              debugSql,
+            );
             err.cause = error;
           } catch {
             // ignore

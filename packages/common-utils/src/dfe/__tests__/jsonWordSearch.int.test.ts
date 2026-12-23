@@ -7,7 +7,11 @@ import { createClient } from '@clickhouse/client';
 
 import { ClickhouseClient } from '@/clickhouse/node';
 import { getMetadata } from '@/core/metadata';
-import { renderWhereExpressionStr } from '@/core/renderChartConfig';
+import {
+  renderChartConfig,
+  renderWhereExpressionStr,
+} from '@/core/renderChartConfig';
+import { dfeParameterizedQueryToSql } from '@/dfe/parameterizedQuery';
 
 const TABLE = 'dfe_json_word_search_int_test';
 
@@ -64,6 +68,16 @@ const CASES: [string, number[]][] = [
   ['nomatch', []],
 ];
 
+// A pasted indicator list: 1,000 addresses, two of which a row holds.
+const ADDRESSES = [
+  '10.0.0.15',
+  '10.0.0.150',
+  ...Array.from(
+    { length: 998 },
+    (_, i) => `192.168.${100 + Math.floor(i / 250)}.${i % 250}`,
+  ),
+].join(' OR ');
+
 describe('plain-word search on a JSON column', () => {
   const url = process.env.CLICKHOUSE_HOST || 'http://localhost:8123';
   const username = process.env.CLICKHOUSE_USER || 'default';
@@ -89,8 +103,8 @@ describe('plain-word search on a JSON column', () => {
     await client.close();
   });
 
-  it.each(CASES)('%s returns its rows and no other', async (term, expected) => {
-    const where = await renderWhereExpressionStr({
+  const render = (term: string) =>
+    renderWhereExpressionStr({
       condition: term,
       language: 'lucene',
       metadata: getMetadata(client),
@@ -99,11 +113,64 @@ describe('plain-word search on a JSON column', () => {
       bodyExpression: '_json',
       connectionId: 'int-test',
     });
+
+  const search = async (term: string) => {
+    const where = await render(term);
     const result = await raw.query({
       query: `SELECT Id FROM default.${TABLE} WHERE ${where} ORDER BY Id`,
       format: 'JSONEachRow',
     });
     const rows = await result.json<{ Id: number }>();
-    expect(rows.map(r => Number(r.Id))).toEqual(expected);
+    return rows.map(r => Number(r.Id));
+  };
+
+  it.each(CASES)('%s returns its rows and no other', async (term, expected) => {
+    expect(await search(term)).toEqual(expected);
+  });
+
+  it('runs 1,000 pasted addresses in one search', async () => {
+    expect(await search(ADDRESSES)).toEqual([12, 13]);
+  });
+
+  it('runs two filters that each define the shared text', async () => {
+    const first = await render('10.0.0.15 OR u1');
+    const second = await render('10.0.0.15 OR 10.0.0.150');
+    const result = await raw.query({
+      query: `SELECT Id FROM default.${TABLE} WHERE ${first} AND ${second}`,
+      format: 'JSONEachRow',
+    });
+    expect(await result.json()).toEqual([{ Id: 12 }]);
+  });
+
+  // The rawSql Create Rule sends to the engine, which the rule then runs.
+  it('runs 1,000 pasted addresses as the SELECT a rule is made from', async () => {
+    const chSql = await renderChartConfig(
+      {
+        connection: 'int-test',
+        from: { databaseName: 'default', tableName: TABLE },
+        select: 'Id',
+        where: ADDRESSES,
+        whereLanguage: 'lucene',
+        implicitColumnExpression: '_json',
+        orderBy: 'Id',
+        timestampValueExpression: '',
+      },
+      getMetadata(client),
+      undefined,
+    );
+    const result = await raw.query({
+      query: dfeParameterizedQueryToSql(chSql),
+      format: 'JSONEachRow',
+    });
+    expect(await result.json()).toEqual([{ Id: 12 }, { Id: 13 }]);
+  });
+
+  it('says a query past max_query_size is too long', async () => {
+    await expect(
+      client.query({
+        query: `SELECT '${'x'.repeat(200)}'`,
+        clickhouse_settings: { max_query_size: '100' },
+      }),
+    ).rejects.toThrow('too long for ClickHouse');
   });
 });

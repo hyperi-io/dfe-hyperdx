@@ -550,6 +550,26 @@ function wordAnchorRegex(literal: string): string | undefined {
   return leading ? `${term}($|${WORD_EDGE})` : `(^|${WORD_EDGE})${term}`;
 }
 
+/**
+ * The lowered search text of a column, written out once and then read by alias.
+ *
+ * Repeated per term it is about 1 KB an IP address, so a pasted indicator list
+ * passes ClickHouse's `max_query_size`. A second fragment of the same query
+ * defines the same alias over the same text, which ClickHouse allows.
+ */
+function sharedSearchText(sql: string): (column: string) => string {
+  const reads = [...sql.matchAll(LOWERED_COLUMN)].map(([, column]) => column);
+  const defined = new Set<string>();
+  return column => {
+    const text = `lower(${renderSearchText(column)})`;
+    if (reads.indexOf(column) === reads.lastIndexOf(column)) return text;
+    const alias = quoteJsonSegment(`dfe_text_${stripBackticks(column)}`);
+    if (defined.has(column)) return alias;
+    defined.add(column);
+    return `(${text} AS ${alias})`;
+  };
+}
+
 // `lower(column)` and the LIKE that may follow it, where the argument is one
 // bare or backticked name and nothing else.
 const LOWERED_COLUMN =
@@ -569,6 +589,7 @@ export function coerceWholeJsonSearch(
 ): string {
   const columns = new Set(jsonColumns);
   const literalSpans = quotedSpans(sql);
+  const searchText = sharedSearchText(sql);
 
   return sql.replace(
     LOWERED_COLUMN,
@@ -583,7 +604,7 @@ export function coerceWholeJsonSearch(
       if (literalSpans.some(([from, to]) => index >= from && index < to))
         return match;
 
-      const text = `lower(${renderSearchText(column)})`;
+      const text = searchText(column);
       if (literal === undefined) return text;
 
       const regex = wordAnchorRegex(literal);

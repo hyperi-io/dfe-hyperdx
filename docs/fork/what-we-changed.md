@@ -435,6 +435,13 @@ expects undeclared static-filter keys to persist is skipped by name in
   matches. `dfe/__tests__/jsonWordSearch.int.test.ts` lists the rows each term
   returns.
 
+  That text is about 250 bytes and a term with separators reads it several
+  times, so a list reads it by the alias `dfe_text_<column>`, defined once per
+  filter. 1,000 IP addresses render in about 235 KB, under ClickHouse's default
+  `max_query_size` of 256 KiB. **`clickhouse/index.ts` (catalogued)** passes the
+  error for a longer query through `dfe/queryTooLarge.ts`, which says the search
+  is too long.
+
   ORDER BY was left alone until 2026-08-26 and now coerces via
   `dfeCoerceOrderBy`, which walks both the string and the `valueExpression[]`
   forms. This is a deliberate reversal, and it trades one wrong answer for
