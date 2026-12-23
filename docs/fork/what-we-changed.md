@@ -708,6 +708,11 @@ expects undeclared static-filter keys to persist is skipped by name in
   no longer depends on the client's flag being unset, so a query already in
   flight when a sibling's refusal set it still retries. Queries then run under
   the role's own limit. `dfe/__tests__/rowLimitRejected.test.ts` covers it.
+- **`clickhouse/index.ts` (catalogued)** calls upstream's `restoreReplacements`
+  in `selectColumnsToAliasMap` in place of the loop there. That loop restored
+  only the last JSON path of an alias, so opening a detection failed with an
+  unknown identifier `__hdx_json_replacement_0`.
+  `dfe/__tests__/aliasJsonPaths.test.ts` covers it.
 
 ## Config and bootstrap
 

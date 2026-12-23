@@ -22,7 +22,12 @@ import fs from 'fs';
 import path from 'path';
 import { chromium, type FullConfig, request } from '@playwright/test';
 
-import { dfeJsonSourceBody, seedDfeJson } from './dfe-json-seed';
+import {
+  dfeDetectionSourceBody,
+  dfeJsonSourceBody,
+  seedDfeDetections,
+  seedDfeJson,
+} from './dfe-json-seed';
 import baseGlobalSetup from './global-setup-fullstack';
 
 const AUTH_FILE = path.join(__dirname, '.auth/user.json');
@@ -61,8 +66,8 @@ function seedLucenePreference(): void {
   fs.writeFileSync(AUTH_FILE, JSON.stringify(state, null, 2));
 }
 
-/** Register the native-JSON source against the team upstream's setup just created. */
-async function createDfeJsonSource(): Promise<void> {
+/** Register the DFE sources against the team upstream's setup just created. */
+async function createDfeSources(): Promise<void> {
   const api = await request.newContext({
     baseURL: API_URL,
     storageState: AUTH_FILE,
@@ -74,13 +79,15 @@ async function createDfeJsonSource(): Promise<void> {
       throw new Error('DFE JSON setup: no ClickHouse connection on the team');
     }
 
-    const created = await api.post('/sources', {
-      data: dfeJsonSourceBody(String(connectionId)),
-    });
-    if (!created.ok()) {
-      throw new Error(
-        `DFE JSON setup: source creation failed (${created.status()}): ${await created.text()}`,
-      );
+    for (const body of [dfeJsonSourceBody, dfeDetectionSourceBody]) {
+      const created = await api.post('/sources', {
+        data: body(String(connectionId)),
+      });
+      if (!created.ok()) {
+        throw new Error(
+          `DFE JSON setup: source creation failed (${created.status()}): ${await created.text()}`,
+        );
+      }
     }
   } finally {
     await api.dispose();
@@ -91,6 +98,7 @@ export default async function dfeGlobalSetup(config: FullConfig) {
   const result = await baseGlobalSetup(config);
   seedLucenePreference();
   await seedDfeJson();
-  await createDfeJsonSource();
+  await seedDfeDetections();
+  await createDfeSources();
   return result;
 }

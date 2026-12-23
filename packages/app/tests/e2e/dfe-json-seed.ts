@@ -118,3 +118,56 @@ export function dfeJsonSourceBody(connectionId: string) {
     defaultTableSelectExpression: 'Timestamp, ServiceName, Body',
   };
 }
+
+export const DFE_DETECTION_TABLE = 'dfe_detection_e2e';
+export const DFE_DETECTION_SOURCE_NAME = 'DFE Detections';
+export const DFE_DETECTION_RULE = 'e2e-capped-rule';
+
+// A copy of HUNT_MATCH_COLUMN in packages/api/src/dfe/controllers/org-connection.ts, whose `@/` imports do not resolve here.
+const NIL_UUID = '00000000-0000-0000-0000-000000000000';
+const HUNT_MATCH_COLUMN =
+  `if(matched_uuid = toUUID('${NIL_UUID}'), ` +
+  "concat('capped: ', toString(_json.written), ' of ', toString(_json.matched), ' kept'), " +
+  'toString(matched_uuid)) AS match';
+
+/** Create and fill a detection table holding one rule's capped summary rows. */
+export async function seedDfeDetections(seedRef = Date.now()): Promise<void> {
+  await query(`
+    CREATE OR REPLACE TABLE ${E2E_CLICKHOUSE_DATABASE}.${DFE_DETECTION_TABLE}
+    (
+      _timestamp   DateTime64(3, 'UTC'),
+      rule_name    String,
+      matched_uuid UUID,
+      _json        JSON
+    )
+    ENGINE = MergeTree
+    ORDER BY _timestamp
+  `);
+
+  const rows = Array.from(
+    { length: 5 },
+    (_, i) =>
+      `(fromUnixTimestamp64Milli(${Math.round(seedRef - (i + 1) * 60_000)}), '${DFE_DETECTION_RULE}', '${NIL_UUID}', '${JSON.stringify({ written: 100 + i, matched: 5000 + i })}')`,
+  );
+  await query(
+    `INSERT INTO ${E2E_CLICKHOUSE_DATABASE}.${DFE_DETECTION_TABLE} (_timestamp, rule_name, matched_uuid, _json) VALUES ${rows.join(', ')}`,
+  );
+}
+
+/** The `hunts` source shape over the table above. */
+export function dfeDetectionSourceBody(connectionId: string) {
+  return {
+    name: DFE_DETECTION_SOURCE_NAME,
+    kind: 'log',
+    connection: connectionId,
+    from: {
+      databaseName: E2E_CLICKHOUSE_DATABASE,
+      tableName: DFE_DETECTION_TABLE,
+    },
+    timestampValueExpression: '_timestamp',
+    displayedTimestampValueExpression: '_timestamp',
+    implicitColumnExpression: 'rule_name',
+    bodyExpression: '_json',
+    defaultTableSelectExpression: `_timestamp,rule_name,${HUNT_MATCH_COLUMN},_json`,
+  };
+}
