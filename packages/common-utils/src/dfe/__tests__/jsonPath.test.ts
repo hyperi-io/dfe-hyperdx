@@ -630,6 +630,14 @@ describe('coerceWholeJsonSearch', () => {
     expect(coerceWholeJsonSearch(sql, ['_json'])).toBe(sql);
   });
 
+  it('writes the text once for a list and reads it by alias', () => {
+    const sql =
+      "(hasToken(lower(_json), lower('10'))) OR (lower(_json) LIKE lower('%10.0.0.1%'))";
+    expect(coerceWholeJsonSearch(sql, ['_json'])).toBe(
+      `(hasToken((${text} AS \`dfe_text__json\`), lower('10'))) OR (\`dfe_text__json\` LIKE lower('%10.0.0.1%'))`,
+    );
+  });
+
   it('leaves a table with no JSON column alone', () => {
     const sql = "hasToken(lower(_json), lower('u1'))";
     expect(coerceWholeJsonSearch(sql, [])).toBe(sql);
