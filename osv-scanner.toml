@@ -50,12 +50,36 @@ id = "GHSA-9j36-46c5-8qff"
 reason = "css-what 6.1.0: css-select under renderkid, pretty-error and html-webpack-plugin in Storybook's webpack builder, not in the image."
 
 [[IgnoredVulns]]
+id = "GHSA-42h4-gpjh-8xhf"
+reason = "domutils 2.8.0: css-select and htmlparser2 under renderkid, pretty-error and html-webpack-plugin in Storybook's webpack builder, not in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-5pwf-qwq7-cwxj"
+reason = "domutils 2.8.0: css-select and htmlparser2 under renderkid, pretty-error and html-webpack-plugin in Storybook's webpack builder, not in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-67qx-9g9r-35qr"
+reason = "domutils 2.8.0: css-select and htmlparser2 under renderkid, pretty-error and html-webpack-plugin in Storybook's webpack builder, not in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-f3vc-4w2g-4762"
+reason = "domutils 2.8.0: css-select and htmlparser2 under renderkid, pretty-error and html-webpack-plugin in Storybook's webpack builder, not in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-pvqx-4ghw-x6gp"
+reason = "domutils 2.8.0: css-select and htmlparser2 under renderkid, pretty-error and html-webpack-plugin in Storybook's webpack builder, not in the image."
+
+[[IgnoredVulns]]
 id = "GHSA-848j-6mx2-7j84"
 reason = "elliptic: no fixed release. browserify-sign and create-ecdh under Storybook, not in the image."
 
 [[IgnoredVulns]]
 id = "GHSA-g7r4-m6w7-qqqr"
 reason = "esbuild 0.27.4: tsx's dev server on Windows, not in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-mc5p-3gj7-h877"
+reason = "es-toolkit: the injection needs a call to compat's template() with untrusted options. 1.49.0 ships under recharts 3.9.1, which never imports template. 1.45.1 is ink's, under the CLI workspace, not in the image. No api or app source imports es-toolkit. docs/fork/security-sync.md 2026-12-23."
 
 [[IgnoredVulns]]
 id = "GHSA-3g3m-2fjr-6pw4"
@@ -68,6 +92,10 @@ reason = "glob: the bypass needs a caller passing an absolute ignore pattern wit
 [[IgnoredVulns]]
 id = "GHSA-qxr8-q827-836c"
 reason = "glob 14.0.2: the CLI workspace, not in the image, and its ignore patterns are written in code."
+
+[[IgnoredVulns]]
+id = "GHSA-fchq-xxfc-3c5m"
+reason = "hono 4.13.16: the flaw is in its AWS Lambda adapters. It ships under @modelcontextprotocol/sdk 1.32.2, which imports hono, hono/cors and @hono/node-server. No api source imports hono. Low, fixed in 4.13.26."
 
 [[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
