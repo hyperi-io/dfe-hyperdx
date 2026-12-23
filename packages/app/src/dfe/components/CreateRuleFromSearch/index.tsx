@@ -221,7 +221,12 @@ export function CreateRuleFromSearch({
               Check before creating this rule.
             </Text>
             {warnings.map(warning => (
-              <Text key={warning} size="sm">
+              // A search term can be longer than the popover, with no space in it.
+              <Text
+                key={warning}
+                size="sm"
+                style={{ overflowWrap: 'anywhere' }}
+              >
                 {warning}
               </Text>
             ))}
