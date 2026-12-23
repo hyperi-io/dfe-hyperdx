@@ -768,7 +768,8 @@ expects undeclared static-filter keys to persist is skipped by name in
 - `.hyperi-ci.yaml`, `.github/workflows/ci.yml` - migrated to hyperi-ci
 - `.github/workflows/{upstream-sync,upstream-drift,fork-surface,fork-security}.yml`
   - the fork machinery, and `dfe-documentdb.yml`, which runs the api integration
-    suite on DocumentDB
+    suite on DocumentDB and the common-utils `dfe/` integration tests on
+    ClickHouse
 - `.gitleaks.toml`, `scripts/audit.sh`
 - `packages/api/jest.dfe.config.js` - upstream's unit config plus one transform:
   `jose` is ESM-only and Jest's CJS loader cannot load it, so the tests exercise

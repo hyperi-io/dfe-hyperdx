@@ -1,6 +1,7 @@
 # Project:   dfe-hyperdx
 # File:      .github/workflows/dfe-documentdb.yml
-# Purpose:   Run the api integration suite, dfe/ tests included, on DocumentDB.
+# Purpose:   Run the api integration suite, dfe/ tests included, on DocumentDB,
+#            and the common-utils dfe/ integration tests on ClickHouse.
 #
 # License:   MIT - HYPERI PTY LIMITED
 # Copyright: (c) 2026 HYPERI PTY LIMITED
@@ -114,3 +115,41 @@ jobs:
         run:
           docker compose -f docker-compose.ci.yml -f
           dfe/test/docker-compose.documentdb.yml logs --tail 200 db
+
+  # No other workflow runs these, and they are what holds security patches 0005
+  # and 0006: an upstream sync that undoes either passes every unit test.
+  common-utils:
+    name: common-utils dfe tests on ClickHouse
+    runs-on:
+      ${{ fromJSON(vars.HYPERCI_RUNNERS ||
+      '{}')[(github.event.pull_request.head.repo.fork ||
+      github.event.repository.visibility == 'public') && 'public' ||
+      'private']['linux-x64'].large }}
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache-dependency-path: 'yarn.lock'
+          cache: 'yarn'
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      # The image docker-compose.ci.yml pins.
+      - name: Start ClickHouse
+        run: |
+          docker compose -f docker-compose.ci.yml up -d --quiet-pull ch-server
+          curl -sf --retry 60 --retry-delay 2 --retry-all-errors \
+            http://localhost:18123/ping
+
+      - name: Run the dfe integration tests
+        env:
+          CLICKHOUSE_HOST: http://localhost:18123
+        run:
+          yarn workspace @hyperdx/common-utils jest --config jest.int.config.js
+          --runInBand --ci src/dfe/__tests__
