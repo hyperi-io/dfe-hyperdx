@@ -142,6 +142,9 @@ jobs:
 
       # The image docker-compose.ci.yml pins.
       - name: Start ClickHouse
+        # Named in the compose file, and compose warns when it is unset.
+        env:
+          HYPERDX_API_KEY: ''
         run: |
           docker compose -f docker-compose.ci.yml up -d --quiet-pull ch-server
           curl -sf --retry 60 --retry-delay 2 --retry-all-errors \
