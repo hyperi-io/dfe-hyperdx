@@ -10,6 +10,10 @@
 # delete any id the scanner no longer reports.
 
 [[IgnoredVulns]]
+id = "GHSA-26pv-57r2-4g6r"
+reason = "axios 1.21.1: the redirect needs a slash-only baseURL and a request path an attacker starts. It ships under @slack/webhook 7.0.7 alone, which sets the whole webhook URL as the base and posts to that same URL."
+
+[[IgnoredVulns]]
 id = "GHSA-378v-28hj-76wf"
 reason = "bn.js 5.2.1: browserify-rsa and browserify-sign under Storybook, not in the image."
 
