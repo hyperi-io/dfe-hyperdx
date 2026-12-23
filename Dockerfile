@@ -121,8 +121,9 @@ ENV NODE_ENV=production
 ARG NEXT_PUBLIC_IS_LOCAL_MODE=false
 ENV NEXT_PUBLIC_IS_LOCAL_MODE=$NEXT_PUBLIC_IS_LOCAL_MODE
 
-# Install libs used for the start script
-RUN npm install -g concurrently@9.1.0
+# The base image's package managers run nothing here, and the start script takes concurrently from the app's node_modules.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 # concurrently's --kill-others-on-fail walks the process tree with ps, which the slim base lacks: without it the kill path crashes on ENOENT.
 # Unpinned on purpose: a Debian point release drops the superseded version from the mirror, so a pinned one fails the build.
 # hadolint ignore=DL3008
