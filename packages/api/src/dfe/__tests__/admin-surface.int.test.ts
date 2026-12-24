@@ -55,7 +55,7 @@ const ENGINE_ONLY = {
 };
 
 let privateKey: CryptoKey;
-const tokens: Record<string, string> = {};
+const tokens = new Map<string, string>();
 
 const sign = (sub: string, audience?: string) => {
   const jwt = new SignJWT({ sub })
@@ -79,7 +79,7 @@ function engineAnswers() {
   (global.fetch as jest.Mock).mockImplementation(
     async (url: string, init?: { headers?: Record<string, string> }) => {
       const bearer = init?.headers?.Authorization ?? '';
-      const who = Object.entries(tokens).find(
+      const who = [...tokens].find(
         ([, token]) => bearer === `Bearer ${token}`,
       )?.[0];
       if (url === `${ISSUER}/api/v1/auth/me`) {
@@ -104,17 +104,33 @@ function engineAnswers() {
   );
 }
 
+type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
+
+function open(method: Method, path: string) {
+  const agent = request(app);
+  switch (method) {
+    case 'get':
+      return agent.get(path);
+    case 'post':
+      return agent.post(path);
+    case 'put':
+      return agent.put(path);
+    case 'patch':
+      return agent.patch(path);
+    case 'delete':
+      return agent.delete(path);
+  }
+}
+
+const send = (who: string, method: Method, path: string) =>
+  open(method, path).set('Authorization', `Bearer ${tokens.get(who)}`);
+
 const as = (who: string) => ({
-  get: (path: string) =>
-    request(app).get(path).set('Authorization', `Bearer ${tokens[who]}`),
-  post: (path: string) =>
-    request(app).post(path).set('Authorization', `Bearer ${tokens[who]}`),
-  put: (path: string) =>
-    request(app).put(path).set('Authorization', `Bearer ${tokens[who]}`),
-  patch: (path: string) =>
-    request(app).patch(path).set('Authorization', `Bearer ${tokens[who]}`),
-  delete: (path: string) =>
-    request(app).delete(path).set('Authorization', `Bearer ${tokens[who]}`),
+  get: (path: string) => send(who, 'get', path),
+  post: (path: string) => send(who, 'post', path),
+  put: (path: string) => send(who, 'put', path),
+  patch: (path: string) => send(who, 'patch', path),
+  delete: (path: string) => send(who, 'delete', path),
 });
 
 describe('the admin surface through the real app', () => {
@@ -126,10 +142,10 @@ describe('the admin surface through the real app', () => {
     const pair = await generateKeyPair('ES384');
     privateKey = pair.privateKey;
     mockPublicKey = pair.publicKey;
-    tokens[MEMBER] = await sign(MEMBER);
-    tokens[NO_STANDING] = await sign(NO_STANDING);
-    tokens[NO_GROUP] = await sign(NO_GROUP);
-    tokens[SERVICE] = await sign(SERVICE, 'dfe-hyperdx');
+    tokens.set(MEMBER, await sign(MEMBER));
+    tokens.set(NO_STANDING, await sign(NO_STANDING));
+    tokens.set(NO_GROUP, await sign(NO_GROUP));
+    tokens.set(SERVICE, await sign(SERVICE, 'dfe-hyperdx'));
   });
 
   beforeEach(async () => {
@@ -186,7 +202,7 @@ describe('the admin surface through the real app', () => {
     ['post', '/clickhouse-proxy/test'],
     ['get', '/dfe/sources'],
   ] as const)('a member cannot %s %s', async (method, path) => {
-    const res = await as(MEMBER)[method](path).send({});
+    const res = await send(MEMBER, method, path).send({});
 
     expect(res.status).toBe(403);
     expect(res.body).toEqual(ENGINE_ONLY);

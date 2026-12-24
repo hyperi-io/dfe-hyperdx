@@ -40,8 +40,22 @@ const app = appWithRole();
 
 type Method = 'post' | 'put' | 'patch' | 'delete';
 
+function open(method: Method, path: string) {
+  const agent = request(app);
+  switch (method) {
+    case 'post':
+      return agent.post(path);
+    case 'put':
+      return agent.put(path);
+    case 'patch':
+      return agent.patch(path);
+    case 'delete':
+      return agent.delete(path);
+  }
+}
+
 const send = (method: Method, path: string, role?: string) => {
-  const req = request(app)[method](path);
+  const req = open(method, path);
   return role === undefined ? req : req.set('x-test-role', role);
 };
 
@@ -127,10 +141,12 @@ describe('refuseReadOnlyWrites', () => {
     expect(res.status).toBe(200);
   });
 
-  it.each(['GET', 'HEAD', 'OPTIONS'])('lets a viewer %s', async method => {
-    const res = await request(app)
-      [method.toLowerCase() as 'get' | 'head' | 'options']('/saved-search')
-      .set('x-test-role', 'viewer');
+  it.each([
+    ['GET', (path: string) => request(app).get(path)],
+    ['HEAD', (path: string) => request(app).head(path)],
+    ['OPTIONS', (path: string) => request(app).options(path)],
+  ])('lets a viewer %s', async (_method, read) => {
+    const res = await read('/saved-search').set('x-test-role', 'viewer');
 
     expect(res.status).toBe(200);
   });

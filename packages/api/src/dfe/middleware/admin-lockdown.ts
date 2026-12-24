@@ -14,13 +14,10 @@ import type { NextFunction, Request, Response } from 'express';
 
 import { isDfeEnabled } from '@/dfe/config';
 
-declare global {
-  // eslint-disable-next-line @typescript-eslint/no-namespace
-  namespace Express {
-    interface Request {
-      // Set true by the engine-JWT middleware for the svc:dfe-engine identity.
-      dfeIsServicePrincipal?: boolean;
-    }
+declare module 'express-serve-static-core' {
+  interface Request {
+    // Set true by the engine-JWT middleware for the svc:dfe-engine identity.
+    dfeIsServicePrincipal?: boolean;
   }
 }
 

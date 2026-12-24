@@ -3,6 +3,8 @@
  *
  * Node built-ins only, because the app process preloads this file too.
  */
+/* eslint-disable security/detect-non-literal-fs-filename --
+ * the paths are the operator's configuration, never request input */
 import { createPrivateKey, X509Certificate } from 'crypto';
 import fs from 'fs';
 import http from 'http';
@@ -58,7 +60,8 @@ export function tlsSettings(
 
 /** Reads the pair and throws unless a fresh context would serve it. */
 export function readTlsOptions({ certPath, keyPath, profile }: TlsSettings) {
-  const { keys, ecdhCurve, sigalgs } = PROFILES[profile];
+  const { keys, ecdhCurve, sigalgs } =
+    profile === 'cnsa2' ? PROFILES.cnsa2 : PROFILES['cnsa2-strict'];
   const cert = fs.readFileSync(certPath);
   const key = fs.readFileSync(keyPath);
 

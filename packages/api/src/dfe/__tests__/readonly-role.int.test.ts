@@ -50,7 +50,7 @@ const VIEWER = 'viewer@example.test';
 const READ_ONLY_REFUSAL = { error: expect.stringContaining('read-only') };
 
 let privateKey: CryptoKey;
-const tokens: Record<string, string> = {};
+const tokens = new Map<string, string>();
 
 const sign = (sub: string) =>
   new SignJWT({ sub })
@@ -72,7 +72,7 @@ function engineAnswers(roles: Record<string, string>) {
   (global.fetch as jest.Mock).mockImplementation(
     async (url: string, init?: { headers?: Record<string, string> }) => {
       const bearer = init?.headers?.Authorization ?? '';
-      const role = Object.entries(tokens).find(
+      const role = [...tokens].find(
         ([, token]) => bearer === `Bearer ${token}`,
       )?.[0];
       if (url === `${ISSUER}/api/v1/auth/me`) {
@@ -80,7 +80,7 @@ function engineAnswers(roles: Record<string, string>) {
           user_id: role,
           groups: ['acme'],
           hyperdx_identity: ORG,
-          hyperdx_role: role === undefined ? undefined : roles[role],
+          hyperdx_role: new Map(Object.entries(roles)).get(role ?? ''),
         });
       }
       if (url === `${ISSUER}/api/v1/hyperdx/connection`) {
@@ -97,17 +97,33 @@ function engineAnswers(roles: Record<string, string>) {
   );
 }
 
+type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
+
+function open(method: Method, path: string) {
+  const agent = request(app);
+  switch (method) {
+    case 'get':
+      return agent.get(path);
+    case 'post':
+      return agent.post(path);
+    case 'put':
+      return agent.put(path);
+    case 'patch':
+      return agent.patch(path);
+    case 'delete':
+      return agent.delete(path);
+  }
+}
+
+const send = (who: string, method: Method, path: string) =>
+  open(method, path).set('Authorization', `Bearer ${tokens.get(who)}`);
+
 const as = (who: string) => ({
-  get: (path: string) =>
-    request(app).get(path).set('Authorization', `Bearer ${tokens[who]}`),
-  post: (path: string) =>
-    request(app).post(path).set('Authorization', `Bearer ${tokens[who]}`),
-  put: (path: string) =>
-    request(app).put(path).set('Authorization', `Bearer ${tokens[who]}`),
-  patch: (path: string) =>
-    request(app).patch(path).set('Authorization', `Bearer ${tokens[who]}`),
-  delete: (path: string) =>
-    request(app).delete(path).set('Authorization', `Bearer ${tokens[who]}`),
+  get: (path: string) => send(who, 'get', path),
+  post: (path: string) => send(who, 'post', path),
+  put: (path: string) => send(who, 'put', path),
+  patch: (path: string) => send(who, 'patch', path),
+  delete: (path: string) => send(who, 'delete', path),
 });
 
 const savedSearchBody = (source: string, name: string) => ({
@@ -132,8 +148,8 @@ describe('a read-only role through the real app', () => {
     const pair = await generateKeyPair('ES384');
     privateKey = pair.privateKey;
     mockPublicKey = pair.publicKey;
-    tokens[MEMBER] = await sign(MEMBER);
-    tokens[VIEWER] = await sign(VIEWER);
+    tokens.set(MEMBER, await sign(MEMBER));
+    tokens.set(VIEWER, await sign(VIEWER));
   });
 
   beforeEach(async () => {
@@ -265,7 +281,7 @@ describe('a read-only role through the real app', () => {
     ['patch', '/team/name'],
     ['post', '/dfe/dashboards/restore-shipped'],
   ] as const)('a viewer cannot %s %s', async (method, path) => {
-    const res = await as(VIEWER)[method](path).send({});
+    const res = await send(VIEWER, method, path).send({});
 
     expect(res.status).toBe(403);
     expect(res.body).toEqual(READ_ONLY_REFUSAL);
