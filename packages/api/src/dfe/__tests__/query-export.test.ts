@@ -89,11 +89,16 @@ function validateRule() {
     .set('X-Requested-With', 'dfe-console');
 }
 
-/** An engine reply with the given status and a JSON body. */
-function engineReplies(status: number, body: unknown) {
+/** An engine reply with the given status, JSON body and headers. */
+function engineReplies(
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {},
+) {
   global.fetch = jest.fn().mockResolvedValue({
     ok: status >= 200 && status < 300,
     status,
+    headers: new Headers(headers),
     text: async () => JSON.stringify(body),
   });
 }
@@ -178,6 +183,58 @@ describe('POST /dfe/create-rule status mapping', () => {
     expect(res.status).toBe(200);
     expect(res.body.id).toBe('rule-1');
   });
+
+  const PR = 'https://git.example.com/deploy/pull/7';
+  const HELD = { 'X-DFE-Review-Required': 'true' };
+  const held = (address: string) => ({ ...HELD, 'X-DFE-PR-Url': address });
+  it.each([
+    ['a rule on main', 201, {}, {}],
+    ['a held rule', 201, HELD, { review_required: true }],
+    [
+      'a held rule with a pull request',
+      201,
+      held(PR),
+      { review_required: true, pr_url: PR },
+    ],
+    [
+      'an http address',
+      201,
+      held('http://git.example.com/7'),
+      { review_required: true, pr_url: 'http://git.example.com/7' },
+    ],
+    [
+      'an address with no slashes, made whole',
+      201,
+      held('https:pull/7'),
+      { review_required: true, pr_url: 'https://pull/7' },
+    ],
+    [
+      'an ftp address',
+      201,
+      held('ftp://git.example.com/7'),
+      { review_required: true },
+    ],
+    [
+      'a script address',
+      201,
+      held('javascript:alert(1)'),
+      { review_required: true },
+    ],
+    ['a bare path', 201, held('/pull/7'), { review_required: true }],
+    ['an address and no review', 201, { 'X-DFE-PR-Url': PR }, {}],
+    ['a refusal', 422, held(PR), {}],
+  ])(
+    'says whether the rule waits for review: %s',
+    async (_name, status, headers, added) => {
+      const body = { id: 'rule-1', warnings: ['w'] };
+      engineReplies(status, body, headers);
+
+      const res = await createRule().send(RULE_BODY);
+
+      expect(res.status).toBe(status);
+      expect(res.body).toEqual({ ...body, ...added });
+    },
+  );
 
   it('sends the expanded SQL to the engine as raw_sql', async () => {
     engineReplies(200, { id: 'rule-1', display_name: 'noisy logins' });

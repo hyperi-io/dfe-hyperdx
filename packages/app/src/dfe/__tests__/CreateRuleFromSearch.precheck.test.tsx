@@ -20,7 +20,7 @@ import { resetRuleCheck } from '@/dfe/useRuleCheck';
 
 jest.mock('@/api', () => ({ hdxServer: jest.fn() }));
 jest.mock('@mantine/notifications', () => ({
-  notifications: { show: jest.fn() },
+  notifications: { show: jest.fn(), hide: jest.fn() },
 }));
 jest.mock('@/config', () => ({ DFE_UI_BASE_URL: 'http://dfe-ui.test' }));
 const hdxServerMock = hdxServer as unknown as jest.Mock;
@@ -414,6 +414,71 @@ describe('Create Rule pre-check', () => {
             message: expect.stringContaining(text),
           }),
         ),
+      );
+    },
+  );
+
+  const PR = 'https://git.example.com/deploy/pull/7';
+  const OPENED = [['http://dfe-ui.test/rules/r1', '_blank']];
+  const HELD_TITLE = 'r1 is waiting for review';
+  const HELD_TEXT = 'It appears there once a reviewer accepts it.';
+  it.each([
+    ['a landed rule', {}, OPENED, [], [], null],
+    ['a warning listed before', { warnings: [LOOSE] }, OPENED, [], [], null],
+    [
+      'a warning not listed before',
+      { warnings: [LOOSE, 'Matched 9,000 events.'] },
+      OPENED,
+      ['Check this rule: r1'],
+      ['Matched 9,000 events.'],
+      null,
+    ],
+    [
+      'a held rule with a pull request',
+      { review_required: true, pr_url: PR },
+      [],
+      [HELD_TITLE],
+      [HELD_TEXT],
+      PR,
+    ],
+    [
+      'a held rule sent again, which has no address',
+      { review_required: true, warnings: ['No new one was made.'] },
+      [],
+      [HELD_TITLE],
+      [HELD_TEXT, 'Ask your DFE administrator', 'No new one was made.'],
+      null,
+    ],
+  ])(
+    'opens the rule or says where it is: %s',
+    async (_name, answer, opened, titles, texts, link) => {
+      const open = jest.spyOn(window, 'open').mockImplementation(() => null);
+      open.mockClear();
+      const show = jest.mocked(notifications.show);
+      show.mockClear();
+      engineAnswers(
+        () => Promise.resolve({ valid: true, warnings: [LOOSE] }),
+        undefined,
+        () => Promise.resolve({ id: 'r1', display_name: 'r1', ...answer }),
+      );
+      const user = userEvent.setup();
+
+      renderButton();
+      await clickCreate(user);
+      await user.click(await screen.findByTestId('create-rule-confirm'));
+      const button = screen.getByTestId('create-rule-from-search-button');
+      await waitFor(() => expect(createCalls()).toHaveLength(1));
+      await waitFor(() => expect(button).toBeEnabled());
+
+      expect(open.mock.calls).toEqual(opened);
+      expect(show.mock.calls.map(([notice]) => notice.title)).toEqual(titles);
+      const { container } = render(
+        <MantineProvider>{show.mock.calls[0]?.[0].message}</MantineProvider>,
+      );
+      texts.forEach(text => expect(container).toHaveTextContent(text));
+      expect(container).not.toHaveTextContent(LOOSE);
+      expect(container.querySelector('a')?.getAttribute('href') ?? null).toBe(
+        link,
       );
     },
   );

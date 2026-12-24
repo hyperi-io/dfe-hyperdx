@@ -405,7 +405,9 @@ expects undeclared static-filter keys to persist is skipped by name in
   neither the button nor the check. `/dfe/create-rule` is called only by a
   click. A search with nothing in it gets the `rule_empty_filter` words without
   the engine being asked, since the page opens that way, and the engine judges
-  every other search. The pre-check itself changes no upstream file.
+  every other search. The pre-check itself changes no upstream file. A rule the
+  engine holds for review opens no page, and `ruleNotice.tsx` says it is waiting
+  and links the pull request.
 - `packages/app/src/dfe/clickhouseJsonPath.ts` - native ClickHouse JSON columns.
   `col['k']` on a JSON column is `arrayElement`, which ClickHouse rejects, so we
   emit `JSONExtractString`. A JSON sub-path yields `Dynamic`, which

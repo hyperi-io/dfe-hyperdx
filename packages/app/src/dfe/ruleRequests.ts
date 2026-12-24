@@ -14,13 +14,16 @@ export type ExportedSql = {
   };
 };
 
-// The engine's RuleFromHyperdxResponse, forwarded verbatim by /dfe/create-rule.
+// The engine's RuleFromHyperdxResponse, plus /dfe/create-rule's review fields.
 export type CreatedRule = {
   id: string;
   display_name: string;
   sanitize_summary?: Record<string, unknown>;
   warnings?: string[];
   sql_errors?: unknown[];
+  // Set where the rule waits on a review branch, so it has no page to open yet.
+  review_required?: boolean;
+  pr_url?: string;
 };
 
 /** Render the search to a concrete ClickHouse SELECT, server-side. */
