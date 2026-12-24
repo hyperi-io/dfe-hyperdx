@@ -74,7 +74,7 @@ describe('ClickhouseClient.query against a constrained max_rows_to_read', () => 
       }
       return { json: async () => ({ data: [] }) };
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- stub the transport
+    // Stubs the transport.
     (client as any).client = { query };
     return { client, query };
   };
@@ -86,7 +86,7 @@ describe('ClickhouseClient.query against a constrained max_rows_to_read', () => 
   };
 
   const sent = (query: jest.Mock, call: number) =>
-    query.mock.calls[call][0].clickhouse_settings;
+    query.mock.calls.at(call)?.[0].clickhouse_settings;
 
   beforeEach(() => {
     jest.spyOn(console, 'debug').mockImplementation(() => {});

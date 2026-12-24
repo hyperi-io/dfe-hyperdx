@@ -21,8 +21,11 @@ export function dfeParameterizedQueryToSql({
   sql: string;
   params: Record<string, unknown>;
 }): string {
+  const values = new Map(Object.entries(params));
   const quoted = sql.replace(IDENTIFIER_PLACEHOLDER, (placeholder, key) =>
-    key in params ? quoteIdentifierIfNeeded(String(params[key])) : placeholder,
+    values.has(key)
+      ? quoteIdentifierIfNeeded(String(values.get(key)))
+      : placeholder,
   );
   return parameterizedQueryToSql({ sql: quoted, params });
 }
