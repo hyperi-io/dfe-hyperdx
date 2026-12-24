@@ -3,9 +3,11 @@
  *
  * The engine is the one judge of whether a search makes a valid rule. It
  * answers the dry run of `create-rule` with 200 for a search it would save and
- * 422 problem+json for one it would refuse, with a stable `code`. Nothing here
+ * 422 problem+json for one it would refuse, with a stable `code`. A search with
+ * nothing in it is the one answer given here, without asking. Nothing here
  * decides what a time bound is.
  */
+import { ChartConfig } from '@hyperdx/common-utils/dist/types';
 
 /** The engine's code for a search with no filter left once time is taken out. */
 export const RULE_EMPTY_FILTER = 'rule_empty_filter';
@@ -24,6 +26,24 @@ export type Refusal = {
   detail: string;
   droppedBounds: string[];
 };
+
+/** The engine's answer for a search with nothing in it. */
+export const NO_FILTER_REFUSAL: Refusal = {
+  code: RULE_EMPTY_FILTER,
+  detail: '',
+  droppedBounds: [],
+};
+
+/** True when the search bar is empty and no filter is set. */
+export function hasNoFilter(chartConfig: ChartConfig): boolean {
+  return (
+    'where' in chartConfig &&
+    !chartConfig.where?.trim() &&
+    !chartConfig.filters?.some(
+      filter => !('condition' in filter) || filter.condition.trim() !== '',
+    )
+  );
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value != null && typeof value === 'object' && !Array.isArray(value);

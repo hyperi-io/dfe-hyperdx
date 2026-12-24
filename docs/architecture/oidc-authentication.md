@@ -229,15 +229,16 @@ and `/dfe/sources` only. Anywhere else it gets 403.
 
 ## Configuration and files
 
-| Variable                 | Default              | Purpose                                                                                                   |
-| ------------------------ | -------------------- | --------------------------------------------------------------------------------------------------------- |
-| `DFE_AUTH_MODE`          | unset                | `oidc-proxy`, `header-dev`, or unset for stock upstream. Any other value stops the API                    |
-| `DFE_ENGINE_JWKS_URL`    | -                    | engine JWKS URL, and `oidc-proxy` mode will not start without it                                          |
-| `DFE_ENGINE_ISSUER`      | unset                | enforced as the `iss` claim when set                                                                      |
-| `DFE_ENGINE_TIMEOUT_MS`  | `5000`               | how long a session, connection or rule request to the engine may take. The JWKS fetch uses jose's timeout |
-| `DFE_AUTH_HEADER_EMAIL`  | `x-forwarded-email`  | `header-dev` only, which will not start with `NODE_ENV=production`                                        |
-| `DFE_AUTH_HEADER_GROUPS` | `x-forwarded-groups` | `header-dev` only                                                                                         |
-| `DFE_AUTH_DEFAULT_TEAM`  | `default`            | the engine service identity's team, and the `header-dev` team when no group header is present             |
+| Variable                       | Default              | Purpose                                                                                                                    |
+| ------------------------------ | -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `DFE_AUTH_MODE`                | unset                | `oidc-proxy`, `header-dev`, or unset for stock upstream. Any other value stops the API                                     |
+| `DFE_ENGINE_JWKS_URL`          | -                    | engine JWKS URL, and `oidc-proxy` mode will not start without it                                                           |
+| `DFE_ENGINE_ISSUER`            | unset                | enforced as the `iss` claim when set                                                                                       |
+| `DFE_ENGINE_TIMEOUT_MS`        | `5000`               | how long a session, connection or rule check request to the engine may take. The JWKS fetch uses jose's timeout            |
+| `DFE_ENGINE_CREATE_TIMEOUT_MS` | `14000`              | how long creating a rule may take, or `DFE_ENGINE_TIMEOUT_MS` when that is longer. Keep it under the proxy's route timeout |
+| `DFE_AUTH_HEADER_EMAIL`        | `x-forwarded-email`  | `header-dev` only, which will not start with `NODE_ENV=production`                                                         |
+| `DFE_AUTH_HEADER_GROUPS`       | `x-forwarded-groups` | `header-dev` only                                                                                                          |
+| `DFE_AUTH_DEFAULT_TEAM`        | `default`            | the engine service identity's team, and the `header-dev` team when no group header is present                              |
 
 They are read in `packages/api/src/dfe/config.ts`, and `isDfeEnabled` is what
 `api-app.ts` gates the middleware registration on.

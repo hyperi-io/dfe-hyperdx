@@ -403,8 +403,9 @@ expects undeclared static-filter keys to persist is skipped by name in
   and any other code shows the engine's `detail`. A 404 or 405 means an older
   engine, so the check stops and Create stays on. A read-only session gets
   neither the button nor the check. `/dfe/create-rule` is called only by a
-  click. The fork decides nothing about what a valid rule is, and the engine
-  stays the one judge. The pre-check itself changes no upstream file.
+  click. A search with nothing in it gets the `rule_empty_filter` words without
+  the engine being asked, since the page opens that way, and the engine judges
+  every other search. The pre-check itself changes no upstream file.
 - `packages/app/src/dfe/clickhouseJsonPath.ts` - native ClickHouse JSON columns.
   `col['k']` on a JSON column is `arrayElement`, which ClickHouse rejects, so we
   emit `JSONExtractString`. A JSON sub-path yields `Dynamic`, which
@@ -454,10 +455,20 @@ expects undeclared static-filter keys to persist is skipped by name in
   matches. `dfe/__tests__/jsonWordSearch.int.test.ts` lists the rows each term
   returns.
 
-  That text is about 250 bytes and a term with separators reads it several
-  times, so a list reads it by the alias `dfe_text_<column>`, defined once per
-  filter. 1,000 IP addresses render in about 235 KB, under ClickHouse's default
-  `max_query_size` of 256 KiB. **`clickhouse/index.ts` (catalogued)** passes the
+  Upstream renders a term with separators as a `hasToken` for each word and a
+  `LIKE` over the whole term, with nothing tying the two together, so
+  `198.51.100.10` matched an event holding `198.51.100.105` and a separate `10`.
+  `matchWholeTerms` renders it as one `match` with a word edge at each end. A
+  list of plain terms joined by OR becomes one sorted alternation for each 1,000
+  terms. ClickHouse walks a filter once per skip index, so 1,000 separate terms
+  on a table with hundreds of them outlasted the query timeout. A term beside an
+  AND or a NOT stays out of the list, because the serializer writes
+  `A AND B OR C` with no brackets. String columns, sub-paths and wildcards render
+  as they did.
+
+  The column's text is about 250 bytes, so a filter that reads it more than once
+  reads it by the alias `dfe_text_<column>`, defined once per filter.
+  **`clickhouse/index.ts` (catalogued)** passes the
   error for a longer query through `dfe/queryTooLarge.ts`, which says the search
   is too long.
 

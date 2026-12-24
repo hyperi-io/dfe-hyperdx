@@ -63,7 +63,8 @@ test.describe(
       await (await popup).waitForURL(/\/rules\/e2e-rule/);
 
       expect(ruleSql.length).toBeLessThan(MAX_QUERY_SIZE);
-      expect(ruleSql).toContain('192.168.103.247');
+      // The list is one regex in a SQL literal, so a dot has two backslashes.
+      expect(ruleSql).toContain(String.raw`192\\.168\\.103\\.247`);
 
       // The rule's SELECT runs as the engine would be handed it.
       const answer = await request.post(

@@ -19,7 +19,10 @@ import { validateRequest } from 'zod-express-middleware';
 
 import { getConnectionById } from '@/controllers/connection';
 import { getSource } from '@/controllers/sources';
-import { DFE_ENGINE_TIMEOUT_MS } from '@/dfe/config';
+import {
+  DFE_ENGINE_CREATE_TIMEOUT_MS,
+  DFE_ENGINE_TIMEOUT_MS,
+} from '@/dfe/config';
 import { engineOrigin } from '@/dfe/controllers/org-connection';
 import { requireNonSimpleRequest } from '@/dfe/middleware/cross-site';
 import { extractToken } from '@/dfe/middleware/jwt-verify';
@@ -194,14 +197,22 @@ router.post(
   },
 );
 
+// `AbortSignal.timeout` rejects with a DOMException of this name.
+const isTimeout = (err: unknown) =>
+  typeof err === 'object' &&
+  err !== null &&
+  'name' in err &&
+  err.name === 'TimeoutError';
+
 /**
  * Forward a search's SQL to one of the engine's from-hyperdx routes, carrying the
  * caller's engine token so the engine's RBAC applies (org_viewer lacks the
  * grant -> 403), and answer with the engine's status and body unchanged so that
  * 403 (and any 4xx) surfaces to the client. The route is a thin proxy: the engine
- * decides what a valid rule is.
+ * decides what a valid rule is. An engine that does not answer in `timeoutMs`
+ * gives 504, because it may still finish what it was asked.
  */
-function forwardToEngine(enginePath: string, label: string) {
+function forwardToEngine(enginePath: string, label: string, timeoutMs: number) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
       const token = extractToken(req);
@@ -233,7 +244,7 @@ function forwardToEngine(enginePath: string, label: string) {
           hunt_name,
           source,
         }),
-        signal: AbortSignal.timeout(DFE_ENGINE_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
 
       // Forward the engine's status and JSON body verbatim so RBAC failures
@@ -266,6 +277,11 @@ function forwardToEngine(enginePath: string, label: string) {
       return res.status(engineResp.status).json(payload);
     } catch (err) {
       logger.error({ err }, `DFE: ${label} failed`);
+      if (isTimeout(err)) {
+        return res
+          .status(504)
+          .json({ error: 'The DFE engine did not answer in time' });
+      }
       next(err);
     }
   };
@@ -291,7 +307,11 @@ router.post(
   '/create-rule',
   requireNonSimpleRequest,
   validateRequest({ body: createRuleBodySchema }),
-  forwardToEngine('/api/v1/rules/from-hyperdx', 'rule creation'),
+  forwardToEngine(
+    '/api/v1/rules/from-hyperdx',
+    'rule creation',
+    DFE_ENGINE_CREATE_TIMEOUT_MS,
+  ),
 );
 
 /**
@@ -306,7 +326,11 @@ router.post(
   '/validate-rule',
   requireNonSimpleRequest,
   validateRequest({ body: createRuleBodySchema }),
-  forwardToEngine('/api/v1/rules/from-hyperdx/validate', 'rule validation'),
+  forwardToEngine(
+    '/api/v1/rules/from-hyperdx/validate',
+    'rule validation',
+    DFE_ENGINE_TIMEOUT_MS,
+  ),
 );
 
 export default router;

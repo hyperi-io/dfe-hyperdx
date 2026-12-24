@@ -1,5 +1,8 @@
+import { ChartConfig } from '@hyperdx/common-utils/dist/types';
+
 import {
   errorResponse,
+  hasNoFilter,
   parseRefusal,
   refusalCopy,
   RULE_EMPTY_FILTER,
@@ -45,6 +48,41 @@ describe('parseRefusal', () => {
     ['text', 'Unprocessable'],
   ])('is not a refusal with %s', (_name, body) => {
     expect(parseRefusal(body)).toBeUndefined();
+  });
+});
+
+describe('hasNoFilter', () => {
+  const base = {
+    connection: 'c1',
+    from: { databaseName: 'dfe', tableName: 'main' },
+    select: '_json',
+    timestampValueExpression: '',
+    where: '',
+  };
+  const sql = (condition: string) => ({ type: 'sql' as const, condition });
+
+  it.each<[string, ChartConfig, boolean]>([
+    ['an empty search bar', base, true],
+    ['only spaces', { ...base, where: '  ', filters: [] }, true],
+    ['a filter with no condition', { ...base, filters: [sql(' ')] }, true],
+    ['a search', { ...base, where: 'error' }, false],
+    ['a side-panel filter', { ...base, filters: [sql('a = 1')] }, false],
+    [
+      'a comparison filter',
+      {
+        ...base,
+        filters: [{ type: 'sql_ast', operator: '=', left: 'a', right: '1' }],
+      },
+      false,
+    ],
+    // Raw SQL has no search bar to be empty, so the engine reads it.
+    [
+      'raw SQL',
+      { connection: 'c1', configType: 'sql', sqlTemplate: 'SELECT 1' },
+      false,
+    ],
+  ])('%s', (_name, config, expected) => {
+    expect(hasNoFilter(config)).toBe(expected);
   });
 });
 

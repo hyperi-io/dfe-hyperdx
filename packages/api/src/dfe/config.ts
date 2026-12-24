@@ -49,23 +49,43 @@ export const DFE_ENGINE_ISSUER = env.DFE_ENGINE_ISSUER as string | undefined;
 
 // How long a request to the engine may take before it is abandoned, so a slow
 // or unreachable control plane fails the request instead of hanging the client.
-// Every DFE call to the engine reads this one value.
+// Every DFE call to the engine reads this one value, except creating a rule.
 const DEFAULT_ENGINE_TIMEOUT_MS = 5000;
 
-function engineTimeoutMs(raw: string | undefined): number {
+// The engine previews a new rule's volume for up to 10 s and then saves it,
+// whoever is still waiting, so a shorter wait reports an error for a rule that
+// is saved. It stays under the 15 s Envoy gives a route by default.
+const DEFAULT_ENGINE_CREATE_TIMEOUT_MS = 14_000;
+
+function engineTimeoutMs(
+  name: string,
+  raw: string | undefined,
+  fallback: number,
+): number {
   if (raw === undefined || raw === '') {
-    return DEFAULT_ENGINE_TIMEOUT_MS;
+    return fallback;
   }
   const ms = Number(raw);
   if (!Number.isInteger(ms) || ms <= 0) {
     throw new Error(
-      `DFE_ENGINE_TIMEOUT_MS=${JSON.stringify(raw)} is not a whole number of milliseconds above zero.`,
+      `${name}=${JSON.stringify(raw)} is not a whole number of milliseconds above zero.`,
     );
   }
   return ms;
 }
 
-export const DFE_ENGINE_TIMEOUT_MS = engineTimeoutMs(env.DFE_ENGINE_TIMEOUT_MS);
+export const DFE_ENGINE_TIMEOUT_MS = engineTimeoutMs(
+  'DFE_ENGINE_TIMEOUT_MS',
+  env.DFE_ENGINE_TIMEOUT_MS,
+  DEFAULT_ENGINE_TIMEOUT_MS,
+);
+
+// A longer general wait set by the operator covers creating a rule too.
+export const DFE_ENGINE_CREATE_TIMEOUT_MS = engineTimeoutMs(
+  'DFE_ENGINE_CREATE_TIMEOUT_MS',
+  env.DFE_ENGINE_CREATE_TIMEOUT_MS,
+  Math.max(DEFAULT_ENGINE_CREATE_TIMEOUT_MS, DFE_ENGINE_TIMEOUT_MS),
+);
 
 export const isDfeEnabled =
   DFE_AUTH_MODE === 'oidc-proxy' || DFE_AUTH_MODE === 'header-dev';

@@ -140,6 +140,7 @@ export function CreateRuleFromSearch({
 
   const onClick = useCallback(async () => {
     setIsPending(true);
+    let sentToEngine = false;
     try {
       // Render the search to a concrete ClickHouse SELECT server-side, since the
       // engine's from-hyperdx endpoint takes the expanded raw SQL.
@@ -147,6 +148,7 @@ export function CreateRuleFromSearch({
 
       // Create the rule through the engine (rule:write enforced there). The
       // route forwards a 403 for org_viewer / missing permission.
+      sentToEngine = true;
       const rule = await createRule(rawSql, savedSearchName);
 
       // Open the created rule in the DFE UI.
@@ -169,6 +171,16 @@ export function CreateRuleFromSearch({
           message:
             'The DFE engine did not accept this session. Your search is unchanged.',
           autoClose: 5000,
+        });
+      } else if (sentToEngine && response?.status === 504) {
+        // From the route or from a proxy in front of it. Either way the engine
+        // had the request and may have finished it.
+        notifications.show({
+          color: 'yellow',
+          title: 'The rule may have been saved',
+          message:
+            'The DFE engine took too long to answer. Check Rules, or create it again, which is safe and makes no second copy.',
+          autoClose: 15000,
         });
       } else {
         notifications.show({

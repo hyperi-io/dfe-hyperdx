@@ -9,6 +9,7 @@ import {
   ChartConfigWithDateRange,
 } from '@hyperdx/common-utils/dist/types';
 import { MantineProvider } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent, { UserEvent } from '@testing-library/user-event';
 
@@ -38,6 +39,7 @@ const refusedWith = (status: number, body: unknown) => {
 function engineAnswers(
   validate: () => Promise<unknown>,
   session: () => Promise<unknown> = () => Promise.resolve({ readOnly: false }),
+  create: () => Promise<unknown> = () => Promise.resolve({}),
 ) {
   hdxServerMock.mockImplementation((path: string) => {
     if (path === 'dfe/session') {
@@ -46,8 +48,7 @@ function engineAnswers(
     if (path === 'dfe/export-sql') {
       return { json: () => Promise.resolve({ rawSql: 'SELECT 1' }) };
     }
-    const answer =
-      path === 'dfe/validate-rule' ? validate() : Promise.resolve({});
+    const answer = path === 'dfe/validate-rule' ? validate() : create();
     answer.catch(() => undefined);
     return { json: () => answer };
   });
@@ -226,6 +227,27 @@ describe('Create Rule pre-check', () => {
     );
   });
 
+  it('explains a search with nothing in it without asking the engine', async () => {
+    engineAnswers(() => Promise.resolve({ valid: true }));
+    const user = userEvent.setup();
+
+    render(
+      <MantineProvider>
+        <CreateRuleFromSearch
+          chartConfig={{ ...CONFIG, where: ' ', filters: [] } as ChartConfig}
+          sourceId="s1"
+        />
+      </MantineProvider>,
+    );
+
+    await user.click(await refusedButton());
+    expect(await screen.findByTestId('create-rule-precheck')).toHaveTextContent(
+      'This search has no filter.',
+    );
+    expect(callsTo('dfe/export-sql')).toHaveLength(0);
+    expect(validateCalls()).toHaveLength(0);
+  });
+
   it("shows the engine's detail for any other refusal when opened", async () => {
     engineAnswers(() =>
       Promise.reject(
@@ -365,6 +387,32 @@ describe('Create Rule pre-check', () => {
     await waitFor(() => expect(createCalls()).toHaveLength(1));
     expect(screen.queryByTestId('create-rule-precheck')).toBeNull();
   });
+
+  it.each([
+    [504, 'The rule may have been saved', 'create it again, which is safe'],
+    [500, 'Failed to create rule', 'http error'],
+  ])(
+    'says what a %s from the create call means',
+    async (status, title, text) => {
+      engineAnswers(
+        () => Promise.resolve({ valid: true }),
+        undefined,
+        () => Promise.reject(refusedWith(status, {})),
+      );
+
+      renderButton();
+
+      await clickCreate(userEvent.setup());
+      await waitFor(() =>
+        expect(notifications.show).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title,
+            message: expect.stringContaining(text),
+          }),
+        ),
+      );
+    },
+  );
 
   it('closes the explanation on a time-range change the check ignores', async () => {
     const rangedConfig: ChartConfigWithDateRange = {
