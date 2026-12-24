@@ -4,20 +4,24 @@ import fs from 'fs';
 import http from 'http';
 import https from 'https';
 import os from 'os';
-import path from 'path';
 import tls from 'tls';
 
 import { createApiListener, readTlsOptions, tlsSettings } from '@/dfe/tls';
 
 const RELOAD_MS = 50;
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hdx-tls-'));
-const file = (name: string) => path.join(dir, name);
+const dir = fs.mkdtempSync(`${os.tmpdir()}/hdx-tls-`);
+const file = (name: string) => `${dir}/${name}`;
+
+// The self-signed pairs a client here trusts, so it verifies what it is served.
+const trusted = () =>
+  ['first', 'second'].map(name => fs.readFileSync(file(`${name}.crt`)));
 
 function mint(name: string, ...keyArgs: string[]) {
   execFileSync(
     'openssl',
     [
       ['req', '-x509', '-nodes', '-days', '1', '-subj', '/CN=localhost'],
+      ['-addext', 'subjectAltName=IP:127.0.0.1'],
       ['-newkey', ...keyArgs],
       ['-keyout', file(`${name}.key`), '-out', file(`${name}.crt`)],
     ].flat(),
@@ -66,7 +70,7 @@ function handshake(port: number, options: tls.ConnectionOptions = {}) {
   return new Promise<{ serial: string; protocol: string | null }>(
     (resolve, reject) => {
       const socket = tls.connect(
-        { host: '127.0.0.1', port, rejectUnauthorized: false, ...options },
+        { host: '127.0.0.1', port, ca: trusted(), ...options },
         () => {
           resolve({
             serial: socket.getPeerCertificate().serialNumber,
@@ -81,10 +85,12 @@ function handshake(port: number, options: tls.ConnectionOptions = {}) {
 }
 
 function get(url: string) {
-  const client = url.startsWith('https') ? https : http;
+  const secure = url.startsWith('https');
+  const client = secure ? https : http;
+  const options = { agent: false, ...(secure ? { ca: trusted() } : {}) };
   return new Promise<string>((resolve, reject) => {
     client
-      .get(url, { rejectUnauthorized: false, agent: false }, res => {
+      .get(url, options, res => {
         let body = '';
         res.on('data', chunk => (body += chunk));
         res.on('end', () => resolve(body));
