@@ -59,8 +59,8 @@ sequenceDiagram
 _Figure 1. L4 Detail -- Search to rule. Each reply is drawn back to the caller._
 Up: [L3 Components -- HyperDX API](backend.md#structure).
 
-The UI then opens the created rule in the DFE console, or shows why it was
-refused.
+The UI then opens the created rule in the DFE console, says it is waiting for
+review, or shows why it was refused.
 
 ---
 
@@ -114,6 +114,13 @@ The engine previews the volume of a rule it creates, so the create call waits
 `DFE_ENGINE_CREATE_TIMEOUT_MS`, longer than that preview may run. Past it the
 route answers 504, and the page says the rule may have been saved and to check
 Rules before creating it again.
+
+Where the deployment sends rules to review, the engine marks its answer with
+`X-DFE-Review-Required`, and with `X-DFE-PR-Url` when it opened a pull request.
+The route passes them on as `review_required` and `pr_url`, without an address
+that isn't https. Such a rule has no page until the review is merged, so the UI
+opens none, and a notice says the rule is waiting and links the pull request.
+Any warning in the answer that the button had not listed shows in a notice too.
 
 A search with nothing in it turns the button off without asking the engine. For
 any other, the button first posts the same `rawSql` to `/dfe/validate-rule`,

@@ -205,10 +205,24 @@ const isTimeout = (err: unknown) =>
   err.name === 'TimeoutError';
 
 /**
+ * The engine's review headers as body fields, or none for a rule that reached
+ * main. The page links the address, so only an https one passes.
+ */
+function reviewFields(headers: Headers) {
+  if (headers.get('X-DFE-Review-Required') !== 'true') {
+    return {};
+  }
+  const url = headers.get('X-DFE-PR-Url') ?? '';
+  const isHttps = URL.canParse(url) && new URL(url).protocol === 'https:';
+  return { review_required: true, ...(isHttps ? { pr_url: url } : {}) };
+}
+
+/**
  * Forward a search's SQL to one of the engine's from-hyperdx routes, carrying the
  * caller's engine token so the engine's RBAC applies (org_viewer lacks the
  * grant -> 403), and answer with the engine's status and body unchanged so that
- * 403 (and any 4xx) surfaces to the client. The route is a thin proxy: the engine
+ * 403 (and any 4xx) surfaces to the client. A saved rule held for review adds
+ * its `reviewFields`. The route is a thin proxy: the engine
  * decides what a valid rule is. An engine that does not answer in `timeoutMs`
  * gives 504, because it may still finish what it was asked.
  */
@@ -274,6 +288,9 @@ function forwardToEngine(enginePath: string, label: string, timeoutMs: number) {
         });
       }
 
+      if (engineResp.ok) {
+        payload = Object.assign({}, payload, reviewFields(engineResp.headers));
+      }
       return res.status(engineResp.status).json(payload);
     } catch (err) {
       logger.error({ err }, `DFE: ${label} failed`);
@@ -301,7 +318,8 @@ function forwardToEngine(enginePath: string, label: string, timeoutMs: number) {
  *   - hunt_name?: string
  *   - source?: string
  *
- * Response: the engine's RuleFromHyperdxResponse JSON, including the new rule id.
+ * Response: the engine's RuleFromHyperdxResponse JSON, including the new rule id,
+ * and for a rule held for review, review_required and any https pr_url.
  */
 router.post(
   '/create-rule',

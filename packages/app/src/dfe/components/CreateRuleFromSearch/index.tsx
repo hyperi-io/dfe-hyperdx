@@ -12,6 +12,7 @@ import {
 import { notifications } from '@mantine/notifications';
 
 import { DFE_UI_BASE_URL } from '@/config';
+import { showRuleNotice } from '@/dfe/components/CreateRuleFromSearch/ruleNotice';
 import { useDfeReadOnlyAnswer } from '@/dfe/readOnlySession';
 import { errorResponse, refusalCopy } from '@/dfe/ruleCheck';
 import { createRule, exportSql } from '@/dfe/ruleRequests';
@@ -151,8 +152,11 @@ export function CreateRuleFromSearch({
       sentToEngine = true;
       const rule = await createRule(rawSql, savedSearchName);
 
-      // Open the created rule in the DFE UI.
-      window.open(`${DFE_UI_BASE_URL}/rules/${rule.id}`, '_blank');
+      // Open the created rule in the DFE UI. One held for review has no page yet.
+      if (!rule.review_required) {
+        window.open(`${DFE_UI_BASE_URL}/rules/${rule.id}`, '_blank');
+      }
+      showRuleNotice(rule, check.state === 'valid' ? check.warnings : []);
     } catch (err) {
       const response = errorResponse(err);
       if (response?.status === 403) {
@@ -198,7 +202,7 @@ export function CreateRuleFromSearch({
     } finally {
       setIsPending(false);
     }
-  }, [chartConfig, savedSearchName]);
+  }, [chartConfig, savedSearchName, check]);
 
   return (
     <Popover
