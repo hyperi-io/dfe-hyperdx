@@ -293,8 +293,8 @@ jobs:
           # 2.33.0 merge produced exactly that in OnboardingModal.tsx - our
           # import block over upstream's body - and this gate passed it, six
           # times, because nothing between the merge and the PR ever ran tsc.
-          # `ci:lint` per package is eslint + tsc --noEmit, which is the check
-          # that was missing.
+          # `yarn lint` is oxlint alone, so `yarn typecheck` runs tsc.
+          yarn typecheck
           yarn lint
           yarn test
 
