@@ -10,6 +10,8 @@ import { ChartConfig } from '@hyperdx/common-utils/dist/types';
 
 import {
   errorResponse,
+  hasNoFilter,
+  NO_FILTER_REFUSAL,
   parseRefusal,
   parseWarnings,
   RuleCheck,
@@ -68,6 +70,11 @@ export function useRuleCheck(
   useEffect(() => {
     if (!chartConfig || !enabled) {
       setResult({ state: 'idle' });
+      return;
+    }
+    // The ordinary state of the page when it opens, so the engine is not asked.
+    if (hasNoFilter(chartConfig)) {
+      setResult({ state: 'refused', refusal: NO_FILTER_REFUSAL });
       return;
     }
     let live = true;

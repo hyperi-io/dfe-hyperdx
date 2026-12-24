@@ -7,12 +7,14 @@
 const KEYS: readonly string[] = [
   'DFE_AUTH_MODE',
   'DFE_ENGINE_JWKS_URL',
+  'DFE_ENGINE_CREATE_TIMEOUT_MS',
   'DFE_ENGINE_TIMEOUT_MS',
   'NODE_ENV',
 ];
 type Env = {
   DFE_AUTH_MODE?: string;
   DFE_ENGINE_JWKS_URL?: string;
+  DFE_ENGINE_CREATE_TIMEOUT_MS?: string;
   DFE_ENGINE_TIMEOUT_MS?: string;
   NODE_ENV?: string;
 };
@@ -130,4 +132,21 @@ describe('DFE_ENGINE_TIMEOUT_MS', () => {
       );
     },
   );
+});
+
+describe('DFE_ENGINE_CREATE_TIMEOUT_MS', () => {
+  test.each<[string, Env, number]>([
+    ['its default', {}, 14000],
+    ['its own value', { DFE_ENGINE_CREATE_TIMEOUT_MS: '12000' }, 12000],
+    ['a longer general wait', { DFE_ENGINE_TIMEOUT_MS: '20000' }, 20000],
+    ['its default over a shorter one', { DFE_ENGINE_TIMEOUT_MS: '250' }, 14000],
+  ])('reads %s', (_name, env, ms) => {
+    expect(loadConfigWith(env)?.DFE_ENGINE_CREATE_TIMEOUT_MS).toBe(ms);
+  });
+
+  test('refuses to start on a bad value, by its own name', () => {
+    expect(() =>
+      loadConfigWith({ DFE_ENGINE_CREATE_TIMEOUT_MS: '5s' }),
+    ).toThrow(/DFE_ENGINE_CREATE_TIMEOUT_MS/);
+  });
 });

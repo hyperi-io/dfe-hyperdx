@@ -53,7 +53,10 @@ import request from 'supertest';
 import { getConnectionById } from '@/controllers/connection';
 import { getSource } from '@/controllers/sources';
 import { makeDocument } from '@/dfe/__tests__/doubles';
-import { DFE_ENGINE_TIMEOUT_MS } from '@/dfe/config';
+import {
+  DFE_ENGINE_CREATE_TIMEOUT_MS,
+  DFE_ENGINE_TIMEOUT_MS,
+} from '@/dfe/config';
 import { extractToken } from '@/dfe/middleware/jwt-verify';
 import router, {
   MAX_EXPORT_SQL_BODY_CHARS,
@@ -144,13 +147,27 @@ describe('POST /dfe/create-rule status mapping', () => {
     expect(res.body.detail).toBe('rule:write required');
   });
 
-  it('bounds the engine call by the configured timeout', async () => {
+  it.each([
+    ['create', createRule, DFE_ENGINE_CREATE_TIMEOUT_MS],
+    ['validate', validateRule, DFE_ENGINE_TIMEOUT_MS],
+  ])('bounds the %s call by its own timeout', async (_name, call, ms) => {
     const timeout = jest.spyOn(AbortSignal, 'timeout');
     engineReplies(200, { id: 'rule-1' });
 
-    await createRule().send(RULE_BODY);
+    await call().send(RULE_BODY);
 
-    expect(timeout).toHaveBeenCalledWith(DFE_ENGINE_TIMEOUT_MS);
+    expect(timeout).toHaveBeenCalledWith(ms);
+  });
+
+  it('answers 504 when the engine takes too long, as it may still save', async () => {
+    global.fetch = jest
+      .fn()
+      .mockRejectedValue(new DOMException('timed out', 'TimeoutError'));
+
+    const res = await createRule().send(RULE_BODY);
+
+    expect(res.status).toBe(504);
+    expect(res.body.error).toMatch(/did not answer in time/);
   });
 
   it('forwards the created rule on success', async () => {

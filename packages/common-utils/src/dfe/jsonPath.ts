@@ -26,6 +26,7 @@
  * dropping the row stored as `Int64`. A wrong number on a chart is worse than
  * an error, because nobody investigates it.
  */
+import { chunk } from 'lodash';
 import SqlString from 'sqlstring';
 
 import { convertCHDataTypeToJSType, JSDataType } from '@/clickhouse';
@@ -548,6 +549,29 @@ function renderSearchText(column: string): string {
 // An ASCII character other than a letter or digit ends a word, which is where
 // `hasToken` splits.
 const WORD_EDGE = '[^0-9a-z[:^ascii:]]';
+const WORD_START = `(^|${WORD_EDGE})`;
+const WORD_END = `($|${WORD_EDGE})`;
+
+const escapeRegex = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const SQL_ESCAPES = new Map([
+  ['0', '\0'],
+  ['b', '\b'],
+  ['n', '\n'],
+  ['r', '\r'],
+  ['t', '\t'],
+  ['Z', '\x1a'],
+]);
+
+/** The text a quoted SQL literal holds, the inverse of `SqlString.escape`. */
+function unquoteLiteral(literal: string): string {
+  return literal
+    .slice(1, -1)
+    .replace(/\\(.)/gs, (_, char: string) => SQL_ESCAPES.get(char) ?? char);
+}
+
+const unescapeLike = (pattern: string) => pattern.replace(/\\(.)/gs, '$1');
 
 /**
  * A `word*` or `*word` LIKE as a regex over words, or undefined for any other.
@@ -556,16 +580,20 @@ const WORD_EDGE = '[^0-9a-z[:^ascii:]]';
  * which begins `{` and ends `}`, so they would never match.
  */
 function wordAnchorRegex(literal: string): string | undefined {
-  const pattern = literal.slice(1, -1).replace(/\\(.)/gs, '$1');
-  const parts = /^(%?)((?:\\.|[^\\%])+)(%?)$/s.exec(pattern);
+  const parts = /^(%?)((?:\\.|[^\\%])+)(%?)$/s.exec(unquoteLiteral(literal));
   if (!parts) return undefined;
   const [, leading = '', body = '', trailing = ''] = parts;
   if (leading === trailing) return undefined;
 
-  const term = body
-    .replace(/\\(.)/gs, '$1')
-    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return leading ? `${term}($|${WORD_EDGE})` : `(^|${WORD_EDGE})${term}`;
+  const term = escapeRegex(unescapeLike(body));
+  return leading ? `${term}${WORD_END}` : `${WORD_START}${term}`;
+}
+
+/** The term a `%term%` LIKE asks for, or undefined where it holds another wildcard. */
+function containedTerm(literal: string): string | undefined {
+  const pattern = unquoteLiteral(literal);
+  const term = unescapeLike(pattern.slice(1, -1));
+  return pattern === `%${term.replace(/[\\%_]/g, '\\$&')}%` ? term : undefined;
 }
 
 /**
@@ -594,6 +622,142 @@ const LOWERED_COLUMN =
   // eslint-disable-next-line security/detect-unsafe-regex -- the alternatives share no first character, so matching is linear
   /\blower\(\s*(`[^`]+`|[A-Za-z_]\w*)\s*\)(?:\s+(NOT\s+)?LIKE\s+lower\(('(?:[^'\\]|\\.)*')\))?/g;
 
+// A plain term as upstream's serializer brackets it: a `hasToken` for each word,
+// then a LIKE over the whole term when it holds a separator.
+const PLAIN_TERM =
+  // eslint-disable-next-line security/detect-unsafe-regex -- each repeat starts with ` AND hasToken`, so matching is linear
+  /\((hasToken\(lower\((`[^`]+`|[A-Za-z_]\w*)\), lower\('(?:[^'\\]|\\.)*'\)\)(?: AND hasToken\(lower\(\2\), lower\('(?:[^'\\]|\\.)*'\)\))*)(?: AND \(lower\(\2\) LIKE lower\(('(?:[^'\\]|\\.)*')\)\))?\)/gs;
+const TOKEN_LITERAL = /, lower\(('(?:[^'\\]|\\.)*')\)\)/gs;
+
+// RE2 drops to a matcher many times slower when a list outgrows the memory it
+// keeps for its states, which 2,000 unrelated addresses do.
+const MAX_TERMS_PER_REGEX = 1000;
+
+type PlainTerm = {
+  from: number;
+  to: number;
+  column: string;
+  text: string;
+  oneWord: boolean;
+};
+
+/** Every plain term `sql` searches a native JSON column for, in order. */
+function plainTerms(sql: string, columns: Set<string>): PlainTerm[] {
+  const literalSpans = quotedSpans(sql);
+  return [...sql.matchAll(PLAIN_TERM)].flatMap(found => {
+    const [group, tokens = '', column = '', like] = found;
+    if (!columns.has(stripBackticks(column))) return [];
+    if (isQuoted(literalSpans, found.index)) return [];
+
+    const words = [...tokens.matchAll(TOKEN_LITERAL)].map(([, literal = '']) =>
+      unquoteLiteral(literal),
+    );
+    const text = like === undefined ? words[0] : containedTerm(like);
+    if (text === undefined) return [];
+    // SQL written by hand can take the same form and ask for other words.
+    const spelled = text.split(/[^0-9A-Za-z\u0080-\uffff]+/).filter(Boolean);
+    if (spelled.join(' ') !== words.join(' ')) return [];
+
+    return [
+      {
+        from: found.index,
+        to: found.index + group.length,
+        column,
+        text,
+        oneWord: like === undefined,
+      },
+    ];
+  });
+}
+
+/**
+ * The terms grouped into runs one regex can stand for.
+ *
+ * The serializer writes `A AND B OR C` with no brackets, so a term beside an
+ * AND or a NOT stays out of the run next to it.
+ */
+function orRuns(sql: string, terms: PlainTerm[]): PlainTerm[][] {
+  const opensHere = (term: PlainTerm) =>
+    /(?:^|\(| OR )$/.test(sql.slice(Math.max(0, term.from - 4), term.from));
+  const closesHere = (term: PlainTerm) =>
+    /^(?:$|\)| OR )/.test(sql.slice(term.to, term.to + 4));
+
+  const runs: PlainTerm[][] = [];
+  let last: PlainTerm | undefined;
+  for (const term of terms) {
+    const joins =
+      last !== undefined &&
+      last.column === term.column &&
+      sql.slice(last.to, term.from) === ' OR ' &&
+      opensHere(last) &&
+      closesHere(term);
+    if (joins) runs.at(-1)?.push(term);
+    else runs.push([term]);
+    last = term;
+  }
+  return runs;
+}
+
+/**
+ * The patterns that between them match any of `terms`, each as a whole value.
+ *
+ * An end on punctuation takes no word edge. Terms that need the same edges share
+ * one pair in a pattern of their own, because a list where each term carries its
+ * edges, or that mixes the kinds, outgrows RE2's memory much sooner.
+ */
+function wholeTermRegexes(terms: string[]): string[] {
+  const isWordCharacter = (char = '') => /[0-9A-Za-z\u0080-\uffff]/.test(char);
+  const patterns = (start: boolean, end: boolean) =>
+    chunk(
+      terms.filter(
+        term =>
+          isWordCharacter(term.at(0)) === start &&
+          isWordCharacter(term.at(-1)) === end,
+      ),
+      MAX_TERMS_PER_REGEX,
+    ).map(
+      part =>
+        `${start ? WORD_START : ''}(${part.map(escapeRegex).join('|')})${end ? WORD_END : ''}`,
+    );
+  return [
+    ...patterns(true, true),
+    ...patterns(true, false),
+    ...patterns(false, true),
+    ...patterns(false, false),
+  ];
+}
+
+/**
+ * Search a native JSON column for plain terms as whole values, a list in one
+ * regex.
+ *
+ * Upstream asks for each word of a term and for the term anywhere in the text.
+ * Nothing ties the two together, so `198.51.100.10` matches an event holding
+ * `198.51.100.105` and a separate `10`. ClickHouse also walks a filter once per
+ * skip index, so a long list on a table with many of them outlasts the query.
+ */
+function matchWholeTerms(sql: string, columns: Set<string>): string {
+  let out = '';
+  let copied = 0;
+  for (const run of orRuns(sql, plainTerms(sql, columns))) {
+    const [first] = run;
+    const last = run.at(-1);
+    if (!first || !last) continue;
+    // `hasToken` already matches one word whole.
+    if (run.length === 1 && first.oneWord) continue;
+
+    // RE2 merges neighbours that start the same, so a sorted list needs fewer states.
+    const texts = [...new Set(run.map(term => term.text))].sort();
+    const matches = wholeTermRegexes(texts).map(
+      pattern =>
+        `match(lower(${first.column}), lower(${SqlString.escape(pattern)}))`,
+    );
+    out += sql.slice(copied, first.from) + `(${matches.join(' OR ')})`;
+    copied = last.to;
+  }
+  return out + sql.slice(copied);
+}
+
 /**
  * Give an unfielded Lucene term text to read on a native `JSON` column.
  *
@@ -602,10 +766,11 @@ const LOWERED_COLUMN =
  * sub-path, a `String` column and text inside a literal are left alone.
  */
 export function coerceWholeJsonSearch(
-  sql: string,
+  condition: string,
   jsonColumns: Iterable<string>,
 ): string {
   const columns = new Set(jsonColumns);
+  const sql = matchWholeTerms(condition, columns);
   const literalSpans = quotedSpans(sql);
   const searchText = sharedSearchText(sql);
 

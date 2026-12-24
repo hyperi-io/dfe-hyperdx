@@ -1,3 +1,6 @@
+import type { ColumnMeta } from '@/clickhouse';
+import { ClickhouseClient } from '@/clickhouse/node';
+import { getMetadata } from '@/core/metadata';
 import {
   coerceJsonPathsInSql,
   coerceWholeJsonSearch,
@@ -12,6 +15,7 @@ import {
   splitJsonPath,
   unquoteJsonSegment,
 } from '@/dfe/jsonPath';
+import { CustomSchemaSQLSerializerV2, SearchQueryBuilder } from '@/queryParser';
 
 describe('quoting round-trips', () => {
   // The escape/unescape pair must reach a fixed point. Upstream PR #2551
@@ -641,5 +645,226 @@ describe('coerceWholeJsonSearch', () => {
   it('leaves a table with no JSON column alone', () => {
     const sql = "hasToken(lower(_json), lower('u1'))";
     expect(coerceWholeJsonSearch(sql, [])).toBe(sql);
+  });
+});
+
+// Upstream asks for each word of a term and for the term anywhere, so
+// `10.0.0.1` matched `10.0.0.12` beside a separate `1`.
+describe('plain terms on a JSON column match whole values', () => {
+  const metadata = getMetadata(
+    new ClickhouseClient({ host: 'http://localhost:8123' }),
+  );
+  const column = (name: string, type: string): ColumnMeta => ({
+    name,
+    type,
+    codec_expression: '',
+    comment: '',
+    default_expression: '',
+    default_type: '',
+    ttl_expression: '',
+  });
+  const columns = [column('_json', 'JSON'), column('body', 'String')];
+  jest
+    .spyOn(metadata, 'getColumn')
+    .mockImplementation(async ({ column: name }) =>
+      columns.find(c => c.name === name),
+    );
+  jest.spyOn(metadata, 'getColumns').mockResolvedValue(columns);
+  jest
+    .spyOn(metadata, 'getMaterializedColumnsLookupTable')
+    .mockResolvedValue(new Map());
+  jest.spyOn(metadata, 'getSkipIndices').mockResolvedValue([]);
+  jest.spyOn(metadata, 'getSetting').mockResolvedValue('0');
+  jest.spyOn(metadata, 'getServerVersion').mockResolvedValue([26, 8, 66, 20]);
+  jest.spyOn(metadata, 'isClickHouseCloud').mockResolvedValue(false);
+
+  const lucene = (search: string, implicitColumnExpression = '_json') =>
+    new SearchQueryBuilder(
+      search,
+      new CustomSchemaSQLSerializerV2({
+        metadata,
+        databaseName: 'dfe',
+        tableName: 'main',
+        connectionId: 'c1',
+        implicitColumnExpression,
+      }),
+    ).build();
+
+  const text = coerceWholeJsonSearch('lower(_json)', ['_json']);
+  const start = '(^|[^0-9a-z[:^ascii:]])';
+  const end = '($|[^0-9a-z[:^ascii:]])';
+  const whole = (terms: string) => `${start}(${terms})${end}`;
+  // The search text, written out where it is defined and read by its alias.
+  const alias = '`dfe_text__json`';
+  const once = (sql: string) =>
+    sql
+      .replaceAll('TEXT', alias)
+      .replace(
+        alias,
+        sql.split('TEXT').length > 2 ? `(${text} AS ${alias})` : text,
+      );
+
+  const ONE = String.raw`(match(TEXT, lower('${whole(String.raw`10\\.0\\.0\\.1`)}')))`;
+  const TWO = String.raw`(match(TEXT, lower('${whole(String.raw`10\\.0\\.0\\.2`)}')))`;
+  const BOTH = String.raw`(match(TEXT, lower('${whole(String.raw`10\\.0\\.0\\.1|10\\.0\\.0\\.2`)}')))`;
+  const ERROR = "(hasToken(TEXT, lower('error')))";
+
+  it.each([
+    ['one address', '10.0.0.1', `(${ONE})`],
+    ['a list', '10.0.0.1 OR 10.0.0.2', `(${BOTH})`],
+    ['a list in any order', '10.0.0.2 || 10.0.0.1', `(${BOTH})`],
+    ['a repeated address', '10.0.0.1 OR 10.0.0.1', `(${ONE})`],
+    ['one word', 'error', `(${ERROR})`],
+    [
+      'a word in a list',
+      'error OR 10.0.0.1',
+      String.raw`((match(TEXT, lower('${whole(String.raw`10\\.0\\.0\\.1|error`)}'))))`,
+    ],
+    [
+      'a quoted phrase',
+      '"hi there"',
+      `((match(TEXT, lower('${whole('hi there')}'))))`,
+    ],
+    [
+      'a term that ends on punctuation',
+      '"/path/to"',
+      `((match(TEXT, lower('(/path/to)${end}'))))`,
+    ],
+    [
+      'a list where some terms end on punctuation',
+      '"to/" OR a.b OR "/to/"',
+      String.raw`((match(TEXT, lower('${whole(String.raw`a\\.b`)}')) OR match(TEXT, lower('${start}(to/)')) OR match(TEXT, lower('(/to/)'))))`,
+    ],
+    [
+      'regex characters',
+      '"a+b(c)[d]|e"',
+      String.raw`((match(TEXT, lower('${whole(String.raw`a\\+b\\(c\\)\\[d\\]\\|e`)}'))))`,
+    ],
+    [
+      'LIKE wildcards',
+      '"50%_off"',
+      `((match(TEXT, lower('${whole('50%_off')}'))))`,
+    ],
+    [
+      'a quote',
+      '"it\'s"',
+      String.raw`((match(TEXT, lower('${whole(String.raw`it\'s`)}'))))`,
+    ],
+    [
+      'a backslash',
+      String.raw`"C:\\temp"`,
+      String.raw`((match(TEXT, lower('${whole(String.raw`C:\\\\temp`)}'))))`,
+    ],
+    [
+      'a term beginning on a non-ASCII letter',
+      '\u00e9t\u00e9.fr',
+      String.raw`((match(TEXT, lower('${whole(String.raw`${'\u00e9t\u00e9'}\\.fr`)}'))))`,
+    ],
+    ['a negated term', '-10.0.0.1', `((NOT ${ONE}))`],
+    ['NOT before a term', 'NOT 10.0.0.1', `(NOT ${ONE})`],
+    ['NOT before a list', 'NOT (10.0.0.1 OR 10.0.0.2)', `(NOT (${BOTH}))`],
+    [
+      'a list after an AND, in brackets',
+      'error AND (10.0.0.1 OR 10.0.0.2)',
+      `(${ERROR} AND (${BOTH}))`,
+    ],
+    // `A AND B OR C` has no brackets, so B and C can't share a regex.
+    [
+      'an AND before a list',
+      'error AND 10.0.0.1 OR 10.0.0.2',
+      `(${ERROR} AND ${ONE} OR ${TWO})`,
+    ],
+    [
+      'an AND after a list',
+      '10.0.0.1 OR 10.0.0.2 AND error',
+      `(${ONE} OR ${TWO} AND ${ERROR})`,
+    ],
+    [
+      'an AND before a longer list',
+      'error AND error OR 10.0.0.1 OR 10.0.0.2',
+      `(${ERROR} AND ${ERROR} OR ${BOTH})`,
+    ],
+    [
+      'an AND after a longer list',
+      '10.0.0.1 OR 10.0.0.2 OR error AND error',
+      `(${BOTH} OR ${ERROR} AND ${ERROR})`,
+    ],
+    [
+      'a NOT inside a list',
+      '10.0.0.1 OR NOT 10.0.0.2 OR error',
+      `(${ONE} OR NOT ${TWO} OR ${ERROR})`,
+    ],
+    [
+      'a wildcard beside a term',
+      '10.0.0* OR 10.0.0.1',
+      String.raw`((match(TEXT, lower('${start}10\\.0\\.0'))) OR ${ONE})`,
+    ],
+    ['*word*', '*10.0*', "((TEXT LIKE lower('%10.0%')))"],
+  ])('%s', async (_name, search, expected) => {
+    expect(coerceWholeJsonSearch(await lucene(search), ['_json'])).toBe(
+      once(expected),
+    );
+  });
+
+  it('leaves a field search as it was', async () => {
+    const sql = await lucene('_json.ip:10.0.0.1 OR _json.ip:"10.0.0.2"');
+    expect(coerceWholeJsonSearch(sql, ['_json'])).toBe(sql);
+  });
+
+  it('leaves a String column as it was', async () => {
+    const sql = await lucene('10.0.0.1 OR 10.0.0.2', 'body');
+    expect(sql).toContain('hasToken(lower(body)');
+    expect(coerceWholeJsonSearch(sql, ['_json'])).toBe(sql);
+  });
+
+  it.each([
+    [
+      'other words than the term holds',
+      "(hasToken(lower(_json), lower('foo')) AND (lower(_json) LIKE lower('%a.b%')))",
+    ],
+    [
+      'a wildcard inside the term',
+      "(hasToken(lower(_json), lower('a')) AND hasToken(lower(_json), lower('b')) AND (lower(_json) LIKE lower('%a_b%')))",
+    ],
+    [
+      'words with no whole term',
+      "(hasToken(lower(_json), lower('a')) AND hasToken(lower(_json), lower('b')))",
+    ],
+  ])('leaves SQL written by hand that asks for %s', (_name, sql) => {
+    expect(coerceWholeJsonSearch(sql, ['_json'])).not.toContain('match(');
+  });
+
+  // RE2 times out on a long list where each term carries its own word edges.
+  const HOSTS = Array.from({ length: 400 }, (_, i) => `h${1000 + i}.x`);
+  const listed = (before: string, after: string) =>
+    HOSTS.map(host => `${before}${host.replace('.', '\\\\.')}${after}`).join(
+      '|',
+    );
+  it.each([
+    ['both ends', '', '', `${start}(${listed('', '')})${end}`],
+    ['the start only', '', '/', `${start}(${listed('', '/')})`],
+    ['the end only', '@', '', `(${listed('@', '')})${end}`],
+    ['neither end', '/', '/', `(${listed('/', '/')})`],
+  ])(
+    'writes one set of edges for a long list with a word at %s',
+    async (_name, before, after, pattern) => {
+      const search = HOSTS.map(host => `"${before}${host}${after}"`);
+      expect(
+        coerceWholeJsonSearch(await lucene(search.join(' OR ')), ['_json']),
+      ).toBe(once(`((match(TEXT, lower('${pattern}'))))`));
+    },
+  );
+
+  it('splits a list too long for one regex, in one bracket', async () => {
+    const terms = Array.from({ length: 1001 }, (_, i) => `h${10_000 + i}.x`);
+    const sql = coerceWholeJsonSearch(
+      await lucene(`error AND (${terms.join(' OR ')})`),
+      ['_json'],
+    );
+    expect(sql.match(/match\(/g)).toHaveLength(2);
+    expect(sql).toMatch(
+      /AND \(\(match\(`dfe_text__json`, .*\) OR match\(`dfe_text__json`, .*\)\)\)\)$/,
+    );
+    for (const term of terms) expect(sql).toContain(term.replace('.', '\\\\.'));
   });
 });

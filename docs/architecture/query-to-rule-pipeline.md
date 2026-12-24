@@ -110,7 +110,13 @@ user may not create rules, and an engine that rejects the session's token (which
 the route answers as 502, so the app does not redirect to a login) says the
 engine did not accept the session.
 
-Before a click, the button posts the same `rawSql` to `/dfe/validate-rule`,
+The engine previews the volume of a rule it creates, so the create call waits
+`DFE_ENGINE_CREATE_TIMEOUT_MS`, longer than that preview may run. Past it the
+route answers 504, and the page says the rule may have been saved and to check
+Rules before creating it again.
+
+A search with nothing in it turns the button off without asking the engine. For
+any other, the button first posts the same `rawSql` to `/dfe/validate-rule`,
 which forwards it to the engine route that writes nothing,
 `POST /api/v1/rules/from-hyperdx/validate`. A 422 turns the button off and says
 why, and any other failure leaves it on. A 404 or 405, from an older engine,

@@ -12,6 +12,7 @@ import {
   renderWhereExpressionStr,
 } from '@/core/renderChartConfig';
 import { dfeParameterizedQueryToSql } from '@/dfe/parameterizedQuery';
+import { DisplayType } from '@/types';
 
 const TABLE = 'dfe_json_word_search_int_test';
 
@@ -36,6 +37,9 @@ const ROWS: Record<string, unknown>[] = [
   { msg: 'first line\nsecond\ttabbed' },
   { note: 'nsecond' },
   { name: 'm\u00fcller' },
+  { src: '198.51.100.105', port: 10 },
+  { src: '198.51.100.10' },
+  { src: '1198.51.100.10', vlan: 198 },
 ];
 const ALL = ROWS.map((_, i) => i + 1);
 
@@ -66,17 +70,31 @@ const CASES: [string, number[]][] = [
   // toString() writes the keys too, so a key name matches every row holding it.
   ['user', [1, 2, 3]],
   ['nomatch', []],
+  // The address inside a longer one, beside the word that is missing.
+  ['198.51.100.10', [22]],
+  ['-198.51.100.10', ALL.filter(id => id !== 22)],
+  ['198.51.100.10 OR 10.0.0.15 OR u1', [1, 12, 22]],
+  [
+    'NOT (198.51.100.10 OR 10.0.0.15)',
+    ALL.filter(id => ![12, 22].includes(id)),
+  ],
+  ['user AND u1 OR 198.51.100.10', [1, 22]],
+  ['198.51.100.10 OR u1 AND nomatch', [22]],
+  ['"/api/v1/" OR foo-bar', [4, 8]],
+  ['198.51.100.10*', [21, 22]],
 ];
 
-// A pasted indicator list: 1,000 addresses, two of which a row holds.
-const ADDRESSES = [
-  '10.0.0.15',
-  '10.0.0.150',
-  ...Array.from(
-    { length: 998 },
-    (_, i) => `192.168.${100 + Math.floor(i / 250)}.${i % 250}`,
-  ),
-].join(' OR ');
+// A pasted indicator list, two addresses of which a row holds.
+const pasted = (length: number) =>
+  [
+    '10.0.0.15',
+    '10.0.0.150',
+    ...Array.from(
+      { length: length - 2 },
+      (_, i) => `192.168.${100 + Math.floor(i / 250)}.${i % 250}`,
+    ),
+  ].join(' OR ');
+const ADDRESSES = pasted(1000);
 
 describe('plain-word search on a JSON column', () => {
   const url = process.env.CLICKHOUSE_HOST || 'http://localhost:8123';
@@ -130,6 +148,44 @@ describe('plain-word search on a JSON column', () => {
 
   it('runs 1,000 pasted addresses in one search', async () => {
     expect(await search(ADDRESSES)).toEqual([12, 13]);
+  });
+
+  it('runs a list too long for one regex', async () => {
+    expect(await search(pasted(2500))).toEqual([12, 13]);
+  });
+
+  it('counts the same rows in a dashboard tile', async () => {
+    const chSql = await renderChartConfig(
+      {
+        displayType: DisplayType.Table,
+        connection: 'int-test',
+        from: { databaseName: 'default', tableName: TABLE },
+        select: [
+          {
+            aggFn: 'count',
+            valueExpression: '',
+            aggCondition: '198.51.100.10 OR "foo-bar"',
+            aggConditionLanguage: 'lucene',
+            alias: 'hits',
+          },
+          { aggFn: 'count', valueExpression: '', alias: 'all' },
+        ],
+        where: '',
+        whereLanguage: 'lucene',
+        implicitColumnExpression: '_json',
+        timestampValueExpression: '',
+      },
+      getMetadata(client),
+      undefined,
+    );
+    const result = await raw.query({
+      query: dfeParameterizedQueryToSql(chSql),
+      format: 'JSONEachRow',
+    });
+    // A count comes back quoted or not by server setting.
+    const [counts] = await result.json<Record<string, string | number>>();
+    expect(Number(counts?.hits)).toBe(2);
+    expect(Number(counts?.all)).toBe(ROWS.length);
   });
 
   it('runs two filters that each define the shared text', async () => {
