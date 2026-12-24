@@ -48,7 +48,7 @@ fi
 TLS_PRELOAD="${PWD}/packages/api/build/dfe/tls-app.js"
 
 # Use concurrently to run all services
-./node_modules/.bin/concurrently \
+exec ./node_modules/.bin/concurrently \
   "--kill-others-on-fail" \
   "--names=API,APP,ALERT-TASK${EXTRA_NAMES}" \
   "PORT=${HYPERDX_API_PORT:-8000} HYPERDX_APP_PORT=${HYPERDX_APP_PORT:-8080} ./packages/api/bin/hyperdx api" \

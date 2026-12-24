@@ -202,3 +202,12 @@ describe('DBSearchPage.tsx - no default sort from another source', () => {
     );
   });
 });
+
+describe('entry.prod.sh - a stop reaches the services', () => {
+  it('replaces the shell with concurrently, so SIGTERM is not lost', () => {
+    // A shell left as PID 1 ignores SIGTERM, and the container is killed.
+    expect(read('../../docker/hyperdx/entry.prod.sh')).toMatch(
+      /^exec \.\/node_modules\/\.bin\/concurrently /m,
+    );
+  });
+});

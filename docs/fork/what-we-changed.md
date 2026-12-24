@@ -748,6 +748,10 @@ The app and the API serve plain HTTP unless both `HYPERDX_TLS_CERT_PATH` and `HY
 
 With TLS on, the API also takes plain HTTP on `127.0.0.1:8001` (`HYPERDX_API_LOOPBACK_PORT`) for the app's `/api` proxy and the health check. The OpAMP port stays plain HTTP. Set `FRONTEND_URL` to an `https://` URL, because the default is `http://`.
 
+## Container stop
+
+- `docker/hyperdx/entry.prod.sh` (in place) - `exec` on the `concurrently` line. Without it the shell stays PID 1 and drops SIGTERM, so `docker stop` and a pod delete kill the services after the grace period.
+
 ## Branding and frontend
 
 - `packages/app/src/theme/themes/dfe/**` - tokens, Mantine theme, logomark and
