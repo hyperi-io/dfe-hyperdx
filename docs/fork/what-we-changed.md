@@ -465,8 +465,8 @@ expects undeclared static-filter keys to persist is skipped by name in
   index, so 1,000 separate terms on a table with hundreds of them outlasted the
   query timeout. A term beside an AND or a NOT stays out of the list, because the
   serializer writes `A AND B OR C` with no brackets. String columns, sub-paths and
-  wildcards render as they did. A column with a text or `tokens()` index still
-  takes upstream's own search form, so terms there match as before.
+  wildcards render as they did. A column whose text or `tokens()` index upstream
+  uses for the search keeps upstream's form, so terms there match as before.
 
   The column's text is about 250 bytes, so a filter that reads it more than once
   reads it by the alias `dfe_text_<column>`, defined once per filter.
