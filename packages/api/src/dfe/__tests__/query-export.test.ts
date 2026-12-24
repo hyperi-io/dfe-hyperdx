@@ -55,7 +55,10 @@ import { getSource } from '@/controllers/sources';
 import { makeDocument } from '@/dfe/__tests__/doubles';
 import { DFE_ENGINE_TIMEOUT_MS } from '@/dfe/config';
 import { extractToken } from '@/dfe/middleware/jwt-verify';
-import router, { MAX_EXPORT_SQL_BODY_CHARS } from '@/dfe/routers/query-export';
+import router, {
+  MAX_EXPORT_SQL_BODY_CHARS,
+  MAX_EXPORT_SQL_SEARCH_CHARS,
+} from '@/dfe/routers/query-export';
 import { getNonNullUserWithTeam } from '@/middleware/auth';
 
 const mockExtractToken = jest.mocked(extractToken);
@@ -372,6 +375,42 @@ describe('POST /dfe/export-sql renders the view as it runs', () => {
 
       expect(res.status).toBe(200);
       expect(renderedConfig().where).toBe(where);
+    });
+
+    const exportOf = (overrides: Record<string, unknown>) =>
+      request(app)
+        .post('/dfe/export-sql')
+        .send({ chartConfig: { ...CHART_CONFIG, ...overrides } });
+
+    // A Lucene string is quoted in the body, so two characters are the quotes.
+    const longest = 'x'.repeat(MAX_EXPORT_SQL_SEARCH_CHARS - 2);
+
+    it('renders a Lucene search up to its own cap', async () => {
+      const res = await exportOf({ whereLanguage: 'lucene', where: longest });
+
+      expect(res.status).toBe(200);
+      expect(renderedConfig().where).toBe(longest);
+    });
+
+    it.each([
+      [
+        'a Lucene search past its cap',
+        { whereLanguage: 'lucene', where: `${longest}x` },
+      ],
+      ['a SQL condition as long', { whereLanguage: 'sql', where: longest }],
+      [
+        'the rest of the config past the cap beside a Lucene search',
+        {
+          whereLanguage: 'lucene',
+          where: 'x',
+          orderBy: `a${' '.repeat(MAX_EXPORT_SQL_BODY_CHARS)}x`,
+        },
+      ],
+    ])('refuses %s', async (_name, overrides) => {
+      const res = await exportOf(overrides);
+
+      expect(res.status).toBe(413);
+      expect(mockRender).not.toHaveBeenCalled();
     });
   });
 });

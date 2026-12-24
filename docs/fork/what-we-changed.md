@@ -442,6 +442,10 @@ expects undeclared static-filter keys to persist is skipped by name in
   error for a longer query through `dfe/queryTooLarge.ts`, which says the search
   is too long.
 
+  `POST /dfe/export-sql` caps its body at 16 KiB, and a Lucene search at 24 KiB
+  of its own, so the same list saves as a rule.
+  `dfe-create-rule-journey.spec.ts` covers that journey.
+
   ORDER BY was left alone until 2026-08-26 and now coerces via
   `dfeCoerceOrderBy`, which walks both the string and the `valueExpression[]`
   forms. This is a deliberate reversal, and it trades one wrong answer for
