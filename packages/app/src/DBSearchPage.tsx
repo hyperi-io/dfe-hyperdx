@@ -1757,8 +1757,13 @@ function DBSearchPageContent() {
     ],
   );
 
+  // The defaults follow the source picker, which moves before the search does,
+  // so they apply only while both name the same source.
   const { data: chartConfig, isLoading: isChartConfigLoading } =
-    useSearchedConfigToChartConfig(chartSearchConfig, defaultSearchConfig);
+    useSearchedConfigToChartConfig(
+      chartSearchConfig,
+      inputSource === chartSourceId ? defaultSearchConfig : undefined,
+    );
 
   // query error handling
   const { hasQueryError, queryError } = useMemo(() => {
