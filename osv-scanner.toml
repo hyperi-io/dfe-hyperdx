@@ -275,7 +275,7 @@ reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build d
 
 [[IgnoredVulns]]
 id = "GHSA-6jpm-p5cq-9q44"
-reason = "terser 5.44.1: terser-webpack-plugin and html-minifier-terser at build time, not in the image. The leak puts our own source into our own build's source map."
+reason = "terser 5.44.1: in the image, traced into Next's standalone output beside terser-webpack-plugin, and the running server loads neither. The leak needs a minify run, and puts that build's own source into its source map."
 
 [[IgnoredVulns]]
 id = "GHSA-2gqq-gqf2-x968"
