@@ -282,8 +282,8 @@ nobody passes.
 2.33.0 did exactly this to `OnboardingModal.tsx` - our import block, upstream's
 body, seven type errors. It survived six green workflow runs, because the gate
 built common-utils and ran jest, and jest transpiles rather than typechecks. The
-gate runs `yarn lint` (per package: eslint + `tsc --noEmit`) BEFORE the tests,
-which is the check that was missing.
+workflow's gate runs `yarn lint` before the tests, which is oxlint on our files
+and doesn't typecheck either, so run `yarn typecheck` on the sync branch.
 
 The general form is worth keeping in mind, because it bit twice in one week: a
 gate that does not exercise the thing it claims to cover reports success from an
@@ -617,28 +617,13 @@ why it has to stay accurate.
 
 ---
 
-## Expect `Build All-in-One Image` to fail on a sync PR
+## `Build All-in-One Image` on a sync PR
 
-It is upstream's workflow, and it dies with `no space left on device` partway
-through the collector's Go build. Not a regression, and not something to fix by
-editing upstream's workflow.
-
-The job builds the whole Node app AND the Go collector into one image on a
-hosted runner, with no disk-reclaim step. The collector alone pulls the full
-prometheus and cloud-SDK dependency set. On an ordinary upstream PR the path
-filters keep it dormant. A sync touches those paths, so it runs, and it does not
-fit.
-
-It is worth knowing this is capacity and nothing else, because the error looks
-alarming. Our only deltas anywhere near it are config and entry-script -
-`docker/otel-collector/*.yaml`, `docker/hyperdx/entry.prod.sh` - so the Go
-compile that runs out of room is byte-identical to upstream's. Built on adequate
-hardware (12 cores, 540G free), the same commit produces a 2.62GB
-`all-in-one-auth` image with zero disk errors. Verified for 2.33.0. Do that
-again rather than trusting this paragraph if the failure ever looks different.
-
-The standing options are a self-hosted runner, a disk-reclaim step (upstream
-surface, so no), or accepting the red check on sync PRs. We take the last.
+It is upstream's workflow, and a sync touches the paths that wake it. It builds
+the whole Node app and the Go collector into one image on a large runner, after
+`scripts/ci/free-disk-space.sh 40`. A runner that can't offer 40 GB fails at that
+step, naming the number. Our deltas to the workflow are in
+[what-we-changed.md](what-we-changed.md#build-ci-and-tooling).
 
 ---
 

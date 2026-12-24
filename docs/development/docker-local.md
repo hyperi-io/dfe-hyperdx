@@ -38,7 +38,7 @@ docker compose --env-file .env --env-file .env.dfe \
 ```
 
 The `app` service runs the image `docker-compose.yml` names from `.env`
-(`HDX_IMAGE_REPO`, `IMAGE_NAME_DOCKERHUB`, `IMAGE_VERSION`). No compose layer
+(`CH_IMAGE_REPO`, `NEXT_IMAGE_NAME_DOCKERHUB`, `IMAGE_VERSION`). No compose layer
 caps it. Its Kubernetes limit is `resources` in `dfe/deploy/contract.json`.
 
 ## Memory caps
@@ -69,9 +69,10 @@ The compose keys map to Kubernetes one to one:
 The fork keeps upstream's code pristine wherever it can, and DFE behaviour is
 under `packages/*/src/dfe/**`, driven by env and compose overrides:
 
-- DocumentDB as the document store. `docker-compose.dfe*.yml` replaces `db`
-  (mongo) with `documentdb`, and the app speaks Mongo-wire to its gateway
-  unchanged. On k8s it is a DocumentDB cluster on CloudNativePG.
+- DocumentDB as the document store. `docker-compose.dfe*.yml` turns off
+  upstream's `db` service and adds `documentdb`, and the app speaks Mongo-wire to
+  its gateway with the same libraries. On k8s it is a DocumentDB cluster on
+  CloudNativePG.
 - Engine token auth (`DFE_AUTH_MODE=oidc-proxy`). The API verifies the engine's
   token from the `dfe_token` cookie against the engine's JWKS, see
   [oidc-authentication.md](../architecture/oidc-authentication.md). An empty

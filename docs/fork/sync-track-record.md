@@ -1,5 +1,7 @@
 # Sync track record
 
+<!-- doc-age: history -->
+
 Sync cost over time is the evidence the [de-fork decision](leaving-upstream.md)
 should be taken against, so each run is recorded here. The procedure is
 [sync-cycle.md](sync-cycle.md).

@@ -5,9 +5,11 @@
 the image. What holds the decision: in DFE mode `/alerts` and `/webhooks` refuse
 every human session (`dfe/middleware/admin-lockdown.ts`), the engine's service
 token reaches team, source and connection routes alone, and the console sends a
-visit to `/alerts` back to `/search` (`packages/app/src/dfe/embedFeatures.ts`),
-so nobody can create an alert for the checker to run. The record below is kept
-as written.
+visit to `/alerts` back to `/search` (`packages/app/src/dfe/embedFeatures.ts`).
+A dashboard save creates the alert a tile holds
+(`packages/api/src/controllers/dashboard.ts`), so a member who may write a
+dashboard can create one for the checker to run. The record below is kept as
+written.
 
 HyperDX includes a built-in alerting system (the `checkAlerts` background task,
 Alert/AlertHistory models, webhook notifications). **We disable this entirely**

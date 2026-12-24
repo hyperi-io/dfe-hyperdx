@@ -196,8 +196,9 @@ including the one that matters.
 
 **What this does NOT mean.** Muting per-PR noise does not make an inherited CVE
 unreal - the fork ships as a container image and those CVEs ship with it. The
-image scan at publish still applies, and a critical finding there is an argument
-for **syncing upstream now**, not for hand-patching a dependency we do not own.
+Trivy scan in `docker-build.yml` reports on upstream's image targets and fails
+nothing, and a critical finding there is an argument for **syncing upstream
+now**, not for hand-patching a dependency we do not own.
 
 ## The exception: a reachable HIGH or CRITICAL
 
@@ -225,7 +226,9 @@ cannot write down how an attacker gets there, there is nothing to patch.
 
 Triaged 2026-08-05 against 136 open alerts. Kept by PACKAGE rather than by alert
 number, because the numbers churn and the reasoning does not. Re-check a row
-only when what pulls the package changes.
+only when what pulls the package changes. `yarn.lock` has moved since: it holds
+no `protobufjs` 6.x, `lodash` 4.17.x, `serialize-javascript` or `cacache`. The
+later verdicts are in [security-sync.md](security-sync.md).
 
 | package                                                                               | pulled by                                        | verdict                                                                                                                                     |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -248,11 +251,12 @@ advisory is exactly an SSRF bypass -- leading-zero octets decoded as decimal and
 the resolver decodes them as octal. Advisory plus call site reads as an
 open-and-shut hit.
 
-It is not reachable, and only a probe shows why. Both call sites pass
-`new URL(host).hostname`, and the WHATWG URL parser normalises IPv4 hosts before
-the guard sees them: `0177.0.0.1`, `0x7f.0.0.1` and `2130706433` all arrive as
-`127.0.0.1` and are blocked, which is what the socket layer does on connect. The
-vulnerable decode never runs on a string an attacker chose the encoding of.
+It is not reachable, and only a probe shows why. A URL's hostname reaches the
+guard after the WHATWG URL parser has normalised it: `0177.0.0.1`, `0x7f.0.0.1`
+and `2130706433` all arrive as `127.0.0.1` and are blocked, which is what the
+socket layer does on connect. The other caller, `webhookLookup`, passes addresses
+that `dns.lookup` resolved. The vulnerable decode never runs on a string an
+attacker chose the encoding of.
 
 Two things follow. Reading the advisory against the call site would have
 produced a pin that bought nothing and cost a check every sync -- **run the path

@@ -1,7 +1,8 @@
 # ClickHouse data model
 
-> **Scope.** This describes UPSTREAM HyperDX's architecture, which we do not
-> modify. It is here so the fork's own docs are readable on their own.
+> **Scope.** This describes UPSTREAM HyperDX's architecture, changed only where
+> [what-we-changed.md](../fork/what-we-changed.md) says. It is here so the fork's
+> own docs are readable on their own.
 > Upstream's [`agent_docs/`](../../agent_docs/) is the authority, and anything
 > specific to DFE is called out as such.
 

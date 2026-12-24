@@ -1,8 +1,9 @@
 # Deployment
 
-**The document store is DocumentDB, and HyperDX does not know.** Mongoose,
-`connect-mongo`, `passport-local-mongoose`, `migrate-mongo` and every model and
-route work unchanged: `MONGO_URI` points at the DocumentDB gateway.
+**The document store is DocumentDB, and the Mongo libraries do not know.**
+Mongoose, `connect-mongo`, `passport-local-mongoose` and `migrate-mongo` run
+unchanged: `MONGO_URI` points at the DocumentDB gateway. The API adds a
+[client rebuild after a failover](../fork/what-we-changed.md#data-layer-documentdb).
 
 ---
 
@@ -65,8 +66,8 @@ config:
 ---
 flowchart LR
   accTitle: L4 Detail -- Document store
-  accDescr: The unmodified HyperDX API models and the connect-mongo session store connect to DocumentDB through its Mongo wire-protocol gateway.
-  subgraph app["HyperDX, unmodified"]
+  accDescr: The HyperDX API models and the connect-mongo session store connect to DocumentDB through its Mongo wire-protocol gateway.
+  subgraph app["HyperDX API"]
     models("<b>API models</b><br/><span>Mongoose</span>")
     sessions("<b>Session store</b><br/><span>connect-mongo</span>")
   end
@@ -112,6 +113,26 @@ Two things about it are easy to get wrong:
 
 Credentials come from the environment (`POSTGRES_USER`, `POSTGRES_PASSWORD`),
 not from literals in the compose file.
+
+---
+
+## TLS
+
+The app and the API serve plain HTTP until both `HYPERDX_TLS_CERT_PATH` and
+`HYPERDX_TLS_KEY_PATH` are set, and one without the other stops the start.
+`HYPERDX_TLS_PROFILE` is `cnsa2` (default) or `cnsa2-strict`.
+
+| Listener | With TLS on |
+| --- | --- |
+| API on 8000, probes and `/metrics` included | HTTPS |
+| App on 8080, the `/api` proxy included | HTTPS |
+| API loopback on `127.0.0.1:8001` | plain HTTP, for the app's proxy and health check |
+| OpAMP on 4320 | plain HTTP |
+
+A probe of `/health` or `/ready` on 8000, or `/api/health` on 8080, has to speak
+HTTPS. `HYPERDX_API_LOOPBACK_PORT` moves the loopback port. The profiles, the
+certificate reload and the files are in
+[what-we-changed.md](../fork/what-we-changed.md#tls-listener).
 
 ---
 
@@ -222,5 +243,6 @@ it locally.
 In the DFE platform the console frames the app and the API verifies the engine's
 token, see [oidc-authentication.md](oidc-authentication.md). The DFE pipeline
 writes the telemetry, so no collector of HyperDX's runs there. Alerting stays
-upstream's code with nobody able to create an alert
+upstream's code, with `/alerts` and `/webhooks` closed to people, though a
+dashboard tile can create one
 ([ADR 0002](../decisions/0002-alerting-disabled-for-dfe-rules.md)).

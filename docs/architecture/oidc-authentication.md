@@ -237,7 +237,7 @@ and `/dfe/sources` only. Anywhere else it gets 403.
 | `DFE_ENGINE_TIMEOUT_MS`  | `5000`               | how long a session, connection or rule request to the engine may take. The JWKS fetch uses jose's timeout |
 | `DFE_AUTH_HEADER_EMAIL`  | `x-forwarded-email`  | `header-dev` only, which will not start with `NODE_ENV=production`                                        |
 | `DFE_AUTH_HEADER_GROUPS` | `x-forwarded-groups` | `header-dev` only                                                                                         |
-| `DFE_AUTH_DEFAULT_TEAM`  | unset                | the engine service identity's team, and the `header-dev` team when no group header is present             |
+| `DFE_AUTH_DEFAULT_TEAM`  | `default`            | the engine service identity's team, and the `header-dev` team when no group header is present             |
 
 They are read in `packages/api/src/dfe/config.ts`, and `isDfeEnabled` is what
 `api-app.ts` gates the middleware registration on.

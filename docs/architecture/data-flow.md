@@ -1,7 +1,8 @@
 # Data flow
 
-> **Scope.** This describes UPSTREAM HyperDX's architecture, which we do not
-> modify. It is here so the fork's own docs are readable on their own.
+> **Scope.** This describes UPSTREAM HyperDX's architecture, changed only where
+> [what-we-changed.md](../fork/what-we-changed.md) says. It is here so the fork's
+> own docs are readable on their own.
 > Upstream's [`agent_docs/`](../../agent_docs/) is the authority, and anything
 > specific to DFE is called out as such.
 
@@ -175,12 +176,13 @@ queries ClickHouse directly, bypassing the proxy.
 
 ## Alert evaluation
 
-The alert checker task starts with the image in DFE as well, but nobody can
-create an alert for it to evaluate. In DFE mode `/alerts` and `/webhooks` refuse
-every human session, the engine's service token reaches team, source and
-connection routes alone, and the console sends a visit to `/alerts` back to
-`/search`. Detection and alerting are the DFE rules engine's and its hunts,
-which query ClickHouse directly
+The alert checker task starts with the image in DFE as well. In DFE mode
+`/alerts` and `/webhooks` refuse every human session, the engine's service token
+reaches team, source and connection routes alone, and the console sends a visit
+to `/alerts` back to `/search`. A dashboard save does create the alert in a
+tile's `config.alert`, so a member who may write a dashboard can give the task
+one to evaluate. Detection and alerting are the DFE rules engine's and its
+hunts, which query ClickHouse directly
 ([ADR 0002](../decisions/0002-alerting-disabled-for-dfe-rules.md)). The flow
 below is upstream's, for reference.
 

@@ -120,7 +120,7 @@ _Figure 1. L2 Services -- dfe-hyperdx._ Up: top of dfe-hyperdx. Down:
 
 | Part                  | Role                                                                                                                                          | Page                                                                        |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| HyperDX UI            | Search, charts and dashboards, framed by the console. Upstream's frontend, unchanged except for branding and our `dfe/` additions             | [architecture/frontend.md](architecture/frontend.md)                        |
+| HyperDX UI            | Search, charts and dashboards, framed by the console. Upstream's frontend with our `dfe/` additions and the catalogued in-place edits         | [architecture/frontend.md](architecture/frontend.md)                        |
 | HyperDX API           | Upstream's Express API with our identity middleware, team seeding and request validation in `packages/api/src/dfe/`                           | [architecture/backend.md](architecture/backend.md)                          |
 | Dashboard provisioner | A scheduled task in the API package (`tasks/provisionDashboards`) that writes the shipped dashboards. Our middleware locks them against edits | [fork/what-we-changed.md](fork/what-we-changed.md#dfe-integration-features) |
 

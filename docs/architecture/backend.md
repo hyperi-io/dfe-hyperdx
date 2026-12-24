@@ -14,6 +14,9 @@ and reads ClickHouse, and is one part of [dfe-hyperdx](../architecture.md).
 With DFE auth on, application routes run after upstream's session middleware and
 our identity middleware. Health probes and `/metrics` mount before both.
 
+Port 8000 serves HTTPS once a certificate and key are set, see
+[TLS](deployment.md#tls).
+
 ```mermaid
 ---
 config:
@@ -110,10 +113,11 @@ _Figure 1. L3 Components -- HyperDX API._ Up:
 [L4 Detail -- Engine token check](oidc-authentication.md#the-flow),
 [L4 Detail -- Query read path](data-flow.md#read-path).
 
-> **Scope.** This describes UPSTREAM HyperDX's API, which we do not modify, and
-> where our `dfe/` layer sits in it. It is here so the fork's own docs are
-> readable on their own. Upstream's [`agent_docs/`](../../agent_docs/) is the
-> authority for upstream's parts.
+> **Scope.** This describes UPSTREAM HyperDX's API, changed only where
+> [what-we-changed.md](../fork/what-we-changed.md) says, and where our `dfe/`
+> layer sits in it. It is here so the fork's own docs are readable on their own.
+> Upstream's [`agent_docs/`](../../agent_docs/) is the authority for upstream's
+> parts.
 
 ## Structure
 
@@ -123,7 +127,7 @@ _Figure 1. L3 Components -- HyperDX API._ Up:
 | DFE identity     | Ours, `dfe/middleware/jwt-verify.ts`. Verifies the engine token and signs the user in, see [oidc-authentication.md](oidc-authentication.md)            |
 | Internal routes  | `/dashboards`, `/saved-search`, `/sources`, `/connections`, `/team`, `/me`, `/ai` and the rest, plus our `/dfe` routes                                 |
 | ClickHouse proxy | `/clickhouse-proxy`, which sends the browser's SQL to ClickHouse with the team connection's credentials                                                |
-| External API     | `/api/v2/*`, Bearer auth on the user's `accessKey`, rate limited per key (`EXTERNAL_API_RATE_LIMIT_MAX` a minute). Engine-only in DFE mode             |
+| External API     | `/api/v2/*`, Bearer auth on the user's `accessKey`, rate limited per key (`EXTERNAL_API_RATE_LIMIT_MAX` a minute). Closed to every caller in DFE mode |
 | OpAMP server     | A separate port that serves collector configuration, below                                                                                             |
 
 In DFE mode `/alerts`, `/webhooks`, `/api/v2`, `/mcp` and personal access keys

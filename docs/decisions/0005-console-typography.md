@@ -30,8 +30,8 @@ so it stops being re-litigated.
   `var(--font-inter), sans-serif`. The variables come from `src/fonts.ts`, which
   loads the copied-in font files through `next/font/local` (`src/dfe/fonts.ts`),
   and `pages/_document.tsx` and `pages/_app.tsx` apply them.
-- `pages/_app.tsx` pins the DFE theme to Inter regardless of user font
-  preference (upstream's font picker only applies to the hyperdx theme).
+- `pages/_app.tsx` pins the DFE theme to Inter, and the app offers no font
+  picker (`src/config/fonts.ts`).
 - Mono surfaces use `var(--font-ibm-plex-mono)` (LogTable, HyperJson, SQL/Lucene
   inputs).
 - `src/dfe/__tests__/dfeTheme.test.ts` pins the resolution - a change that

@@ -22,7 +22,7 @@ needs.
 yarn dev:dfe
 ```
 
-This starts DocumentDB in Docker (replacing upstream MongoDB) and runs the API,
+This starts DocumentDB in Docker (in place of upstream's `db`) and runs the API,
 the Next.js app and the common-utils watcher as local processes. It does NOT
 start ClickHouse or the otel collectors: the DFE override scales them to zero,
 because ingest belongs to the DFE stack (dfe-docker, or a local ClickHouse you
