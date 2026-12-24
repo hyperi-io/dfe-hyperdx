@@ -9,7 +9,7 @@
 // smaller decides the error message, and "unable to find element X" names the
 // problem where "exceeded timeout" does not.
 
-import { beforeEach, expect } from '@jest/globals';
+import { beforeEach, expect, jest } from '@jest/globals';
 import { configure } from '@testing-library/dom';
 
 configure({ asyncUtilTimeout: 5000 });
@@ -31,4 +31,17 @@ if (
       }),
     );
   });
+}
+
+// DFE offers no alert in the chart editor, where upstream's editor suite adds
+// and removes one. Turn the feature on for that one file.
+if (
+  expect
+    .getState()
+    .testPath?.endsWith('/__tests__/DBEditTimeChartForm.test.tsx')
+) {
+  jest.mock('@/dfe/embedFeatures', () => ({
+    ...jest.requireActual('@/dfe/embedFeatures'),
+    isEmbedFeatureEnabled: () => true,
+  }));
 }

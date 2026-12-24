@@ -62,6 +62,12 @@ packages/api/src/api-app.ts
 # runs one team per deployment and reads the first; DFE runs one per org - see
 # docs/fork/what-we-changed.md.
 packages/api/src/controllers/team.ts
+# One import and one early return: the alert checker evaluates nothing in DFE
+# mode, where the engine alerts - see docs/fork/what-we-changed.md.
+packages/api/src/tasks/checkAlerts/index.ts
+# One import and one condition: the chart editor offers no alert, which is the
+# engine's - see docs/fork/what-we-changed.md.
+packages/app/src/components/DBEditTimeChartForm/EditTimeChartForm.tsx
 # One import and one identifier: connectDB goes through dfeConnect, which
 # rebuilds the client after a primary failover - see docs/fork/what-we-changed.md.
 packages/api/src/models/index.ts

@@ -58,6 +58,7 @@ import { performance } from 'perf_hooks';
 import { serializeError } from 'serialize-error';
 
 import { ALERT_HISTORY_QUERY_CONCURRENCY } from '@/controllers/alertHistory';
+import { isDfeEnabled } from '@/dfe/config';
 import { AlertState, IAlert, IAlertError } from '@/models/alert';
 import AlertHistory, {
   attributesToGroupValues,
@@ -2391,6 +2392,8 @@ export default class CheckAlertTask implements HdxTask {
         `CheckAlertTask can only handle 'check-alerts' tasks, received: ${this.args.taskName}`,
       );
     }
+    // DFE: the engine alerts, so no stored alert is evaluated here
+    if (isDfeEnabled) return;
 
     this.provider = await loadProvider(this.args.provider);
     await this.provider.init();
