@@ -29,6 +29,8 @@ test.describe(
   { tag: ['@search', '@full-stack'] },
   () => {
     test('saves 1,000 addresses as a rule', async ({ page, request }) => {
+      // The waits below add up to more than the default test timeout.
+      test.slow();
       let ruleSql = '';
       await page.route('**/dfe/session', route =>
         route.fulfill({ json: { role: 'admin', readOnly: false } }),
