@@ -16,7 +16,7 @@ const MAX_LEVEL = 5;
 
 // An escaped character, white space, a word, a quote or a bracket. No two can
 // start on the same character, so a search is read once however it is written.
-const PARTS = /\\.|\s+|[^\s"\\()]+|["()]/gs;
+const PARTS = /\\.?|\s+|[^\s"\\()]+|["()]/gs;
 
 const OR = /^(?:OR|\|\|)$/;
 const OPERATOR = /^(?:OR|AND|NOT|\|\||&&)$/;
@@ -71,6 +71,8 @@ function parseInPieces(query: string, level = 0): lucene.AST {
       /^\s/.test(after) &&
       before !== '' &&
       !OPERATOR.test(before) &&
+      // `field: OR` looks for the word OR.
+      !before.endsWith(':') &&
       next !== '' &&
       next !== ')' &&
       !next.startsWith('NOT') &&
@@ -89,7 +91,9 @@ function parseInPieces(query: string, level = 0): lucene.AST {
       if (
         depth === 0 &&
         level < MAX_LEVEL &&
-        index - opened > LONG_GROUP_CHARS
+        index - opened > LONG_GROUP_CHARS &&
+        // An operator right before the bracket is a value to the parser.
+        !OPERATOR.test(parts[i - 1]?.[0] ?? '')
       ) {
         value += `${query.slice(copied, opened)}HDX_GROUP_${bodies.length}`;
         bodies.push(query.slice(opened, index));
@@ -124,11 +128,66 @@ function fillGroups(tree: lucene.AST, bodies: string[], level: number): void {
   }
 }
 
+const read = (query: string) =>
+  query.length < LONG_GROUP_CHARS ? lucene.parse(query) : parseInPieces(query);
+
+/** The parser's error for `text`, if it can't read it. */
+function errorIn(text: string): unknown {
+  try {
+    read(text);
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+}
+
+/**
+ * Throw the parser's own error for a search that holds a group it can't read.
+ *
+ * Each group is read once, from the inside out, with `(x)` standing for a group
+ * already read, so a malformed search is reported quickly.
+ */
+function checkGroups(query: string): void {
+  // The text of each open group so far, outermost first.
+  const open = [''];
+  let quoted = false;
+
+  // The parser reports the first mistake, which can be in front of the group
+  // that failed, so each outer group is read as if that group were good.
+  const fail = () => {
+    open.forEach((text, i) => {
+      const rest = i === open.length - 1 ? '' : i === 0 ? 'x)' : 'x))';
+      const error = errorIn(text + rest);
+      if (error) throw error;
+    });
+  };
+
+  for (const [part] of query.matchAll(PARTS)) {
+    const last = open.length - 1;
+    open[last] += part;
+    if (part === '"') quoted = !quoted;
+    else if (quoted) continue;
+    else if (part === '(') open.push('(');
+    else if (part === ')') {
+      if (last === 0 || errorIn(open[last] ?? '')) return fail();
+      open.pop();
+      open[last - 1] += 'x)';
+    }
+  }
+  if (open.length > 1 || errorIn(open[0] ?? '')) fail();
+}
+
+/** `lucene.parse`, with each value's place in the query. */
+export function dfeParseLuceneAsWritten(query: string): lucene.AST {
+  if (query.includes('(')) checkGroups(query);
+  return lucene.parse(query);
+}
+
 /** `lucene.parse`, for a list of any length joined by OR. */
 export function dfeParseLucene(query: string): lucene.AST {
-  if (query.length < LONG_GROUP_CHARS) return lucene.parse(query);
   try {
-    return parseInPieces(query);
+    if (query.includes('(')) checkGroups(query);
+    return read(query);
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     throw new Error(
