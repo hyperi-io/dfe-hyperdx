@@ -694,6 +694,12 @@ expects undeclared static-filter keys to persist is skipped by name in
   source picker's Add, Edit and Manage actions. **`DBSearchPage.tsx`** spreads
   it after the three upstream props, one added line, so none shows while `team`
   is disabled. The API refuses the writes either way.
+- **`DBSearchPage.tsx`** hands the search's chart config the default search
+  config only while the source picker and the search name the same source. The
+  picker moves first, so the old table was queried with the new source's default
+  sort and ClickHouse answered with an unknown identifier.
+  `tests/e2e/features/dfe-source-switch.spec.ts` covers it, and
+  `forkDeltas.test.ts` holds the line in CI.
 - **`DBSearchPage.tsx`** gives the live tail refresh interval select an
   `aria-label` matching its tooltip, one added line, so screen readers and
   Playwright can name it. `forkDeltas.test.ts` pins the line.

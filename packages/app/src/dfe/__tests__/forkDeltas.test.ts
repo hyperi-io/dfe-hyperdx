@@ -194,3 +194,11 @@ describe('DBSearchPage.tsx - no source admin actions in the picker', () => {
     );
   });
 });
+
+describe('DBSearchPage.tsx - no default sort from another source', () => {
+  it('gives the chart the defaults only for the searched source', () => {
+    expect(read('src/DBSearchPage.tsx')).toContain(
+      'inputSource === chartSourceId ? defaultSearchConfig : undefined',
+    );
+  });
+});
