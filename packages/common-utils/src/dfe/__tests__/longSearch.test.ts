@@ -63,6 +63,10 @@ describe('dfeParseLucene reads a long search as the parser would', () => {
     ['a negated field on a group', `-src.ip:(${list(N)}) AND user:bob`],
     ['two groups', `(${list(N)}) AND NOT (${list(N, i => `u${i}`)})`],
     ['short groups', list(N, i => `(a${i} AND b${i})`)],
+    ['OR in a longer word', list(500, i => `xOR ORx${i} OR" b"`)],
+    ['OR beside a bracket or a quote', list(500, i => `(a${i})OR "b"OR c`)],
+    ['long groups 8 deep', `${'(a OR '.repeat(8)}${list(N)}${')'.repeat(8)}`],
+    ['a long run of spaces', `${list(N)}${' '.repeat(5_000)}OR b`],
   ])('%s', (_name, search) => {
     const words = (tree: unknown) =>
       written(tree).map(word => (word === '||' ? 'OR' : word));
