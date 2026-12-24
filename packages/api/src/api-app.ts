@@ -15,6 +15,7 @@ import {
   stripMeTeamAdminFields,
 } from './dfe/middleware/admin-lockdown';
 import { dropClientCredentials } from './dfe/middleware/clickhouse-proxy-credentials';
+import { dropTileAlerts } from './dfe/middleware/engine-alerts';
 import { blockProvisionedWrites } from './dfe/middleware/provisioned-lockdown';
 import { dfeShareMongoClient } from './dfe/mongo-failover';
 import { mountObservability } from './dfe/observability';
@@ -161,6 +162,7 @@ app.use(
   isUserAuthenticated,
   blockProvisionedWrites,
   parseBody,
+  dropTileAlerts,
   routers.dashboardRouter,
 );
 // DFE: minting a personal access key is an admin action, and the key only opens the engine-only /api/v2 and /mcp.

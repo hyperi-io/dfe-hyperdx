@@ -214,6 +214,13 @@ token itself rather than trusting a header.
 Rationale:
 [../decisions/0004-casbin-removed.md](../decisions/0004-casbin-removed.md).
 
+**Alerts stay with the engine.** In DFE mode a dashboard create or update
+from anyone but the engine's service identity is saved without its tiles'
+`config.alert` (`dfe/middleware/engine-alerts.ts`, one mount argument in
+**`api-app.ts`**), and the alert checker evaluates nothing (one early return in
+**`tasks/checkAlerts/index.ts`**). `dfe/__tests__/engine-alerts.test.ts` and
+`engine-alerts.int.test.ts` cover both.
+
 **Admin surfaces are engine-only (`dfe/middleware/admin-lockdown.ts`).** HyperDX
 is embedded-only, so a human uses it for search, saved searches, dashboards and
 charts - nothing else. `requireServicePrincipal` 403s any non-service principal
