@@ -98,6 +98,16 @@ services:
   app:
     environment:
       MONGO_URI: 'mongodb://${POSTGRES_USER}:${POSTGRES_PASSWORD}@documentdb:10260/hyperdx?tls=true&tlsCAFile=/etc/dfe/documentdb-ca/ca.crt&authMechanism=SCRAM-SHA-256'
+      # A key with no value is passed through only when the host sets it.
+      # Engine sign-in, off unless DFE_AUTH_MODE is set
+      DFE_AUTH_MODE:
+      DFE_ENGINE_JWKS_URL:
+      DFE_ENGINE_ISSUER:
+      # TLS on the app and API, off unless both paths name files in the container
+      HYPERDX_TLS_CERT_PATH:
+      HYPERDX_TLS_KEY_PATH:
+      HYPERDX_TLS_PROFILE:
+      HYPERDX_API_LOOPBACK_PORT:
     # The CA alone, never the gateway key beside it.
     volumes:
       - type: volume
