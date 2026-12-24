@@ -156,6 +156,8 @@ One rebuild runs at a time, at most once every 5 seconds, and its connect
 retries until it succeeds. The demoted gateway holds a write for about 2 minutes
 before that refusal, so the client has a 10 s socket timeout and rebuilds on a
 write that reaches it too. A `socketTimeoutMS` in `MONGO_URI` replaces the 10 s.
+`/metrics` has the rebuild count as `hyperdx_mongodb_failover_resets_total`, and
+`hyperdx_api_errors_total` beside it, whether or not self-telemetry is on.
 
 Code 50 counts only when its message names a primary, because a maxTimeMS expiry
 carries it too. `connect-mongo` reads and writes through mongoose's collections

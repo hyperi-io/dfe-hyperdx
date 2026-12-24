@@ -6,6 +6,7 @@
 import type MongoStore from 'connect-mongo';
 import mongoose, { type ConnectOptions, type Mongoose } from 'mongoose';
 
+import { mongoFailoverResets } from '@/dfe/observability/metrics';
 import { getCounter } from '@/utils/instrumentation';
 import logger from '@/utils/logger';
 
@@ -114,6 +115,7 @@ export function watchForFailover(
     if (rebuilding || Date.now() - lastRebuiltAt < minIntervalMs) return;
     rebuilding = true;
     failoverResets.add(1, { code });
+    mongoFailoverResets.inc({ code });
     logger.warn(
       { code, command },
       'MongoDB write refused or unanswered, rebuilding the client',
