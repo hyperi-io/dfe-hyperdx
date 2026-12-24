@@ -136,3 +136,12 @@ The mistakes a change here tends to make, and what to do instead:
 | Swap the table or the time filter for a template | Render against `source.from` as it stands | The engine expands no placeholder and rejects the rule     |
 | Rewrite the search into SQL by hand              | Let `renderChartConfig` render it         | The search page runs the same renderer                     |
 | Add a react-query hook to this component         | Use plain state                           | Upstream's partial mock of that module breaks their tests  |
+
+---
+
+## What the routes reject
+
+- `/dfe/export-sql` rejects a body over 16 KiB with 413, not counting a Lucene
+  search of up to 24 KiB.
+- `/dfe/create-rule` and `/dfe/validate-rule` take a request with a
+  same-origin `Origin` or an `X-Requested-With` header, and reject any other.

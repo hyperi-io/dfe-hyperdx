@@ -46,7 +46,7 @@ upstream files, which breaks every recorded rerere resolution in them.
 | Put our assertions in an upstream test file               | Put them in a `dfe/__tests__/` directory                                                    | Upstream churns test files harder than almost anything, and has no stake in our tests                               |
 | Commit a security fix in place                            | Declare it in `security/overrides.yaml` or `security/patches/`                              | Upstream ships their own within weeks, so a committed fix is permanent surface for something we expect to delete    |
 | Run a repo-wide formatter or `lint --fix` to clear a gate | Exclude the path from the tool (`.oxfmtrc.json` ignorePatterns, oxlint ignores)             | It rewrites lines we do not own, so the conflict preimage stops matching and rerere replays nothing                 |
-| Merge upstream onto `main` by hand                        | Review the PR `.github/workflows/upstream-sync.yml` opens                                   | The workflow strips the security layer, lets rerere replay, then gates on build and test                            |
+| Merge upstream onto `main` by hand                        | Review the PR `.github/workflows/upstream-sync.yml` opens                                   | The workflow strips the security layer, lets rerere replay, then gates on lint and test                             |
 
 ## Where this sits
 

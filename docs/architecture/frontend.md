@@ -14,6 +14,11 @@ is one part of [dfe-hyperdx](../architecture.md).
 Charts build their SQL in the browser and send it through the API's ClickHouse
 proxy, and everything else goes through the API's REST routes.
 
+Port 8080 serves HTTPS under the same [TLS variables](deployment.md#tls) as the
+API. `NEXT_PUBLIC_DFE_UI_BASE_URL` is the console's address. Links to the
+console start there, and the embed takes theme messages from that origin and
+from the app's.
+
 ```mermaid
 ---
 config:
@@ -101,16 +106,19 @@ flowchart LR
 _Figure 1. L3 Components -- HyperDX UI._ Up:
 [L2 Services -- dfe-hyperdx](../architecture.md).
 
-> **Scope.** This describes UPSTREAM HyperDX's frontend, which we do not modify,
-> as the DFE console frames it. It is here so the fork's own docs are readable
-> on their own. Upstream's [`agent_docs/`](../../agent_docs/) is the authority,
+> **Scope.** This describes UPSTREAM HyperDX's frontend, changed only where
+> [what-we-changed.md](../fork/what-we-changed.md) says, as the DFE console
+> frames it. It is here so the fork's own docs are readable on their own.
+> Upstream's [`agent_docs/`](../../agent_docs/) is the authority,
 > and anything specific to DFE is called out as such.
 
 ## Structure
 
 The DFE embed turns on four features, search, saved searches, the chart explorer
 and dashboards (`packages/app/src/dfe/embedFeatures.ts`). A direct visit to
-`/alerts`, `/sessions`, `/service-map` or `/team` is sent back to `/search`.
+`/alerts`, `/sessions`, `/service-map` or `/team` is sent back to `/search`. The
+chart explorer's AI assistant is hidden unless the app is built with
+`NEXT_PUBLIC_DFE_CHART_AI_ASSISTANT=true`.
 
 Key patterns:
 

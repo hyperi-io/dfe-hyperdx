@@ -109,8 +109,10 @@ flowchart TB
 Applying our conventions to `agent_docs/` or `AGENTS.md` would buy nothing and
 create conflict surface on every sync. Where an upstream file does have a delta
 of ours, `.fork-surface` lists it and [fork/what-we-changed.md](fork/what-we-changed.md)
-says why. `README.md`, `CLAUDE.md` and `docs/alert-webhook-template-variables.md`
-are the shared docs: upstream ships each, and each has a small delta of ours.
+says why. `README.md`, `CLAUDE.md`, `SECURITY.md` and
+`docs/alert-webhook-template-variables.md` are the shared docs: upstream ships
+each, and each differs in ours. A few files of ours sit outside a `dfe`
+directory too, and that catalogue names them.
 
 The documentation set:
 

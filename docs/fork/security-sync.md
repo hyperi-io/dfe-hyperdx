@@ -1,5 +1,7 @@
 # Security sync log
 
+<!-- doc-age: history -->
+
 Reference log. Append-only, one dated section per sync, and the sections are
 meant to be long - the detail IS the artefact. Do not compress old entries to
 meet a length ceiling.
@@ -27,11 +29,11 @@ The published image is the root `Dockerfile` (`.hyperi-ci.yaml`
 ```
 
 The image carries the api's PRODUCTION tree. Every devDependency and the cli and
-hdx-eval workspaces are gone. Three things ship beside it, each a line in the
-`app_tree` and `prod` stages: Next's standalone trace, which carries the
-server-side dependencies Next traces, sharp among them,
-`packages/common-utils/node_modules` from the full install, and the base image's
-own npm with a global concurrently. The 2026-10-01 section has the detail.
+hdx-eval workspaces are gone. Two things ship beside it, each a line in the
+`app_tree` stage: Next's standalone trace, which carries the server-side
+dependencies Next traces, sharp among them, and
+`packages/common-utils/node_modules` from the full install. The `prod` stage
+deletes the base image's own package managers.
 `docker/hyperdx/Dockerfile` runs the same focus for upstream's image, which we
 do not publish.
 

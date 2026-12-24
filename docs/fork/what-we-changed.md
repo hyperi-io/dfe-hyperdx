@@ -227,8 +227,12 @@ upstream's editor suite alone.
 **Admin surfaces are engine-only (`dfe/middleware/admin-lockdown.ts`).** HyperDX
 is embedded-only, so a human uses it for search, saved searches, dashboards and
 charts - nothing else. `requireServicePrincipal` 403s any non-service principal
-on the admin surfaces wired in `api-app.ts` (`/connections`, `/sources`,
-`/webhooks`, `/alerts`, the external `/api/v2`, and `/mcp`), and
+on the admin surfaces wired in `api-app.ts` (`/webhooks`, `/alerts`, `/iac`,
+`/me/accessKey`, `/dfe/sources`, the external `/api/v2`, and `/mcp`), and
+`allowReadElseServicePrincipal` lets a member's `GET` and `HEAD` alone through on
+`/connections` and `/sources`. The service token reaches `/team`, `/sources`,
+`/connections` and `/dfe/sources` alone, so `/webhooks`, `/alerts`, `/iac`,
+`/me/accessKey`, `/api/v2` and `/mcp` answer no caller.
 `blockClickhouseProxyTest` closes the connection-tester sub-route while leaving
 the query proxy open. Both are a no-op when `DFE_AUTH_MODE` is unset, so
 upstream behaviour and tests are unchanged. The service flag is set by
@@ -320,7 +324,8 @@ allowed to set, so a hostile page could aim one at
 `POST /dfe/dashboards/restore-shipped` and reprovision a team's dashboards.
 `requireNonSimpleRequest` 403s a state-changing request carrying neither an
 `Origin` matching the host it was addressed to nor an `X-Requested-With` header.
-The console's button sends the header.
+The console's button sends the header. `/dfe/create-rule` and
+`/dfe/validate-rule` take the same check (`dfe/routers/query-export.ts`).
 
 It is the second layer, not the only one. dfe-ui plants the engine token in the
 `dfe_token` cookie from its proxy (`apps/dfe-core-ui/src/proxy.ts`): `HttpOnly`,
@@ -608,7 +613,7 @@ expects undeclared static-filter keys to persist is skipped by name in
   carries, and Next rejects an empty `headers` array, so the route object is now
   the conditional rather than the header list.
 
-  `proxy.ts` is the ONE file of ours outside a `dfe/` directory: Next looks for
+  `proxy.ts` sits outside a `dfe/` directory because Next looks for
   the proxy file (`middleware` before Next 16, now deprecated) beside `pages/`
   and nowhere else. It holds no logic beyond the delegation, does not exist
   upstream - so it is not a catalogued exception, only an add/add risk if
@@ -621,11 +626,11 @@ expects undeclared static-filter keys to persist is skipped by name in
   each would buy two more conflict points for images nobody here builds. An
   image built from either sends no framing header.
 
-- **Alerting is disabled, not removed.** HyperDX's alert checker still starts
-  with the image, but nobody can create an alert for it. `/alerts` and
-  `/webhooks` refuse every human session, the engine's service token reaches
-  team, source and connection routes alone, and the embed sends `/alerts` back
-  to `/search`. Detection is the DFE rules engine's job. Rationale:
+- **Alerting is closed, not removed.** HyperDX's alert checker still starts
+  with the image and evaluates nothing in DFE mode. `/alerts` and `/webhooks`
+  refuse every human session, the engine's service token reaches team, source
+  and connection routes alone, and the embed sends `/alerts` back to `/search`.
+  Detection is the DFE rules engine's job. Rationale:
   [../decisions/0002-alerting-disabled-for-dfe-rules.md](../decisions/0002-alerting-disabled-for-dfe-rules.md).
 - `packages/api/src/dfe/middleware/provisioned-lockdown.ts` - 403 on PATCH and
   PUT against a dashboard the provisioner owns. Not polish: the provisioner runs
@@ -749,10 +754,13 @@ expects undeclared static-filter keys to persist is skipped by name in
 
 - `packages/api/src/dfe/config.ts` - auth mode, header names, default team
 - `.env.dfe.example` - DFE env template
+- `packages/api/src/dfe/observability/` - `/livez`, `/readyz` and `/metrics`.
+  `api-app.ts` (in place) mounts them ahead of the session and identity
+  middleware, and counts failed requests with `countApiError` after the routes
 
 ## TLS listener
 
-The app and the API serve plain HTTP unless both `HYPERDX_TLS_CERT_PATH` and `HYPERDX_TLS_KEY_PATH` are set. `HYPERDX_TLS_PROFILE` is `cnsa2` (default) or `cnsa2-strict`, and a pair the profile can't serve stops the start. The pair is read every 30 seconds, and a renewed one serves from the next handshake. A mismatched one leaves the old pair in service.
+The app and the API serve plain HTTP with neither `HYPERDX_TLS_CERT_PATH` nor `HYPERDX_TLS_KEY_PATH` set, and one without the other stops the start. `HYPERDX_TLS_PROFILE` is `cnsa2` (default) or `cnsa2-strict`, and a pair the profile can't serve stops the start. The pair is read every 30 seconds, and a renewed one serves from the next handshake. A mismatched one leaves the old pair in service.
 
 - `packages/api/src/dfe/tls.ts` - the profiles, the pair check, the reload and the API's listener
 - `packages/api/src/dfe/tls-app.ts` - preloaded into the app process, because Next's standalone server opens its own port
@@ -803,6 +811,37 @@ With TLS on, the API also takes plain HTTP on `127.0.0.1:8001` (`HYPERDX_API_LOO
   left to minimise the upstream diff. Pinned by
   `dfe/__tests__/searchLanguageDefault.test.ts`.
 
+## Other edits to the app
+
+Pages and chrome, edited in place or added:
+
+- `pages/_app.tsx` - sends a route the embed leaves out to `/search`, takes
+  the embed's colour scheme, and no longer mounts the React Query devtools.
+- `layout.tsx` and `components/AppNav/AppNav.tsx` - no side navigation in embed
+  mode, and no nav entry for help, feedback, team settings, onboarding or careers.
+- `DBChartPage.tsx` - the chart AI assistant shows only in a build with
+  `NEXT_PUBLIC_DFE_CHART_AI_ASSISTANT=true`.
+- `components/OnboardingModal.tsx` - the connection form, the demo server and the
+  auto-connect are gone. With no connection it tells the user to ask
+  an administrator, and with no source it links to the console's source page.
+  `NEXT_PUBLIC_DFE_SHOW_SOURCE_ADD=true` shows upstream's source form as well.
+- `LandingPage.tsx` - re-exports `dfe/components/LandingPage`.
+- `pages/register.tsx` and `pages/login.tsx` (added, in place of the deleted
+  `pages/login/index.tsx`) - both 404 outside development unless
+  `DFE_LOCAL_AUTH_PAGES=true`, and show a red banner.
+- `pages/dashboards/default.tsx` (added) - redirects to the team's shipped
+  default dashboard.
+
+Display and config:
+
+- `next.config.mjs` - Next's dev indicator is off.
+- `styles/globals.css` - the focus ring, and IBM Plex Mono with a slashed zero on
+  code. `styles/LogTable.module.scss` puts the slashed zero on log rows.
+- JSON columns: `components/DBRowDataPanel.tsx` finds them with
+  `filterColumnMetaByType`, `components/DBRowTable.tsx` prints an object as JSON
+  and keeps column types when the table's keys are unknown, and
+  `hooks/useRowWhere.tsx` turns a parsed value back into text for a row's `WHERE`.
+
 ## Build, CI and tooling
 
 - `.hyperi-ci.yaml`, `.github/workflows/ci.yml` - migrated to hyperi-ci
@@ -845,15 +884,14 @@ With TLS on, the API also takes plain HTTP on `127.0.0.1:8001` (`HYPERDX_API_LOO
   time, so a weight or CSS variable upstream adds that we do not copy in fails
   the build instead of rendering a synthesised weight. Sources and licences:
   `dfe/fonts/README.md`. Pinned by `dfe/__tests__/forkDeltas.test.ts`.
-- `knip.json` - added ignores so the pre-commit hook can run. Two classes, and
-  neither is ours to fix. Upstream page components orphaned because this fork
-  removed their routes (`pages/{benchmark,clickhouse,join-team,kubernetes,`
-  `service-map,services,sessions,team}.tsx`), and upstream's own debris - the
-  `jsonwebtoken` dependency they left declared after removing its code in
-  `f34cfaed`. Ignored rather than deleted: dead upstream files are never
-  imported so Next never bundles them, and removing 5,000 lines of upstream code
-  buys a delete/modify conflict on every sync for no runtime gain. Worth raising
-  upstream.
+- `knip.json` - added ignores so the pre-commit hook can run. Upstream's page
+  components under `packages/app/src/`, orphaned because this fork deleted their
+  routes (`pages/{benchmark,clickhouse,join-team,kubernetes,login/index,`
+  `service-map,services,sessions,team/index}.tsx`). The components stay: Next
+  bundles none of them, and removing them buys a delete/modify conflict on every
+  sync. Also ignored: `jsonwebtoken`, which `packages/api/package.json` declares
+  and no source imports since upstream removed the code that used it, the React
+  Query devtools, and `.hyperi/`.
 - `.yarnrc.yml` - one added `npmAuditIgnoreAdvisories` block. The audit gate
   runs `yarn npm audit` against the lockfile, so it reports on upstream's whole
   tree including devDependencies, and there is no line of code to tag. Excluded
@@ -908,7 +946,7 @@ With TLS on, the API also takes plain HTTP on `127.0.0.1:8001` (`HYPERDX_API_LOO
 - `scripts/ci/__tests__/**` in `knip.json` - upstream's ratchet test. Only
   upstream's `main.yml` ever ran it, and we do not carry that workflow, so knip
   is correct that nothing uses it. Ignored rather than deleted, on the same
-  reasoning as the orphaned upstream pages: removing an upstream file buys a
+  reasoning as the orphaned upstream components: removing an upstream file buys a
   delete/modify conflict on every sync until its path is in `.fork-deleted`.
   **`scripts/ci/ratchet.mjs` itself is therefore not wired into our CI
   either** - run it by hand, or give it a home.
@@ -927,6 +965,24 @@ With TLS on, the API also takes plain HTTP on `127.0.0.1:8001` (`HYPERDX_API_LOO
   upstream's own lockfile at our merge base, never ours: the pin makes our
   lockfile resolve above its own floor, so ours would call every live pin
   redundant.
+
+Config files edited in place:
+
+- `.gitignore` - ignores env files, editor and build output, and AI tool files.
+- `package.json` - the `dev:dfe`, `app:dev:dfe`, `build` and `typecheck`
+  scripts, `lint` and `format:check` scoped to our files
+  (`scripts/dfe-lint-ours.mjs`), and `version` 1.0.0.
+- `packages/api/package.json` - adds `jose`, `jsonwebtoken` and `prom-client`.
+- `packages/{api,app,common-utils}/package.json` - a `typecheck` script each, and
+  the api's and app's unit tests run on their `jest.dfe.config.js`.
+- `nx.json` - `ci:lint` and `ci:unit` build dependencies first, and the task UI
+  exits on its own.
+- `packages/app/.env.development` - upstream's development env file, edited in
+  place.
+- `packages/app/tsconfig.build.json`, the four `packages/*/CHANGELOG.md`,
+  `.storybook/public/mockServiceWorker.js` and `public/pyodide/pyodide.js` differ
+  by formatting alone, and `public/pyodide/pyodide.asm.js` has Prettier
+  formatting applied.
 
 ## Docs
 
@@ -960,9 +1016,9 @@ ones that carry a delta, each listed in `.fork-surface`.
 
 ## Version and image
 
-The fork version in `package.json` is the **HyperI** version, independent of the
-upstream HyperDX app version. When pinning this fork in dfe-infra, use the image
-tag this repo's CI publishes, NOT the upstream HyperDX version.
+The fork's version is the **HyperI** one, in `VERSION` and the `v*` tags,
+independent of the upstream HyperDX app version. When pinning this fork in
+dfe-infra, use the image tag this repo's CI publishes, NOT the upstream HyperDX version.
 
 That image is `ghcr.io/hyperi-io/dfe-hyperdx`, built by hyperi-ci from
 `release.container` in `.hyperi-ci.yaml` using the root `Dockerfile`, for
