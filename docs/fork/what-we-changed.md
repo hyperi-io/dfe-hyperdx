@@ -481,13 +481,19 @@ expects undeclared static-filter keys to persist is skipped by name in
   a stack overflow. `dfe/longSearch.ts` parses a long search 500 values at a time
   and joins the trees with OR, no deeper than it has to. The serializers write no
   brackets between OR terms, so the SQL is the same. **`queryParser.ts`
-  (catalogued)** calls it from `parse`. `dfeFoldTerms` runs `matchWholeTerms`
+  (catalogued)** calls it from `parse`. **`variables.ts` (catalogued)** calls it
+  to find a quoted variable, so each value keeps its offset, and a list too long
+  to read is thrown there rather than searched as text. `dfeFoldTerms` runs `matchWholeTerms`
   before `fastifySQL`, so 7,000 addresses reach that parser as seven calls. It
   then rejects a filter longer than the server's `max_query_size` and names the
   limit. At the default 256 KiB that is about 12,500 addresses on a JSON column,
   and about 1,250 on a String column, where nothing is folded. A long list with
   no OR between its values is rejected too, since only a list joined by OR can be
   split.
+
+  `dfeParseLucene` also reads each bracketed group once, from the inside out,
+  before it parses the whole search, so a malformed search is reported quickly.
+  The message is the parser's own.
 
   `POST /dfe/export-sql` caps its body at 16 KiB, and a Lucene search at 24 KiB
   of its own, so a list of 1,000 addresses saves as a rule.

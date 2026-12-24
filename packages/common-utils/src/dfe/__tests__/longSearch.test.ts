@@ -5,6 +5,7 @@ import { ClickhouseClient } from '@/clickhouse/node';
 import { getMetadata } from '@/core/metadata';
 import { renderWhereExpressionStr } from '@/core/renderChartConfig';
 import { dfeParseLucene } from '@/dfe/longSearch';
+import { substituteVariables } from '@/variables';
 
 const address = (i: number) => `10.${i >> 16}.${(i >> 8) & 255}.${i & 255}`;
 const list = (
@@ -14,8 +15,8 @@ const list = (
 ) => Array.from({ length }, (_, i) => value(i)).join(separator);
 
 /**
- * What a serializer reads from a tree, in the order it reads it. A loop, so a
- * deep tree can be compared too.
+ * What a serializer reads from a tree, in the order it reads it, and where each
+ * value starts. A loop, so a deep tree can be compared too.
  */
 function written(tree: unknown): string[] {
   const out: string[] = [];
@@ -25,7 +26,11 @@ function written(tree: unknown): string[] {
     if (typeof node === 'string') out.push(node);
     if (typeof node !== 'object' || node === null) continue;
     if (!('left' in node)) {
-      out.push(JSON.stringify(node, (k, v) => (/ocation/.test(k) ? null : v)));
+      out.push(
+        JSON.stringify(node, (k, v) =>
+          /ocation/.test(k) ? v?.start.offset : v,
+        ),
+      );
       continue;
     }
     const { left, operator, right, parenthesized, field, start } =
@@ -66,6 +71,9 @@ describe('dfeParseLucene reads a long search as the parser would', () => {
     ['OR in a longer word', list(500, i => `xOR ORx${i} OR" b"`)],
     ['OR beside a bracket or a quote', list(500, i => `(a${i})OR "b"OR c`)],
     ['long groups 8 deep', `${'(a OR '.repeat(8)}${list(N)}${')'.repeat(8)}`],
+    ['no-break spaces', list(N, address, '\u00a0OR\u00a0')],
+    ['OR as the value of a field', list(700, i => `f: OR x${i}`)],
+    ['a group named like a placeholder', `(HDX_GROUP_0) AND (${list(N)})`],
     ['a long run of spaces', `${list(N)}${' '.repeat(5_000)}OR b`],
   ])('%s', (_name, search) => {
     const words = (tree: unknown) =>
@@ -90,10 +98,70 @@ describe('dfeParseLucene reads a long search as the parser would', () => {
     );
   });
 
+  describe('with a variable', () => {
+    const substitute = (search: string) =>
+      substituteVariables(`ServiceName:"$service" AND (${search})`, {
+        variables: [
+          { name: 'service', values: ['api', 'web x'], expression: '' },
+        ],
+        inputLanguage: 'lucene',
+      });
+
+    it('writes the variable out beside 12,000 values', () => {
+      expect(substitute(list(12_000))).toBe(
+        `(ServiceName:"api" OR ServiceName:"web x") AND (${list(12_000)})`,
+      );
+    });
+
+    it('says so when the list is too long', () => {
+      expect(() => substitute(list(20_000, address, ' '))).toThrow(
+        'This search has too many values to read.',
+      );
+    });
+  });
+
   it("keeps the parser's own error", () => {
     expect(() => dfeParseLucene(`${list(1_500)} OR "open`)).toThrow(
       expect.objectContaining({ name: 'SyntaxError' }),
     );
+  });
+});
+
+describe('a malformed search', () => {
+  const message = (parse: (search: string) => unknown, search: string) => {
+    try {
+      parse(search);
+      return 'no error';
+    } catch (error) {
+      return String(error);
+    }
+  };
+
+  it.each([
+    ['an open group', 'a AND (b OR c'],
+    ['a stray bracket', 'a) AND b'],
+    ['an empty group', '(a OR (b AND ()))'],
+    ['an open quote', '(a OR (b AND "c))'],
+    ['a field with no value', 'f:(a OR (b AND g:))'],
+    ['an open range', '(a OR [1 TO )'],
+    ['a boost with no number', 'NOT (a OR (b^))'],
+    ['a mistake before a group', '(a OR ^ (b OR c'],
+    ['a mistake after a group', '(a OR (b)) ^'],
+    ['two mistakes', '(a OR b:c:d (^)'],
+    ['a backslash at the end', '(a OR b\\'],
+  ])("gets the parser's message for %s", (_name, search) => {
+    const expected = message(lucene.parse, search);
+    expect(expected).toMatch(/^SyntaxError: /);
+    expect(message(dfeParseLucene, search)).toBe(expected);
+  });
+
+  it('has each of its groups read alone', () => {
+    const parse = jest.spyOn(lucene, 'parse');
+    message(dfeParseLucene, 'a OR (b OR (c OR (d OR (e ^) f) g) h) i');
+    const read = parse.mock.calls.map(([text]) => text.replace(/\(x\)/g, 'x'));
+    parse.mockRestore();
+    expect(read.filter(text => /\(.*\(/.test(text))).toEqual([]);
+    expect(read.length).toBeLessThan(10);
   });
 });
 
