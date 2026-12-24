@@ -65,6 +65,9 @@ packages/api/src/controllers/team.ts
 # One import and one identifier: connectDB goes through dfeConnect, which
 # rebuilds the client after a primary failover - see docs/fork/what-we-changed.md.
 packages/api/src/models/index.ts
+# One import and one call: the API's listener comes from dfe/tls.ts, which
+# serves TLS when a certificate is set - see docs/fork/what-we-changed.md.
+packages/api/src/server.ts
 packages/api/src/tasks/provisionDashboards/index.ts
 packages/app/.env.development
 packages/app/.storybook/public/mockServiceWorker.js
