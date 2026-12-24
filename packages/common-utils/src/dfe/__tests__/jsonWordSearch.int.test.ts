@@ -151,7 +151,13 @@ describe('plain-word search on a JSON column', () => {
   });
 
   it('runs a list too long for one regex', async () => {
-    expect(await search(pasted(2500))).toEqual([12, 13]);
+    expect(await search(pasted(7000))).toEqual([12, 13]);
+  });
+
+  it("names the server's limit for a list it would not read", async () => {
+    await expect(search(pasted(20_000))).rejects.toThrow(
+      /ClickHouse reads 262,144 at most \(max_query_size\)/,
+    );
   });
 
   it('counts the same rows in a dashboard tile', async () => {

@@ -31,6 +31,7 @@ import SqlString from 'sqlstring';
 
 import { convertCHDataTypeToJSType, JSDataType } from '@/clickhouse';
 import { findJsonExpressions } from '@/core/utils';
+import { dfeCheckFilterLength } from '@/dfe/longSearch';
 
 /** `toString(...)`, the coercion every text-shaped use needs. */
 const STRING_COERCION = 'toString';
@@ -392,6 +393,12 @@ export function dfeRangeField<
     ? { ...field, column: field.columnJSON.number }
     : field;
 }
+
+type TableRef = {
+  databaseName: string;
+  tableName: string;
+  connectionId: string;
+};
 
 /** Structural shape of the metadata reader, so any reader with `getColumns` will do. */
 type ColumnReader = {
@@ -759,6 +766,29 @@ function matchWholeTerms(sql: string, columns: Set<string>): string {
 }
 
 /**
+ * `matchWholeTerms` for a filter fresh from the Lucene serializer.
+ *
+ * `fastifySQL` parses the whole filter next, at about 1 ms a term, and a long
+ * list overflows its stack. Folded first, the list reaches it as a few calls.
+ */
+export async function dfeFoldTerms(
+  condition: string,
+  {
+    metadata,
+    ...table
+  }: {
+    metadata: ColumnReader & Parameters<typeof dfeCheckFilterLength>[1];
+  } & TableRef,
+): Promise<string> {
+  const jsonColumns = await readJsonColumns(metadata, table);
+  const folded = jsonColumns?.length
+    ? matchWholeTerms(condition, new Set(jsonColumns))
+    : condition;
+  await dfeCheckFilterLength(folded, metadata, table.connectionId);
+  return folded;
+}
+
+/**
  * Give an unfielded Lucene term text to read on a native `JSON` column.
  *
  * Every such term renders as `lower(column)`, with `hasToken` or `LIKE`, and
@@ -801,7 +831,7 @@ export function coerceWholeJsonSearch(
 /** The table's native `JSON` column names, or undefined when unreadable. */
 async function readJsonColumns(
   metadata: ColumnReader,
-  table: { databaseName: string; tableName: string; connectionId: string },
+  table: TableRef,
 ): Promise<string[] | undefined> {
   if (!table.databaseName || !table.tableName) return undefined;
   try {
