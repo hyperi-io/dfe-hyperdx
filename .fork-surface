@@ -138,6 +138,9 @@ packages/common-utils/src/core/renderChartConfig.ts
 # dfe/jsonPath.ts, so a native-JSON path gets a left-hand side - see
 # docs/fork/what-we-changed.md.
 packages/common-utils/src/queryParser.ts
+# One import and the parse in the variable rewrite: a list too long to read is
+# an error there, not a filter - see docs/fork/what-we-changed.md.
+packages/common-utils/src/variables.ts
 packages/otel-collector/CHANGELOG.md
 scripts/ci/ratchet-baseline.json
 yarn.lock

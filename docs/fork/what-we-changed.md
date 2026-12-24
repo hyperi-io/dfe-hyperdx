@@ -430,9 +430,9 @@ expects undeclared static-filter keys to persist is skipped by name in
 - `packages/common-utils/src/dfe/jsonPath.ts` - native ClickHouse JSON for
   charts and filters. A JSON sub-path is `Dynamic`, which ClickHouse refuses in
   `IN`, aggregates, `GROUP BY` and `ORDER BY`, so it needs an explicit coercion.
-  All the logic is here. **`core/renderChartConfig.ts` (catalogued)** has five
-  added calls and nothing else - one in `renderWhereExpressionStr`, the function
-  every SQL filter passes through, one in `renderSelectList`'s raw-string early
+  All the logic is here. **`core/renderChartConfig.ts` (catalogued)** has six
+  added calls and nothing else - two in `renderWhereExpressionStr`, the function
+  every SQL filter passes through (`dfeFoldTerms` is described below), one in `renderSelectList`'s raw-string early
   return, which `renderSelect` and `renderGroupBy` BOTH feed, so the SELECT list
   and the GROUP BY key cannot disagree, one on the group-by columns in
   `renderSeriesLimitCte`, so its tuple matches that GROUP BY, one wrapping the
@@ -476,8 +476,23 @@ expects undeclared static-filter keys to persist is skipped by name in
   error for a longer query through `dfe/queryTooLarge.ts`, which says the search
   is too long.
 
+  The generated Lucene parser calls itself once for each value, and so does the
+  SQL parser behind `fastifySQL`, so a list of a few thousand values failed with
+  a stack overflow. `dfe/longSearch.ts` parses a long search 500 values at a time
+  and joins the trees with OR, no deeper than it has to. The serializers write no
+  brackets between OR terms, so the SQL is the same. **`queryParser.ts`
+  (catalogued)** calls it from `parse`. **`variables.ts` (catalogued)** calls it
+  to find a quoted variable, so each value keeps its offset, and a list too long
+  to read is thrown there rather than searched as text. `dfeFoldTerms` runs `matchWholeTerms`
+  before `fastifySQL`, so 7,000 addresses reach that parser as seven calls. It
+  then rejects a filter longer than the server's `max_query_size` and names the
+  limit. At the default 256 KiB that is about 12,500 addresses on a JSON column,
+  and about 1,250 on a String column, where nothing is folded. A long list with
+  no OR between its values is rejected too, since only a list joined by OR can be
+  split.
+
   `POST /dfe/export-sql` caps its body at 16 KiB, and a Lucene search at 24 KiB
-  of its own, so the same list saves as a rule.
+  of its own, so a list of 1,000 addresses saves as a rule.
   `dfe-create-rule-journey.spec.ts` covers that journey.
 
   ORDER BY was left alone until 2026-08-26 and now coerces via

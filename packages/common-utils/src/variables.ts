@@ -6,6 +6,7 @@ import {
   isQuoteEscapedByBackslash,
   splitAndTrimWithBracket,
 } from './core/utils';
+import { dfeParseLucene, TooManyValuesError } from './dfe/longSearch';
 import {
   MacroExpansionError,
   MalformedMacroArgsError,
@@ -854,8 +855,10 @@ function substituteTokensWithLuceneRewrites(
   // Parse the sentinel string into a lucene AST
   let ast: lucene.AST;
   try {
-    ast = lucene.parse(sentinelString);
-  } catch {
+    ast = dfeParseLucene(sentinelString);
+  } catch (error) {
+    // DFE: the text below would hide a list too long to read.
+    if (error instanceof TooManyValuesError) throw error;
     // If the lucene is not valid, fall back to the non-rewrite path
     return tokens.map(token => expandVariableOnly(token, ctx)).join('');
   }

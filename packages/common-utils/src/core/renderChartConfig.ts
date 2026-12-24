@@ -34,6 +34,7 @@ import {
 import {
   dfeCoerceJsonPaths,
   dfeCoerceOrderBy,
+  dfeFoldTerms,
   dfeJsonAggregates,
 } from '@/dfe/jsonPath';
 import { isPromqlChartConfig, isRawSqlChartConfig } from '@/guards';
@@ -1429,7 +1430,14 @@ export async function renderWhereExpressionStr({
       connectionId: connectionId,
     });
     const builder = new SearchQueryBuilder(condition, serializer);
-    _condition = await builder.build();
+    // DFE: a long list is folded, or refused, before fastifySQL walks each term.
+    // See dfe/longSearch.ts.
+    _condition = await dfeFoldTerms(await builder.build(), {
+      metadata,
+      databaseName: from.databaseName,
+      tableName: from.tableName,
+      connectionId,
+    });
   }
 
   // This metadata query is executed in an attempt tp optimize the selects by favoring materialized fields

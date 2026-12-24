@@ -29,6 +29,7 @@ import {
   splitAndTrimWithBracket,
 } from '@/core/utils';
 import { dfeRangeField } from '@/dfe/jsonPath';
+import { dfeParseLucene } from '@/dfe/longSearch';
 import { UseTextIndex } from '@/types';
 
 /** Max number of tokens to pass to hasAllTokens(), which supports up to 64 tokens as of ClickHouse v25.12. */
@@ -104,7 +105,7 @@ export function decodeSpecialTokensToSource(query: string): string {
 }
 
 export function parse(query: string): lucene.AST {
-  return lucene.parse(encodeSpecialTokens(query));
+  return dfeParseLucene(encodeSpecialTokens(query));
 }
 
 /** Escape the LIKE/ILIKE metacharacters `\`, `%` and `_` so a term matches literally */
