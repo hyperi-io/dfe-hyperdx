@@ -206,15 +206,18 @@ const isTimeout = (err: unknown) =>
 
 /**
  * The engine's review headers as body fields, or none for a rule that reached
- * main. The page links the address, so only an https one passes.
+ * main. The page links the address, so it has to be a whole web address. A
+ * site's own Git server may be on http.
  */
 function reviewFields(headers: Headers) {
   if (headers.get('X-DFE-Review-Required') !== 'true') {
     return {};
   }
-  const url = headers.get('X-DFE-PR-Url') ?? '';
-  const isHttps = URL.canParse(url) && new URL(url).protocol === 'https:';
-  return { review_required: true, ...(isHttps ? { pr_url: url } : {}) };
+  const address = headers.get('X-DFE-PR-Url') ?? '';
+  const url = URL.canParse(address) ? new URL(address) : undefined;
+  return url?.protocol === 'https:' || url?.protocol === 'http:'
+    ? { review_required: true, pr_url: url.href }
+    : { review_required: true };
 }
 
 /**
@@ -288,8 +291,8 @@ function forwardToEngine(enginePath: string, label: string, timeoutMs: number) {
         });
       }
 
-      if (engineResp.ok) {
-        payload = Object.assign({}, payload, reviewFields(engineResp.headers));
+      if (engineResp.ok && typeof payload === 'object') {
+        payload = { ...payload, ...reviewFields(engineResp.headers) };
       }
       return res.status(engineResp.status).json(payload);
     } catch (err) {
@@ -319,7 +322,7 @@ function forwardToEngine(enginePath: string, label: string, timeoutMs: number) {
  *   - source?: string
  *
  * Response: the engine's RuleFromHyperdxResponse JSON, including the new rule id,
- * and for a rule held for review, review_required and any https pr_url.
+ * and for a rule held for review, review_required and any pr_url.
  */
 router.post(
   '/create-rule',

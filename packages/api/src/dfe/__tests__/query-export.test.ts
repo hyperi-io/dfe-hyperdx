@@ -200,6 +200,18 @@ describe('POST /dfe/create-rule status mapping', () => {
       'an http address',
       201,
       held('http://git.example.com/7'),
+      { review_required: true, pr_url: 'http://git.example.com/7' },
+    ],
+    [
+      'an address with no slashes, made whole',
+      201,
+      held('https:pull/7'),
+      { review_required: true, pr_url: 'https://pull/7' },
+    ],
+    [
+      'an ftp address',
+      201,
+      held('ftp://git.example.com/7'),
       { review_required: true },
     ],
     [

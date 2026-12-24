@@ -118,9 +118,10 @@ Rules before creating it again.
 Where the deployment sends rules to review, the engine marks its answer with
 `X-DFE-Review-Required`, and with `X-DFE-PR-Url` when it opened a pull request.
 The route passes them on as `review_required` and `pr_url`, without an address
-that isn't https. Such a rule has no page until the review is merged, so the UI
-opens none, and a notice says the rule is waiting and links the pull request.
-Any warning in the answer that the button had not listed shows in a notice too.
+that isn't http or https. Such a rule has no page until the review is merged, so
+the UI opens none, and a notice names the rule and links the pull request. Any
+warning in the answer that the button had not listed shows in a notice too. One
+rule notice shows at a time, and it stays until it is closed.
 
 A search with nothing in it turns the button off without asking the engine. For
 any other, the button first posts the same `rawSql` to `/dfe/validate-rule`,

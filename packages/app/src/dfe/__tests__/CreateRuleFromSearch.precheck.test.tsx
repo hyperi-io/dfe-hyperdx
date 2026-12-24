@@ -20,7 +20,7 @@ import { resetRuleCheck } from '@/dfe/useRuleCheck';
 
 jest.mock('@/api', () => ({ hdxServer: jest.fn() }));
 jest.mock('@mantine/notifications', () => ({
-  notifications: { show: jest.fn() },
+  notifications: { show: jest.fn(), hide: jest.fn() },
 }));
 jest.mock('@/config', () => ({ DFE_UI_BASE_URL: 'http://dfe-ui.test' }));
 const hdxServerMock = hdxServer as unknown as jest.Mock;
@@ -420,7 +420,7 @@ describe('Create Rule pre-check', () => {
 
   const PR = 'https://git.example.com/deploy/pull/7';
   const OPENED = [['http://dfe-ui.test/rules/r1', '_blank']];
-  const HELD_TITLE = 'Your rule is waiting for review';
+  const HELD_TITLE = 'r1 is waiting for review';
   const HELD_TEXT = 'It appears there once a reviewer accepts it.';
   it.each([
     ['a landed rule', {}, OPENED, [], [], null],
@@ -429,7 +429,7 @@ describe('Create Rule pre-check', () => {
       'a warning not listed before',
       { warnings: [LOOSE, 'Matched 9,000 events.'] },
       OPENED,
-      ['Check this rule'],
+      ['Check this rule: r1'],
       ['Matched 9,000 events.'],
       null,
     ],
