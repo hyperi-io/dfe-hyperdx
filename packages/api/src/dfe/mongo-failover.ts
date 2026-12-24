@@ -1,7 +1,7 @@
 /**
  * One MongoClient per process, rebuilt when a failover leaves its pool on the
- * demoted primary. DocumentDB's gateway there refuses writes with code 50, and
- * the driver keeps its pool for that code, so writes fail until a restart.
+ * demoted primary. DocumentDB's gateway there holds a write and then refuses it
+ * with code 50, and the driver keeps its pool for both, so writes fail.
  */
 import type MongoStore from 'connect-mongo';
 import mongoose, { type ConnectOptions, type Mongoose } from 'mongoose';
@@ -24,6 +24,10 @@ const EXCEEDED_TIME_LIMIT = 50;
 // NotWritablePrimary, NotPrimaryNoSecondaryOk, LegacyNotPrimary,
 // NotPrimaryOrSecondary, PrimarySteppedDown, InterruptedDueToReplStateChange
 const NOT_PRIMARY_CODES = new Set([10107, 13435, 10058, 13436, 189, 11602]);
+// The demoted gateway holds a write for about 2 minutes before its refusal, so
+// the socket times out first. A `socketTimeoutMS` in MONGO_URI replaces this.
+const SOCKET_TIMEOUT_MS = 10_000;
+const WRITE_COMMANDS = new Set(['insert', 'update', 'delete', 'findAndModify']);
 
 const failoverResets = getCounter('hyperdx.mongodb.failover_resets', {
   description:
@@ -46,6 +50,15 @@ export function isFailoverError(error: unknown): error is { code: number } {
     code === EXCEEDED_TIME_LIMIT &&
     typeof text === 'string' &&
     /primary/i.test(text)
+  );
+}
+
+/** Whether a write got no answer from the server within the socket timeout. */
+export function isWriteTimeout(error: unknown, command: string): boolean {
+  return (
+    WRITE_COMMANDS.has(command) &&
+    error instanceof Error &&
+    error.name === 'MongoNetworkTimeoutError'
   );
 }
 
@@ -94,14 +107,16 @@ export function watchForFailover(
   let lastRebuiltAt = -Infinity;
 
   const trigger = (error: unknown, command: string) => {
-    if (!isFailoverError(error)) return;
+    let code: string;
+    if (isFailoverError(error)) code = String(error.code);
+    else if (isWriteTimeout(error, command)) code = 'timeout';
+    else return;
     if (rebuilding || Date.now() - lastRebuiltAt < minIntervalMs) return;
     rebuilding = true;
-    const code = String(error.code);
     failoverResets.add(1, { code });
     logger.warn(
       { code, command },
-      'MongoDB refused a command as a demoted primary, rebuilding the client',
+      'MongoDB write refused or unanswered, rebuilding the client',
     );
     void rebuild(client, options).finally(() => {
       rebuilding = false;
@@ -128,7 +143,11 @@ export async function dfeConnect(
   uri: string,
   options?: ConnectOptions,
 ): Promise<Mongoose> {
+  const socketTimeout = /[?&]socketTimeoutMS=/i.test(uri)
+    ? {}
+    : { socketTimeoutMS: SOCKET_TIMEOUT_MS };
   const connected = await mongoose.connect(uri, {
+    ...socketTimeout,
     ...options,
     monitorCommands: true,
   });
