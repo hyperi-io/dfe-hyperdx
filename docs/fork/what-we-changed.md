@@ -153,7 +153,9 @@ that code, so writes failed until the pod restarted. Now the first command
 refused with code 50 naming a primary, or with a not-primary code, closes and
 reconnects the same `MongoClient` and counts `hyperdx.mongodb.failover_resets`.
 One rebuild runs at a time, at most once every 5 seconds, and its connect
-retries until it succeeds.
+retries until it succeeds. `/metrics` has the rebuild count as
+`hyperdx_mongodb_failover_resets_total`, and `hyperdx_api_errors_total` beside
+it, whether or not self-telemetry is on.
 
 Code 50 counts only when its message names a primary, because a maxTimeMS expiry
 carries it too. `connect-mongo` reads and writes through mongoose's collections

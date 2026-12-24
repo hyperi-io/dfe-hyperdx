@@ -25,7 +25,9 @@ import { isReady, livez, readyz, setReady } from '@/dfe/observability/health';
 import {
   cgroupBytes,
   cgroupCpuSeconds,
+  countApiError,
   metricsHandler,
+  mongoFailoverResets,
 } from '@/dfe/observability/metrics';
 
 function appWith(path: string, handler: express.RequestHandler) {
@@ -162,5 +164,28 @@ describe('cgroup readers', () => {
     { files: () => [missing], expected: undefined, when: 'no file exists' },
   ])('cgroupBytes reads $expected when $when', ({ expected, files }) => {
     expect(cgroupBytes(files())).toBe(expected);
+  });
+});
+
+describe('counters an operator reads with self-telemetry off', () => {
+  const app = express();
+  app.get('/metrics', metricsHandler);
+  app.get('/broken', (_req, _res, next) => next(new Error('broken')));
+  app.use(countApiError);
+  const answer: express.ErrorRequestHandler = (_err, _req, res, _next) => {
+    res.sendStatus(500);
+  };
+  app.use(answer);
+
+  test('counts a failover rebuild and a handled error on /metrics', async () => {
+    mongoFailoverResets.inc({ code: '50' });
+    await request(app).get('/broken').expect(500);
+
+    const { text } = await request(app).get('/metrics');
+
+    expect(text).toContain(
+      'hyperdx_mongodb_failover_resets_total{code="50"} 1',
+    );
+    expect(text).toContain('hyperdx_api_errors_total{status_code="500"} 1');
   });
 });

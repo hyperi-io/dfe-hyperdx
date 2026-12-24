@@ -6,6 +6,7 @@
 import type MongoStore from 'connect-mongo';
 import mongoose, { type ConnectOptions, type Mongoose } from 'mongoose';
 
+import { mongoFailoverResets } from '@/dfe/observability/metrics';
 import { getCounter } from '@/utils/instrumentation';
 import logger from '@/utils/logger';
 
@@ -99,6 +100,7 @@ export function watchForFailover(
     rebuilding = true;
     const code = String(error.code);
     failoverResets.add(1, { code });
+    mongoFailoverResets.inc({ code });
     logger.warn(
       { code, command },
       'MongoDB refused a command as a demoted primary, rebuilding the client',

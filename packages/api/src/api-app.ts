@@ -18,6 +18,7 @@ import { dropClientCredentials } from './dfe/middleware/clickhouse-proxy-credent
 import { blockProvisionedWrites } from './dfe/middleware/provisioned-lockdown';
 import { dfeShareMongoClient } from './dfe/mongo-failover';
 import { mountObservability } from './dfe/observability';
+import { countApiError } from './dfe/observability/metrics';
 import dfeSourcesRouter from './dfe/routers/dfe-sources';
 import queryExportRouter from './dfe/routers/query-export';
 import shippedDashboardsRouter from './dfe/routers/shipped-dashboards';
@@ -270,6 +271,7 @@ if (
 app.use('/api/v2', requireServicePrincipal, externalRoutersV2);
 
 // error handling
+app.use(countApiError);
 app.use(appErrorHandler);
 
 export default app;

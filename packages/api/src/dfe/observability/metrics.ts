@@ -13,8 +13,8 @@
 
 import { readFileSync } from 'node:fs';
 
-import type { Request, Response } from 'express';
-import { collectDefaultMetrics, Gauge, Registry } from 'prom-client';
+import type { NextFunction, Request, Response } from 'express';
+import { collectDefaultMetrics, Counter, Gauge, Registry } from 'prom-client';
 
 // The cgroup v2 file first, then v1, as scalo reads them
 const MEMORY_USAGE_FILES = [
@@ -78,6 +78,32 @@ function cgroupGauge(
   });
 }
 
+// Counted here as well as through OTel, which counts nothing until self-telemetry
+// is configured
+export const mongoFailoverResets = new Counter({
+  name: 'hyperdx_mongodb_failover_resets_total',
+  help: 'MongoDB client rebuilds after a failover, by the error code that caused one',
+  labelNames: ['code'],
+  registers: [],
+});
+const apiErrors = new Counter({
+  name: 'hyperdx_api_errors_total',
+  help: 'Errors that reached the API error handler, by response status',
+  labelNames: ['status_code'],
+  registers: [],
+});
+
+/** Count an error on its way to the handler that answers it. */
+export function countApiError(
+  err: { statusCode?: number },
+  _req: Request,
+  _res: Response,
+  next: NextFunction,
+): void {
+  apiErrors.inc({ status_code: String(err.statusCode ?? 500) });
+  next(err);
+}
+
 // One registry per process. The default collector must only ever be registered
 // once -- prom-client throws on a duplicate metric name, which would turn
 // /metrics into a 500 on a second build.
@@ -86,6 +112,8 @@ let registry: Registry | undefined;
 function buildRegistry(): Registry {
   const reg = new Registry();
   collectDefaultMetrics({ register: reg });
+  reg.registerMetric(mongoFailoverResets);
+  reg.registerMetric(apiErrors);
 
   // A gauge as scalo exports it, counting every node process in the container as the memory gauges do
   reg.removeSingleMetric('process_cpu_seconds_total');
