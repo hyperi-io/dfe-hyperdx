@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useState } from 'react';
+import { env } from 'next-runtime-env';
 import {
   isLogSource,
   isTraceSource,
@@ -12,7 +13,6 @@ import {
 import { Button, Modal, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconArrowLeft } from '@tabler/icons-react';
-import { env } from 'next-runtime-env';
 
 import { DFE_UI_BASE_URL, IS_PROMQL_ENABLED } from '@/config';
 import { fetchPrometheusHttpApiSupport, useConnections } from '@/connection';
