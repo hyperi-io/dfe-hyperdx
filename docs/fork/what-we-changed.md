@@ -458,13 +458,15 @@ expects undeclared static-filter keys to persist is skipped by name in
   Upstream renders a term with separators as a `hasToken` for each word and a
   `LIKE` over the whole term, with nothing tying the two together, so
   `198.51.100.10` matched an event holding `198.51.100.105` and a separate `10`.
-  `matchWholeTerms` renders it as one `match` with a word edge at each end. A
-  list of plain terms joined by OR becomes one sorted alternation for each 1,000
-  terms. ClickHouse walks a filter once per skip index, so 1,000 separate terms
-  on a table with hundreds of them outlasted the query timeout. A term beside an
-  AND or a NOT stays out of the list, because the serializer writes
-  `A AND B OR C` with no brackets. String columns, sub-paths and wildcards render
-  as they did.
+  `matchWholeTerms` renders it as one `match` with a word edge at each end that is
+  a letter or digit. A list of plain terms joined by OR becomes one sorted
+  alternation for each 1,000 terms that need the same edges, since mixing them in
+  one regex is several times slower. ClickHouse walks a filter once per skip
+  index, so 1,000 separate terms on a table with hundreds of them outlasted the
+  query timeout. A term beside an AND or a NOT stays out of the list, because the
+  serializer writes `A AND B OR C` with no brackets. String columns, sub-paths and
+  wildcards render as they did. A column with a text or `tokens()` index still
+  takes upstream's own search form, so terms there match as before.
 
   The column's text is about 250 bytes, so a filter that reads it more than once
   reads it by the alias `dfe_text_<column>`, defined once per filter.

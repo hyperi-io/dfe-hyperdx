@@ -728,12 +728,12 @@ describe('plain terms on a JSON column match whole values', () => {
     [
       'a term that ends on punctuation',
       '"/path/to"',
-      `((match(TEXT, lower('/path/to${end}'))))`,
+      `((match(TEXT, lower('(/path/to)${end}'))))`,
     ],
     [
       'a list where some terms end on punctuation',
       '"to/" OR a.b OR "/to/"',
-      String.raw`((match(TEXT, lower('${whole(String.raw`a\\.b`)}|/to/|${start}to/'))))`,
+      String.raw`((match(TEXT, lower('${whole(String.raw`a\\.b`)}')) OR match(TEXT, lower('${start}(to/)')) OR match(TEXT, lower('(/to/)'))))`,
     ],
     [
       'regex characters',
@@ -833,6 +833,27 @@ describe('plain terms on a JSON column match whole values', () => {
   ])('leaves SQL written by hand that asks for %s', (_name, sql) => {
     expect(coerceWholeJsonSearch(sql, ['_json'])).not.toContain('match(');
   });
+
+  // RE2 times out on a long list where each term carries its own word edges.
+  const HOSTS = Array.from({ length: 400 }, (_, i) => `h${1000 + i}.x`);
+  const listed = (before: string, after: string) =>
+    HOSTS.map(host => `${before}${host.replace('.', '\\\\.')}${after}`).join(
+      '|',
+    );
+  it.each([
+    ['both ends', '', '', `${start}(${listed('', '')})${end}`],
+    ['the start only', '', '/', `${start}(${listed('', '/')})`],
+    ['the end only', '@', '', `(${listed('@', '')})${end}`],
+    ['neither end', '/', '/', `(${listed('/', '/')})`],
+  ])(
+    'writes one set of edges for a long list with a word at %s',
+    async (_name, before, after, pattern) => {
+      const search = HOSTS.map(host => `"${before}${host}${after}"`);
+      expect(
+        coerceWholeJsonSearch(await lucene(search.join(' OR ')), ['_json']),
+      ).toBe(once(`((match(TEXT, lower('${pattern}'))))`));
+    },
+  );
 
   it('splits a list too long for one regex, in one bracket', async () => {
     const terms = Array.from({ length: 1001 }, (_, i) => `h${10_000 + i}.x`);

@@ -112,8 +112,8 @@ engine did not accept the session.
 
 The engine previews the volume of a rule it creates, so the create call waits
 `DFE_ENGINE_CREATE_TIMEOUT_MS`, longer than that preview may run. Past it the
-route answers 504, and the page says the rule may have been saved and that
-creating it again is safe.
+route answers 504, and the page says the rule may have been saved and to check
+Rules before creating it again.
 
 A search with nothing in it turns the button off without asking the engine. For
 any other, the button first posts the same `rawSql` to `/dfe/validate-rule`,

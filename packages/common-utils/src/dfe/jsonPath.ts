@@ -698,23 +698,33 @@ function orRuns(sql: string, terms: PlainTerm[]): PlainTerm[][] {
   return runs;
 }
 
-/** One pattern matching any of `terms`, each as a whole value. */
-function wholeTermsRegex(terms: string[]): string {
+/**
+ * The patterns that between them match any of `terms`, each as a whole value.
+ *
+ * An end on punctuation takes no word edge. Terms that need the same edges share
+ * one pair in a pattern of their own, because a list where each term carries its
+ * edges, or that mixes the kinds, outgrows RE2's memory much sooner.
+ */
+function wholeTermRegexes(terms: string[]): string[] {
   const isWordCharacter = (char = '') => /[0-9A-Za-z\u0080-\uffff]/.test(char);
-  const starts = (term: string) => isWordCharacter(term.at(0));
-  const ends = (term: string) => isWordCharacter(term.at(-1));
-
-  const bounded = terms.filter(term => starts(term) && ends(term));
-  const others = terms.filter(term => !(starts(term) && ends(term)));
+  const patterns = (start: boolean, end: boolean) =>
+    chunk(
+      terms.filter(
+        term =>
+          isWordCharacter(term.at(0)) === start &&
+          isWordCharacter(term.at(-1)) === end,
+      ),
+      MAX_TERMS_PER_REGEX,
+    ).map(
+      part =>
+        `${start ? WORD_START : ''}(${part.map(escapeRegex).join('|')})${end ? WORD_END : ''}`,
+    );
   return [
-    ...(bounded.length > 0
-      ? [`${WORD_START}(${bounded.map(escapeRegex).join('|')})${WORD_END}`]
-      : []),
-    ...others.map(
-      term =>
-        `${starts(term) ? WORD_START : ''}${escapeRegex(term)}${ends(term) ? WORD_END : ''}`,
-    ),
-  ].join('|');
+    ...patterns(true, true),
+    ...patterns(true, false),
+    ...patterns(false, true),
+    ...patterns(false, false),
+  ];
 }
 
 /**
@@ -738,9 +748,9 @@ function matchWholeTerms(sql: string, columns: Set<string>): string {
 
     // RE2 merges neighbours that start the same, so a sorted list needs fewer states.
     const texts = [...new Set(run.map(term => term.text))].sort();
-    const matches = chunk(texts, MAX_TERMS_PER_REGEX).map(
-      part =>
-        `match(lower(${first.column}), lower(${SqlString.escape(wholeTermsRegex(part))}))`,
+    const matches = wholeTermRegexes(texts).map(
+      pattern =>
+        `match(lower(${first.column}), lower(${SqlString.escape(pattern)}))`,
     );
     out += sql.slice(copied, first.from) + `(${matches.join(' OR ')})`;
     copied = last.to;

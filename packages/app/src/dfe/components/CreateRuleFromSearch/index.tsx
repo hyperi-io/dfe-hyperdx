@@ -179,7 +179,7 @@ export function CreateRuleFromSearch({
           color: 'yellow',
           title: 'The rule may have been saved',
           message:
-            'The DFE engine took too long to answer. Check Rules, or create it again, which is safe and makes no second copy.',
+            'The DFE engine took too long to answer. Check Rules before you create it again.',
           autoClose: 15000,
         });
       } else {

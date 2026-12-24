@@ -389,7 +389,11 @@ describe('Create Rule pre-check', () => {
   });
 
   it.each([
-    [504, 'The rule may have been saved', 'create it again, which is safe'],
+    [
+      504,
+      'The rule may have been saved',
+      'Check Rules before you create it again',
+    ],
     [500, 'Failed to create rule', 'http error'],
   ])(
     'says what a %s from the create call means',
