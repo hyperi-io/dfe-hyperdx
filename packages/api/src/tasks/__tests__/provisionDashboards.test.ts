@@ -21,6 +21,7 @@ jest.mock('@/utils/logger', () => ({
 
 import type { DashboardWithoutId } from '@hyperdx/common-utils/dist/types';
 
+import { makeDocument } from '@/dfe/__tests__/doubles';
 import { resolveDashboardRefs } from '@/tasks/provisionDashboards';
 import logger from '@/utils/logger';
 
@@ -35,7 +36,7 @@ function dashboard(
   tileConfigs: Record<string, unknown>[],
   filters?: Record<string, unknown>[],
 ): DashboardWithoutId {
-  return {
+  return makeDocument<DashboardWithoutId>({
     name: 'Test',
     tags: [],
     tiles: tileConfigs.map((config, i) => ({
@@ -47,11 +48,11 @@ function dashboard(
       config,
     })),
     ...(filters ? { filters } : {}),
-  } as unknown as DashboardWithoutId;
+  });
 }
 
 function sourceOf(resolved: DashboardWithoutId | undefined, index = 0) {
-  const config = resolved?.tiles[index]?.config as
+  const config = resolved?.tiles.at(index)?.config as
     | { source?: string }
     | undefined;
   return config?.source;
@@ -95,10 +96,10 @@ describe('resolveDashboardRefs', () => {
       CONNECTIONS,
     );
 
-    expect(
-      (resolved?.tiles[0]?.config as { connection?: string } | undefined)
-        ?.connection,
-    ).toBe('507f1f77bcf86cd799439021');
+    expect(resolved?.tiles[0]?.config).toHaveProperty(
+      'connection',
+      '507f1f77bcf86cd799439021',
+    );
   });
 
   test('every tile is resolved, not just the first', () => {
@@ -119,10 +120,10 @@ describe('resolveDashboardRefs', () => {
       CONNECTIONS,
     );
 
-    expect(
-      (resolved?.filters?.[0] as unknown as { source: string } | undefined)
-        ?.source,
-    ).toBe('507f1f77bcf86cd799439012');
+    expect(resolved?.filters?.[0]).toHaveProperty(
+      'source',
+      '507f1f77bcf86cd799439012',
+    );
   });
 
   test('the input is not mutated', () => {

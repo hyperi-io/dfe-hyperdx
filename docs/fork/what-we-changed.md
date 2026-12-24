@@ -153,9 +153,11 @@ that code, so writes failed until the pod restarted. Now the first command
 refused with code 50 naming a primary, or with a not-primary code, closes and
 reconnects the same `MongoClient` and counts `hyperdx.mongodb.failover_resets`.
 One rebuild runs at a time, at most once every 5 seconds, and its connect
-retries until it succeeds. `/metrics` has the rebuild count as
-`hyperdx_mongodb_failover_resets_total`, and `hyperdx_api_errors_total` beside
-it, whether or not self-telemetry is on.
+retries until it succeeds. The demoted gateway holds a write for about 2 minutes
+before that refusal, so the client has a 10 s socket timeout and rebuilds on a
+write that reaches it too. A `socketTimeoutMS` in `MONGO_URI` replaces the 10 s.
+`/metrics` has the rebuild count as `hyperdx_mongodb_failover_resets_total`, and
+`hyperdx_api_errors_total` beside it, whether or not self-telemetry is on.
 
 Code 50 counts only when its message names a primary, because a maxTimeMS expiry
 carries it too. `connect-mongo` reads and writes through mongoose's collections
@@ -749,6 +751,10 @@ The app and the API serve plain HTTP unless both `HYPERDX_TLS_CERT_PATH` and `HY
 - `Dockerfile` - the health check uses the loopback port when TLS is on
 
 With TLS on, the API also takes plain HTTP on `127.0.0.1:8001` (`HYPERDX_API_LOOPBACK_PORT`) for the app's `/api` proxy and the health check. The OpAMP port stays plain HTTP. Set `FRONTEND_URL` to an `https://` URL, because the default is `http://`.
+
+## Container stop
+
+- `docker/hyperdx/entry.prod.sh` (in place) - `exec` on the `concurrently` line. Without it the shell stays PID 1 and drops SIGTERM, so `docker stop` and a pod delete kill the services after the grace period.
 
 ## Branding and frontend
 

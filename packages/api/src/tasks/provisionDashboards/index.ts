@@ -117,33 +117,33 @@ export function resolveDashboardRefs(
   const resolved = structuredClone(dashboard);
   let unresolved: string | undefined;
 
-  const rewrite = (
-    holder: { source?: string; connection?: string },
+  // The id a name or an id stands for, or the reference as written.
+  const idFor = (
+    ref: string,
     key: 'source' | 'connection',
     refs: NamedRef[],
   ) => {
-    const ref = holder[key];
-    if (!ref) {
-      return;
-    }
     const id = resolveRef(ref, refs);
     if (!id) {
       unresolved ??= `${key}:${ref}`;
-      return;
     }
-    holder[key] = id;
+    return id || ref;
   };
 
   for (const tile of resolved.tiles) {
     const config = tile.config as { source?: string; connection?: string };
-    rewrite(config, 'source', sources);
-    rewrite(config, 'connection', connections);
+    if (config.source) {
+      config.source = idFor(config.source, 'source', sources);
+    }
+    if (config.connection) {
+      config.connection = idFor(config.connection, 'connection', connections);
+    }
   }
 
   for (const filter of resolved.filters ?? []) {
     // A static-list filter carries its values inline and names no source.
-    if ('source' in filter) {
-      rewrite(filter, 'source', sources);
+    if ('source' in filter && filter.source) {
+      filter.source = idFor(filter.source, 'source', sources);
     }
   }
 

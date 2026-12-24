@@ -22,13 +22,14 @@ export const DEMOTED_REPLY = {
   errmsg: 'Exceeded time limit while waiting for a new primary to be elected',
 };
 
-export type Refusal = 'reply' | 'writeErrors';
+export type Refusal = 'reply' | 'writeErrors' | 'silence';
 
 export type FakeMongo = {
   uri: string;
   /**
    * Leave every open connection on a primary that has stepped down, refusing
-   * a write as the whole reply or, per document, in its `writeErrors`.
+   * a write as the whole reply or, per document, in its `writeErrors`, or
+   * never answering it.
    */
   demote(refusal?: Refusal): void;
   /** Drop new connections, as a service with no ready endpoint does. */
@@ -99,6 +100,8 @@ function reply(socket: net.Socket, msg: Buffer, refusal?: Refusal): void {
     // The driver sends the command as one kind-0 section after the flags
     const cmd = readDocument(msg, 21);
     if (msg.readUInt32LE(16) & MORE_TO_COME) return;
+    const [name = ''] = Object.keys(cmd);
+    if (refusal === 'silence' && WRITES.has(name)) return;
     const doc = BSON.serialize(answer(cmd, refusal));
     socket.write(
       frame(OP_MSG, requestId, Buffer.concat([Buffer.alloc(5), doc])),

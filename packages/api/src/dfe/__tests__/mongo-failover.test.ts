@@ -19,6 +19,7 @@ import {
 import {
   dfeShareMongoClient,
   isFailoverError,
+  isWriteTimeout,
   watchForFailover,
 } from '@/dfe/mongo-failover';
 import { connectDB } from '@/models';
@@ -79,6 +80,22 @@ describe('isFailoverError', () => {
   });
 });
 
+describe('isWriteTimeout', () => {
+  const timeout = Object.assign(new Error('timed out'), {
+    name: 'MongoNetworkTimeoutError',
+  });
+
+  test.each([
+    ['an insert', 'insert', timeout, true],
+    ['a findAndModify', 'findAndModify', timeout, true],
+    ['a read, which may only be slow', 'find', timeout, false],
+    ['a write reset by the network', 'update', new Error('reset'), false],
+    ['no error', 'delete', undefined, false],
+  ])('%s', (_case, command, error, expected) => {
+    expect(isWriteTimeout(error, command)).toBe(expected);
+  });
+});
+
 describe('a primary failover', () => {
   let fake: FakeMongo;
   let setSession: (sid: string) => Promise<void>;
@@ -133,6 +150,42 @@ describe('a primary failover', () => {
     });
     await expect(setSession('after')).resolves.toBeUndefined();
     expect(rebuilds).toBe(1);
+  });
+
+  test('a write the demoted primary never answers times out and rebuilds the client', async () => {
+    await mongoose.disconnect();
+    await connectDB({ serverSelectionTimeoutMS: 2000, socketTimeoutMS: 500 });
+    const client = mongoose.connection.getClient();
+    const notes = mongoose.connection.db.collection('notes');
+    await notes.insertOne({ n: 1 });
+
+    fake.demote('silence');
+    let rebuilds = 0;
+    client.on('open', () => rebuilds++);
+    const rebuilt = once(client, 'open');
+    await expect(notes.insertOne({ n: 2 })).rejects.toMatchObject({
+      name: 'MongoNetworkTimeoutError',
+    });
+
+    await within(rebuilt, 3000);
+    expect(rebuilds).toBe(1);
+    await expect(notes.insertOne({ n: 3 })).resolves.toMatchObject({
+      acknowledged: true,
+    });
+  });
+
+  test.each([
+    ['gives writes 10 s on the socket by default', '', 10_000],
+    ['takes the timeout MONGO_URI names', '?socketTimeoutMS=3000', 3000],
+  ])('%s', async (_case, query, expected) => {
+    const base = mongo.uri;
+    mongo.uri = `${base}${query}`;
+    await mongoose.disconnect();
+    await connectDB({ serverSelectionTimeoutMS: 2000 });
+    mongo.uri = base;
+
+    const { options } = mongoose.connection.getClient();
+    expect(options.socketTimeoutMS).toBe(expected);
   });
 
   test('the session store follows mongoose to the client a reconnect opens', async () => {

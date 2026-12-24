@@ -18,13 +18,10 @@ import type { NextFunction, Request, Response } from 'express';
 
 import { isDfeEnabled } from '@/dfe/config';
 
-declare global {
-  // eslint-disable-next-line @typescript-eslint/no-namespace
-  namespace Express {
-    interface Request {
-      // The engine's `hyperdx_role` for the session, else the token's `role` claim.
-      dfeRole?: string;
-    }
+declare module 'express-serve-static-core' {
+  interface Request {
+    // The engine's `hyperdx_role` for the session, else the token's `role` claim.
+    dfeRole?: string;
   }
 }
 

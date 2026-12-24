@@ -1,3 +1,4 @@
+/* eslint-disable security/detect-non-literal-fs-filename -- files in a temp dir */
 import { execFileSync } from 'child_process';
 import { X509Certificate } from 'crypto';
 import fs from 'fs';
