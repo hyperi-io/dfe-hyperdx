@@ -51,9 +51,7 @@ export function dropClientCredentials(
 ) {
   if (isDfeEnabled) {
     for (const name of CLIENT_CREDENTIAL_HEADERS) {
-      /* eslint-disable-next-line security/detect-object-injection --
-       * every name is a constant from the list above */
-      delete req.headers[name];
+      Reflect.deleteProperty(req.headers, name);
     }
     // The proxy rewrites and forwards req.url, the path below this mount.
     req.url = withoutCredentialParams(req.url);
