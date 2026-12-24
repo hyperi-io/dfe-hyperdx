@@ -219,7 +219,10 @@ from anyone but the engine's service identity is saved without its tiles'
 `config.alert` (`dfe/middleware/engine-alerts.ts`, one mount argument in
 **`api-app.ts`**), and the alert checker evaluates nothing (one early return in
 **`tasks/checkAlerts/index.ts`**). `dfe/__tests__/engine-alerts.test.ts` and
-`engine-alerts.int.test.ts` cover both.
+`engine-alerts.int.test.ts` cover both. The console's chart editor offers no
+new alert while the embed has `alerts` off (one import and one condition in
+**`EditTimeChartForm.tsx`**), and `jest.dfe.setup-after-env.js` turns it on for
+upstream's editor suite alone.
 
 **Admin surfaces are engine-only (`dfe/middleware/admin-lockdown.ts`).** HyperDX
 is embedded-only, so a human uses it for search, saved searches, dashboards and

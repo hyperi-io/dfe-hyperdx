@@ -2,10 +2,6 @@
  * Through the real app and a real store (`yarn ci:int`): a member's dashboard is
  * saved and the alert on its tile is not. The engine is the only stub.
  */
-/* eslint-disable @typescript-eslint/no-unsafe-type-assertion --
- * Reading jest.Mock off the global fetch asserts a narrower type than the real one.
- */
-
 jest.mock('@/dfe/config', () => ({
   __esModule: true,
   ...jest.requireActual('@/dfe/config'),
@@ -44,12 +40,8 @@ const MEMBER = 'member@example.test';
 
 let token: string;
 
-const answer = (body: unknown, status = 200) => ({
-  ok: status < 400,
-  status,
-  json: async () => body,
-  text: async () => JSON.stringify(body),
-});
+const answer = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status });
 
 const member = () => ({ Authorization: `Bearer ${token}` });
 
@@ -88,7 +80,8 @@ describe('a member saves a dashboard with an alert on a tile', () => {
   beforeEach(() => {
     clearEngineSessionCache();
     clearTeamSeedCache();
-    (global.fetch as jest.Mock).mockImplementation(async (url: string) => {
+    jest.mocked(global.fetch).mockImplementation(async input => {
+      const url = String(input);
       if (url === `${ISSUER}/api/v1/auth/me`) {
         return answer({
           user_id: MEMBER,
