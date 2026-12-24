@@ -491,6 +491,11 @@ expects undeclared static-filter keys to persist is skipped by name in
   no OR between its values is rejected too, since only a list joined by OR can be
   split.
 
+  `dfeParseLucene` also reads each bracketed group once, from the inside out,
+  before it parses the whole search, so a malformed search is reported quickly.
+  The message is the parser's own. Past 4,000 characters the characters it says
+  it expected can differ, because the search is read in pieces.
+
   `POST /dfe/export-sql` caps its body at 16 KiB, and a Lucene search at 24 KiB
   of its own, so a list of 1,000 addresses saves as a rule.
   `dfe-create-rule-journey.spec.ts` covers that journey.

@@ -17,7 +17,7 @@ const MAX_LEVEL = 5;
 // An escaped character, white space, a word, a quote or a bracket. No two can
 // start on the same character, so a search is read once however it is written.
 // Only the parser's white space counts: a no-break space is part of its word.
-const PARTS = /\\.|[ \t\r\n\f]+|[^ \t\r\n\f"\\()]+|["()]/gs;
+const PARTS = /\\.?|[ \t\r\n\f]+|[^ \t\r\n\f"\\()]+|["()]/gs;
 const SPACE = /^[ \t\r\n\f]/;
 
 const OR = /^(?:OR|\|\|)$/;
@@ -154,11 +154,62 @@ export class TooManyValuesError extends Error {
   }
 }
 
+const read = (query: string) =>
+  query.length < LONG_GROUP_CHARS ? lucene.parse(query) : parseInPieces(query);
+
+/** The parser's error for `text`, if it can't read it. */
+function errorIn(text: string): unknown {
+  try {
+    read(text);
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+}
+
+/**
+ * Throw the parser's own error for a search that holds a group it can't read.
+ *
+ * Each group is read once, from the inside out, with `(x)` standing for a group
+ * already read, so a malformed search is reported quickly.
+ */
+function checkGroups(query: string): void {
+  // The text in front of each open group, outermost first, and the text of the
+  // group being read.
+  const outer: string[] = [];
+  let text = '';
+  let quoted = false;
+
+  // The parser reports the first mistake, which can be in front of the group
+  // that failed, so each outer group is read as if that group were good. `own`
+  // is the failed group's error, kept because a second read can succeed.
+  const fail = (own: unknown) => {
+    const closed = outer.map((before, i) => before + (i === 0 ? 'x)' : 'x))'));
+    throw closed.map(errorIn).find(Boolean) ?? own;
+  };
+
+  for (const [part] of query.matchAll(PARTS)) {
+    text += part;
+    if (part === '"') quoted = !quoted;
+    else if (quoted) continue;
+    else if (part === '(') {
+      outer.push(text);
+      text = '(';
+    } else if (part === ')') {
+      const error = errorIn(text);
+      if (outer.length === 0 || error) return fail(error);
+      text = `${outer.pop() ?? ''}x)`;
+    }
+  }
+  const error = errorIn(text);
+  if (outer.length > 0 || error) fail(error);
+}
+
 /** `lucene.parse`, for a list of any length joined by OR. */
 export function dfeParseLucene(query: string): lucene.AST {
-  if (query.length < LONG_GROUP_CHARS) return lucene.parse(query);
   try {
-    return parseInPieces(query);
+    if (query.includes('(')) checkGroups(query);
+    return read(query);
   } catch (error) {
     throw error instanceof RangeError ? new TooManyValuesError() : error;
   }

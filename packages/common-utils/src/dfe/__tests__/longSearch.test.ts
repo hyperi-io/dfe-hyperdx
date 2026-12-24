@@ -127,6 +127,59 @@ describe('dfeParseLucene reads a long search as the parser would', () => {
   });
 });
 
+describe('a malformed search', () => {
+  const message = (parse: (search: string) => unknown, search: string) => {
+    try {
+      parse(search);
+      return 'no error';
+    } catch (error) {
+      return String(error);
+    }
+  };
+
+  it.each([
+    ['an open group', 'a AND (b OR c'],
+    ['a stray bracket', 'a) AND b'],
+    ['an empty group', '(a OR (b AND ()))'],
+    ['an open quote', '(a OR (b AND "c))'],
+    ['a field with no value', 'f:(a OR (b AND g:))'],
+    ['an open range', '(a OR [1 TO )'],
+    ['a boost with no number', 'NOT (a OR (b^))'],
+    ['a mistake before a group', '(a OR ^ (b OR c'],
+    ['a mistake after a group', '(a OR (b)) ^'],
+    ['two mistakes', '(a OR b:c:d (^)'],
+    ['a backslash at the end', '(a OR b\\'],
+  ])("gets the parser's message for %s", (_name, search) => {
+    const expected = message(lucene.parse, search);
+    expect(expected).toMatch(/^SyntaxError: /);
+    expect(message(dfeParseLucene, search)).toBe(expected);
+  });
+
+  it('has each of its groups read alone', () => {
+    const parse = jest.spyOn(lucene, 'parse');
+    message(dfeParseLucene, 'a OR (b OR (c OR (d OR (e ^) f) g) h) i');
+    const read = parse.mock.calls.map(([text]) => text.replace(/\(x\)/g, 'x'));
+    parse.mockRestore();
+    expect(read.filter(text => /\(.*\(/.test(text))).toEqual([]);
+    expect(read.length).toBeLessThan(10);
+  });
+
+  it.each([
+    ['a group', 0],
+    ['the text round a group', 1],
+  ])('keeps the first error in %s', (_name, readsBefore) => {
+    const real = lucene.parse;
+    let reads = 0;
+    const parse = jest.spyOn(lucene, 'parse').mockImplementation(text => {
+      if (reads++ === readsBefore) throw new RangeError('stack');
+      return real(text);
+    });
+    const got = message(dfeParseLucene, 'a OR (b OR c)');
+    parse.mockRestore();
+    expect(got).toContain('too many values to read');
+  });
+});
+
 describe('a long search in a chart', () => {
   const metadata = getMetadata(
     new ClickhouseClient({ host: 'http://localhost:8123' }),
