@@ -12,6 +12,7 @@ import {
 import { Button, Modal, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconArrowLeft } from '@tabler/icons-react';
+import { env } from 'next-runtime-env';
 
 import { DFE_UI_BASE_URL, IS_PROMQL_ENABLED } from '@/config';
 import { fetchPrometheusHttpApiSupport, useConnections } from '@/connection';
@@ -27,8 +28,7 @@ import {
 
 import { TableSourceForm } from './Sources/SourceForm';
 
-const DFE_SHOW_SOURCE_ADD =
-  process.env.NEXT_PUBLIC_DFE_SHOW_SOURCE_ADD === 'true';
+const DFE_SHOW_SOURCE_ADD = env('NEXT_PUBLIC_DFE_SHOW_SOURCE_ADD') === 'true';
 
 // Upstream calls this from the auto-detect and demo-source flow, which this
 // fork does not ship. KEPT rather than deleted, and renamed to the config's

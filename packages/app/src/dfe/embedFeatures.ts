@@ -9,6 +9,8 @@
  * Static for now; this is the seam that later reads the engine's embed config
  * (/api/v1/ui/hyperdx-embed) so an operator can turn features on/off per deployment.
  */
+import { env } from 'next-runtime-env';
+
 export const DFE_EMBED_FEATURES: ReadonlySet<string> = new Set([
   'search', // Search (logs/events)
   'saved-searches', // Saved Searches
@@ -80,4 +82,4 @@ export function isEmbedChrome(): boolean {
  * NB: named CHART-specific because DFE is adding general AI assistants separately.
  */
 export const DFE_CHART_AI_ASSISTANT_ENABLED =
-  process.env.NEXT_PUBLIC_DFE_CHART_AI_ASSISTANT === 'true';
+  env('NEXT_PUBLIC_DFE_CHART_AI_ASSISTANT') === 'true';
