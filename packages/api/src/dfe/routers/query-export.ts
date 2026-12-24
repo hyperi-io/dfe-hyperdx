@@ -50,15 +50,35 @@ const createRuleBodySchema = z.object({
 });
 
 // renderChartConfig's expression regexes run in time quadratic in their input
-// and the API accepts 32 MB bodies, so the export body is capped at a size whose
-// worst case holds the event loop, and every team with it, under half a second.
+// and the API accepts 32 MB bodies, so the export body is capped before anything
+// renders it, and no team can hold the event loop for long.
 export const MAX_EXPORT_SQL_BODY_CHARS = 16 * 1024;
+
+// A Lucene search is parsed rather than matched by those expression regexes, so
+// it alone may run longer: 1,000 pasted addresses are 19,000 characters.
+export const MAX_EXPORT_SQL_SEARCH_CHARS = 24 * 1024;
+
+/** The body's length, less a Lucene search that fits its own cap. */
+function cappedLength(body: unknown): number {
+  const length = JSON.stringify(body ?? null).length;
+  const lucene = luceneSearch.safeParse(body);
+  if (!lucene.success) return length;
+  const search = JSON.stringify(lucene.data.chartConfig.where).length;
+  return search > MAX_EXPORT_SQL_SEARCH_CHARS ? length : length - search;
+}
+
+const luceneSearch = z.object({
+  chartConfig: z.object({
+    whereLanguage: z.literal('lucene'),
+    where: z.string(),
+  }),
+});
 
 /** 413 an export body too large to render without stalling the process. */
 function limitExportBody(req: Request, res: Response, next: NextFunction) {
-  if (JSON.stringify(req.body ?? null).length > MAX_EXPORT_SQL_BODY_CHARS) {
+  if (cappedLength(req.body) > MAX_EXPORT_SQL_BODY_CHARS) {
     return res.status(413).json({
-      error: `The chart config is too large to export as a rule (over ${MAX_EXPORT_SQL_BODY_CHARS} characters).`,
+      error: `The chart config is too large to export as a rule (over ${MAX_EXPORT_SQL_BODY_CHARS} characters, or a search over ${MAX_EXPORT_SQL_SEARCH_CHARS}).`,
     });
   }
   return next();

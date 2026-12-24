@@ -209,8 +209,7 @@ export function coerceJsonPathsInSql(
 
     const root = unquoteJsonSegment(segments[0]);
     if (!roots.has(root)) continue;
-    if (literalSpans.some(([from, to]) => index >= from && index < to))
-      continue;
+    if (isQuoted(literalSpans, index)) continue;
 
     const path = stripTypeSuffix(segments.slice(1));
     if (path.length === 0) continue;
@@ -303,6 +302,25 @@ function quotedSpans(sql: string): [number, number][] {
   }
 
   return spans;
+}
+
+/**
+ * Whether `index` falls inside one of `quotedSpans`, which are in order and do
+ * not overlap.
+ *
+ * A binary search, because a pasted list has thousands of terms and literals.
+ */
+function isQuoted(spans: [number, number][], index: number): boolean {
+  let low = 0;
+  let high = spans.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    const [, to] = spans.at(mid) ?? [0, 0];
+    if (to <= index) low = mid + 1;
+    else high = mid;
+  }
+  const [from] = spans.at(low) ?? [Infinity];
+  return from <= index;
 }
 
 /**
@@ -601,8 +619,7 @@ export function coerceWholeJsonSearch(
       index: number,
     ) => {
       if (!columns.has(stripBackticks(column))) return match;
-      if (literalSpans.some(([from, to]) => index >= from && index < to))
-        return match;
+      if (isQuoted(literalSpans, index)) return match;
 
       const text = searchText(column);
       if (literal === undefined) return text;
