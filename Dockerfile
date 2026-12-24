@@ -140,6 +140,6 @@ COPY --chown=node:node ./docker/hyperdx/refresh-env.js /etc/local/refresh-env.js
 COPY --chown=node:node ./docker/hyperdx/entry.prod.sh /etc/local/entry.sh
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD ["node", "-e", "require('http').get('http://localhost:8000/health',r=>r.statusCode===200?process.exit(0):process.exit(1)).on('error',()=>process.exit(1))"]
+    CMD ["node", "-e", "const e=process.env,p=e.HYPERDX_TLS_CERT_PATH?e.HYPERDX_API_LOOPBACK_PORT||8001:8000;require('http').get('http://127.0.0.1:'+p+'/health',r=>r.statusCode===200?process.exit(0):process.exit(1)).on('error',()=>process.exit(1))"]
 
 ENTRYPOINT ["sh", "/etc/local/entry.sh"]

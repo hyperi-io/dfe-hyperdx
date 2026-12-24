@@ -6,6 +6,7 @@ import { serializeError } from 'serialize-error';
 import app from '@/api-app';
 import * as config from '@/config';
 import { LOCAL_APP_TEAM } from '@/controllers/team';
+import { createApiListener } from '@/dfe/tls';
 import { runStartupMigrations } from '@/migrations';
 import { connectDBWithRetry, mongooseConnection } from '@/models';
 import opampApp from '@/opamp/app';
@@ -22,7 +23,7 @@ export default class Server {
   protected opampServer!: http.Server;
 
   private createAppServer() {
-    return http.createServer(app);
+    return createApiListener(app);
   }
 
   private createOpampServer() {

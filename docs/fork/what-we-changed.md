@@ -732,6 +732,18 @@ expects undeclared static-filter keys to persist is skipped by name in
 - `packages/api/src/dfe/config.ts` - auth mode, header names, default team
 - `.env.dfe.example` - DFE env template
 
+## TLS listener
+
+The app and the API serve plain HTTP unless both `HYPERDX_TLS_CERT_PATH` and `HYPERDX_TLS_KEY_PATH` are set. `HYPERDX_TLS_PROFILE` is `cnsa2` (default) or `cnsa2-strict`, and a pair the profile can't serve stops the start. The pair is read every 30 seconds, and a renewed one serves from the next handshake. A mismatched one leaves the old pair in service.
+
+- `packages/api/src/dfe/tls.ts` - the profiles, the pair check, the reload and the API's listener
+- `packages/api/src/dfe/tls-app.ts` - preloaded into the app process, because Next's standalone server opens its own port
+- `packages/api/src/server.ts` (in place) - `createAppServer` returns `createApiListener(app)`
+- `docker/hyperdx/entry.prod.sh` (in place) - the preload on the app's `node`, and `SERVER_URL` set to the loopback port when TLS is on
+- `Dockerfile` - the health check uses the loopback port when TLS is on
+
+With TLS on, the API also takes plain HTTP on `127.0.0.1:8001` (`HYPERDX_API_LOOPBACK_PORT`) for the app's `/api` proxy and the health check. The OpAMP port stays plain HTTP. Set `FRONTEND_URL` to an `https://` URL, because the default is `http://`.
+
 ## Branding and frontend
 
 - `packages/app/src/theme/themes/dfe/**` - tokens, Mantine theme, logomark and
