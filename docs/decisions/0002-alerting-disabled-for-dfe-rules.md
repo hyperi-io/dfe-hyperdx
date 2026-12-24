@@ -2,14 +2,19 @@
 
 **Status:** accepted, mechanism superseded. Casbin was removed
 ([ADR 0004](0004-casbin-removed.md)), and the alert checker still starts with
-the image. What holds the decision: in DFE mode `/alerts` and `/webhooks` refuse
-every human session (`dfe/middleware/admin-lockdown.ts`), the engine's service
-token reaches team, source and connection routes alone, and the console sends a
-visit to `/alerts` back to `/search` (`packages/app/src/dfe/embedFeatures.ts`).
-A dashboard save creates the alert a tile holds
-(`packages/api/src/controllers/dashboard.ts`), so a member who may write a
-dashboard can create one for the checker to run. The record below is kept as
-written.
+the image. What holds the decision in DFE mode:
+
+- `/alerts` and `/webhooks` refuse every human session
+  (`dfe/middleware/admin-lockdown.ts`), and the engine's service token reaches
+  team, source and connection routes alone.
+- A dashboard saved by anyone but the engine keeps no tile alert
+  (`dfe/middleware/engine-alerts.ts`).
+- The checker returns before it evaluates anything
+  (`packages/api/src/tasks/checkAlerts/index.ts`).
+- The console sends a visit to `/alerts` back to `/search`
+  (`packages/app/src/dfe/embedFeatures.ts`).
+
+The record below is kept as written.
 
 HyperDX includes a built-in alerting system (the `checkAlerts` background task,
 Alert/AlertHistory models, webhook notifications). **We disable this entirely**

@@ -627,10 +627,9 @@ expects undeclared static-filter keys to persist is skipped by name in
   image built from either sends no framing header.
 
 - **Alerting is closed, not removed.** HyperDX's alert checker still starts
-  with the image. `/alerts` and `/webhooks` refuse every human session, the
-  engine's service token reaches team, source and connection routes alone, and
-  the embed sends `/alerts` back to `/search`. A dashboard save creates the alert
-  a tile holds, so a member who may write a dashboard can create one.
+  with the image and evaluates nothing in DFE mode. `/alerts` and `/webhooks`
+  refuse every human session, the engine's service token reaches team, source
+  and connection routes alone, and the embed sends `/alerts` back to `/search`.
   Detection is the DFE rules engine's job. Rationale:
   [../decisions/0002-alerting-disabled-for-dfe-rules.md](../decisions/0002-alerting-disabled-for-dfe-rules.md).
 - `packages/api/src/dfe/middleware/provisioned-lockdown.ts` - 403 on PATCH and

@@ -242,7 +242,7 @@ it locally.
 
 In the DFE platform the console frames the app and the API verifies the engine's
 token, see [oidc-authentication.md](oidc-authentication.md). The DFE pipeline
-writes the telemetry, so no collector of HyperDX's runs there. Alerting stays
-upstream's code, with `/alerts` and `/webhooks` closed to people, though a
-dashboard tile can create one
+writes the telemetry, so no collector of HyperDX's runs there. Alerting is the
+engine's: `/alerts` and `/webhooks` are closed to people, and HyperDX's alert
+checker evaluates nothing
 ([ADR 0002](../decisions/0002-alerting-disabled-for-dfe-rules.md)).

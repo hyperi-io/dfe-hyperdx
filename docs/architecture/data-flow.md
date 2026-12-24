@@ -176,13 +176,12 @@ queries ClickHouse directly, bypassing the proxy.
 
 ## Alert evaluation
 
-The alert checker task starts with the image in DFE as well. In DFE mode
-`/alerts` and `/webhooks` refuse every human session, the engine's service token
-reaches team, source and connection routes alone, and the console sends a visit
-to `/alerts` back to `/search`. A dashboard save does create the alert in a
-tile's `config.alert`, so a member who may write a dashboard can give the task
-one to evaluate. Detection and alerting are the DFE rules engine's and its
-hunts, which query ClickHouse directly
+The alert checker task starts with the image in DFE as well, but in DFE mode it
+evaluates nothing. `/alerts` and `/webhooks` refuse every human session, the
+engine's service token reaches team, source and connection routes alone, and the
+console sends a visit to `/alerts` back to `/search`. A member's dashboard is
+saved without its tiles' `config.alert`. Detection and alerting are the DFE
+rules engine's and its hunts, which query ClickHouse directly
 ([ADR 0002](../decisions/0002-alerting-disabled-for-dfe-rules.md)). The flow
 below is upstream's, for reference.
 
@@ -282,6 +281,6 @@ flowchart TB
 _Figure 3. L4 Detail -- Upstream alert evaluation._ Up:
 [Architecture](README.md).
 
-The checker runs once a minute. Each alert references a saved search or a
+Upstream's checker runs once a minute. Each alert references a saved search or a
 dashboard tile, from which a `ChartConfig` is derived and evaluated against
 ClickHouse. Webhook bodies are templates with the alert's context.

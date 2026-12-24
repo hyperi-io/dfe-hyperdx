@@ -281,9 +281,9 @@ nobody passes.
 
 2.33.0 did exactly this to `OnboardingModal.tsx` - our import block, upstream's
 body, seven type errors. It survived six green workflow runs, because the gate
-built common-utils and ran jest, and jest transpiles rather than typechecks. The
-workflow's gate runs `yarn lint` before the tests, which is oxlint on our files
-and doesn't typecheck either, so run `yarn typecheck` on the sync branch.
+built common-utils and ran jest, and jest transpiles rather than typechecks.
+`yarn lint` is oxlint on our files and doesn't typecheck either, so the
+workflow's gate runs `yarn typecheck` as well.
 
 The general form is worth keeping in mind, because it bit twice in one week: a
 gate that does not exercise the thing it claims to cover reports success from an
