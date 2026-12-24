@@ -481,7 +481,9 @@ expects undeclared static-filter keys to persist is skipped by name in
   a stack overflow. `dfe/longSearch.ts` parses a long search 500 values at a time
   and joins the trees with OR, no deeper than it has to. The serializers write no
   brackets between OR terms, so the SQL is the same. **`queryParser.ts`
-  (catalogued)** calls it from `parse`. `dfeFoldTerms` runs `matchWholeTerms`
+  (catalogued)** calls it from `parse`. **`variables.ts` (catalogued)** calls it
+  to find a quoted variable, so each value keeps its offset, and a list too long
+  to read is thrown there rather than searched as text. `dfeFoldTerms` runs `matchWholeTerms`
   before `fastifySQL`, so 7,000 addresses reach that parser as seven calls. It
   then rejects a filter longer than the server's `max_query_size` and names the
   limit. At the default 256 KiB that is about 12,500 addresses on a JSON column,

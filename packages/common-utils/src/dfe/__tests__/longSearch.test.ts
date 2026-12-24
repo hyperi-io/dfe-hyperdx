@@ -5,6 +5,7 @@ import { ClickhouseClient } from '@/clickhouse/node';
 import { getMetadata } from '@/core/metadata';
 import { renderWhereExpressionStr } from '@/core/renderChartConfig';
 import { dfeParseLucene } from '@/dfe/longSearch';
+import { substituteVariables } from '@/variables';
 
 const address = (i: number) => `10.${i >> 16}.${(i >> 8) & 255}.${i & 255}`;
 const list = (
@@ -14,8 +15,8 @@ const list = (
 ) => Array.from({ length }, (_, i) => value(i)).join(separator);
 
 /**
- * What a serializer reads from a tree, in the order it reads it. A loop, so a
- * deep tree can be compared too.
+ * What a serializer reads from a tree, in the order it reads it, and where each
+ * value starts. A loop, so a deep tree can be compared too.
  */
 function written(tree: unknown): string[] {
   const out: string[] = [];
@@ -25,7 +26,11 @@ function written(tree: unknown): string[] {
     if (typeof node === 'string') out.push(node);
     if (typeof node !== 'object' || node === null) continue;
     if (!('left' in node)) {
-      out.push(JSON.stringify(node, (k, v) => (/ocation/.test(k) ? null : v)));
+      out.push(
+        JSON.stringify(node, (k, v) =>
+          /ocation/.test(k) ? v?.start.offset : v,
+        ),
+      );
       continue;
     }
     const { left, operator, right, parenthesized, field, start } =
@@ -66,6 +71,9 @@ describe('dfeParseLucene reads a long search as the parser would', () => {
     ['OR in a longer word', list(500, i => `xOR ORx${i} OR" b"`)],
     ['OR beside a bracket or a quote', list(500, i => `(a${i})OR "b"OR c`)],
     ['long groups 8 deep', `${'(a OR '.repeat(8)}${list(N)}${')'.repeat(8)}`],
+    ['no-break spaces', list(N, address, '\u00a0OR\u00a0')],
+    ['OR as the value of a field', list(700, i => `f: OR x${i}`)],
+    ['a group named like a placeholder', `(HDX_GROUP_0) AND (${list(N)})`],
     ['a long run of spaces', `${list(N)}${' '.repeat(5_000)}OR b`],
   ])('%s', (_name, search) => {
     const words = (tree: unknown) =>
@@ -88,6 +96,28 @@ describe('dfeParseLucene reads a long search as the parser would', () => {
     expect(() => dfeParseLucene(list(20_000, address, ' '))).toThrow(
       'This search has too many values to read. Put OR between the values',
     );
+  });
+
+  describe('with a variable', () => {
+    const substitute = (search: string) =>
+      substituteVariables(`ServiceName:"$service" AND (${search})`, {
+        variables: [
+          { name: 'service', values: ['api', 'web x'], expression: '' },
+        ],
+        inputLanguage: 'lucene',
+      });
+
+    it('writes the variable out beside 12,000 values', () => {
+      expect(substitute(list(12_000))).toBe(
+        `(ServiceName:"api" OR ServiceName:"web x") AND (${list(12_000)})`,
+      );
+    });
+
+    it('says so when the list is too long', () => {
+      expect(() => substitute(list(20_000, address, ' '))).toThrow(
+        'This search has too many values to read.',
+      );
+    });
   });
 
   it("keeps the parser's own error", () => {

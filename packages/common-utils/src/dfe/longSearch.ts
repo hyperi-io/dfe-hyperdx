@@ -16,7 +16,9 @@ const MAX_LEVEL = 5;
 
 // An escaped character, white space, a word, a quote or a bracket. No two can
 // start on the same character, so a search is read once however it is written.
-const PARTS = /\\.|\s+|[^\s"\\()]+|["()]/gs;
+// Only the parser's white space counts: a no-break space is part of its word.
+const PARTS = /\\.|[ \t\r\n\f]+|[^ \t\r\n\f"\\()]+|["()]/gs;
+const SPACE = /^[ \t\r\n\f]/;
 
 const OR = /^(?:OR|\|\|)$/;
 const OPERATOR = /^(?:OR|AND|NOT|\|\||&&)$/;
@@ -41,23 +43,25 @@ function joinWithOr(trees: lucene.AST[]): lucene.AST {
 /**
  * The tree for `query`, which the serializers write out as they would the
  * parser's own: they add no brackets, so only the order of the values counts.
+ * Each value keeps its offset, `base` being the offset of `query` itself.
  */
-function parseInPieces(query: string, level = 0): lucene.AST {
+function parseInPieces(query: string, base = 0, level = 0): lucene.AST {
   const parts = [...query.matchAll(PARTS)];
-  const bodies: string[] = [];
+  // Each long group by its offset. Its text is blanked to the same length.
+  const bodies = new Map<number, string>();
   const trees: lucene.AST[] = [];
-  let values: string[] = [];
-  let value = '';
-  let copied = 0;
+  let text = '';
+  let start = 0;
+  let count = 1;
   let depth = 0;
   let opened = 0;
   let quoted = false;
 
-  const parseValues = () => {
-    const tree = lucene.parse(values.join(' OR '));
-    if (bodies.length > 0) fillGroups(tree, bodies, level);
+  const parseTo = (end: number) => {
+    text += query.slice(text.length, end);
+    const tree = lucene.parse(text.slice(start));
+    place(tree, bodies, base + start, level);
     trees.push(tree);
-    values = [];
   };
 
   // An OR beside another operator is left for the parser, which has its own
@@ -67,9 +71,11 @@ function parseInPieces(query: string, level = 0): lucene.AST {
       step => parts[i + step]?.[0] ?? '',
     );
     return (
-      /^\s/.test(gap) &&
-      /^\s/.test(after) &&
+      SPACE.test(gap) &&
+      SPACE.test(after) &&
       before !== '' &&
+      // `field: OR` looks for the word OR.
+      !before.endsWith(':') &&
       !OPERATOR.test(before) &&
       next !== '' &&
       next !== ')' &&
@@ -89,38 +95,62 @@ function parseInPieces(query: string, level = 0): lucene.AST {
       if (
         depth === 0 &&
         level < MAX_LEVEL &&
-        index - opened > LONG_GROUP_CHARS
+        index - opened > LONG_GROUP_CHARS &&
+        // An operator right before the bracket is a value to the parser.
+        !OPERATOR.test(parts[i - 1]?.[0] ?? '')
       ) {
-        value += `${query.slice(copied, opened)}HDX_GROUP_${bodies.length}`;
-        bodies.push(query.slice(opened, index));
-        copied = index;
+        text += query.slice(text.length, opened);
+        text += 'x'.padEnd(index - opened);
+        bodies.set(base + opened, query.slice(opened, index));
       }
     } else if (depth === 0 && OR.test(part) && splitsAt(i)) {
-      values.push(value + query.slice(copied, parts[i - 1]?.index));
-      value = '';
-      copied = parts[i + 2]?.index ?? query.length;
-      if (values.length === VALUES_PER_PARSE) parseValues();
+      if (count++ < VALUES_PER_PARSE) return;
+      parseTo(parts[i - 1]?.index ?? index);
+      start = parts[i + 2]?.index ?? query.length;
+      count = 1;
     }
   });
   if (depth !== 0 || quoted) return lucene.parse(query);
-  values.push(value + query.slice(copied));
-  parseValues();
+  parseTo(query.length);
   return joinWithOr(trees);
 }
 
-/** Put each long group's own tree where its placeholder was parsed. */
-function fillGroups(tree: lucene.AST, bodies: string[], level: number): void {
-  const waiting: unknown[] = [tree];
+/** Move a tree's offsets on by `by`, and put each long group's tree in its place. */
+function place(
+  tree: lucene.AST,
+  bodies: Map<number, string>,
+  by: number,
+  level: number,
+): void {
+  const move = (at: lucene.NodeTerm['termLocation'] | null | undefined) => {
+    if (!at) return;
+    at.start.offset += by;
+    at.end.offset += by;
+  };
+  const waiting: (lucene.AST | lucene.Node | undefined)[] = [tree];
   while (waiting.length > 0) {
     const node = waiting.pop();
+    if (!node) continue;
+    if ('fieldLocation' in node) move(node.fieldLocation);
+    if ('termLocation' in node) move(node.termLocation);
     if (!isGroup(node)) continue;
-    const held =
-      node.parenthesized && 'term' in node.left
-        ? /^HDX_GROUP_(\d+)$/.exec(node.left.term)
-        : null;
-    const body = held ? bodies.at(Number(held[1])) : undefined;
-    if (body !== undefined) Object.assign(node, parseInPieces(body, level + 1));
-    else waiting.push(node.left, 'right' in node ? node.right : undefined);
+    const offset =
+      node.parenthesized && 'termLocation' in node.left
+        ? node.left.termLocation.start.offset + by
+        : -1;
+    const body = bodies.get(offset);
+    if (body === undefined) {
+      waiting.push(node.left, 'right' in node ? node.right : undefined);
+    } else Object.assign(node, parseInPieces(body, offset, level + 1));
+  }
+}
+
+/** A search the parser ran out of stack on. */
+export class TooManyValuesError extends Error {
+  constructor() {
+    super(
+      'This search has too many values to read. Put OR between the values of a long list, or search for fewer than 3,000 at once.',
+    );
   }
 }
 
@@ -130,10 +160,7 @@ export function dfeParseLucene(query: string): lucene.AST {
   try {
     return parseInPieces(query);
   } catch (error) {
-    if (!(error instanceof RangeError)) throw error;
-    throw new Error(
-      'This search has too many values to read. Put OR between the values of a long list, or search for fewer than 3,000 at once.',
-    );
+    throw error instanceof RangeError ? new TooManyValuesError() : error;
   }
 }
 
