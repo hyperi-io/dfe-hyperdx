@@ -541,7 +541,7 @@ expects undeclared static-filter keys to persist is skipped by name in
   the console directly is working detections. All are matched by NAME, which is
   the contract - the console never sees a HyperDX id - and the first two are
   overridable per deployment (`NEXT_PUBLIC_DFE_EMBED_DEFAULT_SOURCE`,
-  `NEXT_PUBLIC_DFE_DEFAULT_SOURCE`). Embed mode is read from the same
+  `NEXT_PUBLIC_DFE_DEFAULT_SOURCE`, both read at run time). Embed mode is read from the same
   `isEmbedChrome()` the rest of the chromeless path uses, through a default
   parameter, so the resolver stays directly testable. **`DBSearchPage.tsx`
   (catalogued)** carries the whole delta: one `??` on the existing fallback

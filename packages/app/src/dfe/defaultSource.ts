@@ -19,15 +19,17 @@
  * NEXT_PUBLIC_DFE_DEFAULT_SOURCE or NEXT_PUBLIC_DFE_EMBED_DEFAULT_SOURCE.
  */
 
+import { env } from 'next-runtime-env';
+
 import { isEmbedChrome } from '@/dfe/embedFeatures';
 
 /** Empty disables the preference entirely, leaving upstream's ordering. */
 const DFE_DEFAULT_SOURCE_NAME =
-  process.env.NEXT_PUBLIC_DFE_DEFAULT_SOURCE ?? 'hunts';
+  env('NEXT_PUBLIC_DFE_DEFAULT_SOURCE') ?? 'hunts';
 
 /** Tried first in the embed, then the landing table, then the name above. */
 const DFE_EMBED_SOURCE_NAME =
-  process.env.NEXT_PUBLIC_DFE_EMBED_DEFAULT_SOURCE ?? 'all_sources';
+  env('NEXT_PUBLIC_DFE_EMBED_DEFAULT_SOURCE') ?? 'all_sources';
 
 const DFE_LANDING_SOURCE_NAME = 'main';
 
