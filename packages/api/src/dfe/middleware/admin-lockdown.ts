@@ -2,9 +2,6 @@
 // webhooks, the /alerts routes, /api/v2 and MCP answer 403 to anyone but the
 // engine's service identity, and nothing changes when DFE auth is off.
 //
-// A dashboard save still upserts the alert each tile carries in `config.alert`,
-// so any member who may write a dashboard can create an alert.
-//
 // Two of them open a narrow, secret-free read instead of refusing outright,
 // because the console loads that read on every page.
 //
