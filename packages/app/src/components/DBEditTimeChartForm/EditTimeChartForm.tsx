@@ -105,6 +105,7 @@ import {
   useSourceVariableDeclarations,
 } from '@/components/sourceSelectUtils';
 import { IS_EXEMPLARS_ENABLED, IS_PROMQL_ENABLED } from '@/config';
+import { isEmbedFeatureEnabled } from '@/dfe/embedFeatures';
 import HDXMarkdownChart from '@/HDXMarkdownChart';
 import {
   getDurationMsExpression,
@@ -401,8 +402,11 @@ export default function EditTimeChartForm({
 
   // An alert must query one fixed source and connection, not the viewer's
   // current selection.
+  // DFE: alerting is the engine's, so the editor offers no new alert
   const alertsEnabled =
-    (enableAlerts ?? dashboardId != null) && !usesReferenceVariable;
+    isEmbedFeatureEnabled('alerts') &&
+    (enableAlerts ?? dashboardId != null) &&
+    !usesReferenceVariable;
   // The alert as it will save
   const activeAlert = usesReferenceVariable ? undefined : alert;
 
