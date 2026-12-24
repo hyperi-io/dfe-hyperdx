@@ -11,7 +11,7 @@
 #           nothing into one matching every row against ClickHouse 26.8
 #           (dfe/__tests__/jsonPath.int.test.ts). The fix doubles the backslash
 #           before the backtick.
-# upstream: none - still present on hyperdxio/hyperdx main
+# upstream: fixed by hyperdxio/hyperdx 934b0b62a - drop this patch at the sync that brings it
 # added:    2026-11-02
 diff --git a/packages/common-utils/src/core/metadata.ts b/packages/common-utils/src/core/metadata.ts
 --- a/packages/common-utils/src/core/metadata.ts
