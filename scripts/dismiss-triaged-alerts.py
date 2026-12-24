@@ -104,6 +104,7 @@ VERDICTS: dict[str, tuple[str, str]] = {
     "rollup": ("not_used", ABSENT),
     "ws": ("not_used", ABSENT),
     "elliptic": ("not_used", ABSENT),
+    "domutils": ("not_used", ABSENT),
     "yaml": ("not_used", ABSENT),
     "@babel/runtime": (
         "not_used",
@@ -201,9 +202,9 @@ VERDICTS: dict[str, tuple[str, str]] = {
     ),
     "axios": (
         "not_used",
-        "The image's copy, via @slack/webhook, resolves 1.20.0, the fix. The "
-        "1.18.1 these match is nx's exact pin, a root devDependency absent from "
-        "the image, and nx 23.2.1 still pins it.",
+        "Ships 1.21.1 under @slack/webhook alone. The redirect needs a "
+        "slash-only baseURL, and the one set here is the whole webhook URL, "
+        "validated as a URL.",
     ),
     "compression": (
         "not_used",
