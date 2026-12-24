@@ -163,6 +163,21 @@ describe('a malformed search', () => {
     expect(read.filter(text => /\(.*\(/.test(text))).toEqual([]);
     expect(read.length).toBeLessThan(10);
   });
+
+  it.each([
+    ['a group', 0],
+    ['the text round a group', 1],
+  ])('keeps the first error in %s', (_name, readsBefore) => {
+    const real = lucene.parse;
+    let reads = 0;
+    const parse = jest.spyOn(lucene, 'parse').mockImplementation(text => {
+      if (reads++ === readsBefore) throw new RangeError('stack');
+      return real(text);
+    });
+    const got = message(dfeParseLucene, 'a OR (b OR c)');
+    parse.mockRestore();
+    expect(got).toContain('too many values to read');
+  });
 });
 
 describe('a long search in a chart', () => {

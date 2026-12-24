@@ -181,11 +181,11 @@ function checkGroups(query: string): void {
   let quoted = false;
 
   // The parser reports the first mistake, which can be in front of the group
-  // that failed, so each outer group is read as if that group were good.
-  const fail = () => {
+  // that failed, so each outer group is read as if that group were good. `own`
+  // is the failed group's error, kept because a second read can succeed.
+  const fail = (own: unknown) => {
     const closed = outer.map((before, i) => before + (i === 0 ? 'x)' : 'x))'));
-    const error = [...closed, text].map(errorIn).find(Boolean);
-    if (error) throw error;
+    throw closed.map(errorIn).find(Boolean) ?? own;
   };
 
   for (const [part] of query.matchAll(PARTS)) {
@@ -196,11 +196,13 @@ function checkGroups(query: string): void {
       outer.push(text);
       text = '(';
     } else if (part === ')') {
-      if (outer.length === 0 || errorIn(text)) return fail();
+      const error = errorIn(text);
+      if (outer.length === 0 || error) return fail(error);
       text = `${outer.pop() ?? ''}x)`;
     }
   }
-  if (outer.length > 0 || errorIn(text)) fail();
+  const error = errorIn(text);
+  if (outer.length > 0 || error) fail(error);
 }
 
 /** `lucene.parse`, for a list of any length joined by OR. */
