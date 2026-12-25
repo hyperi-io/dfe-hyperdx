@@ -22,14 +22,18 @@ export const DEMOTED_REPLY = {
   errmsg: 'Exceeded time limit while waiting for a new primary to be elected',
 };
 
-export type Refusal = 'reply' | 'writeErrors' | 'silence';
+export type Refusal = 'reply' | 'writeErrors' | 'silence' | 'silentlyApplied';
 
 export type FakeMongo = {
   uri: string;
+  /** The `n` of each document inserted, once each time it was. */
+  inserted: number[];
+  /** How many times each write command has arrived. */
+  received: Map<string, number>;
   /**
    * Leave every open connection on a primary that has stepped down, refusing
    * a write as the whole reply or, per document, in its `writeErrors`, or
-   * never answering it.
+   * never answering it, having applied it or not.
    */
   demote(refusal?: Refusal): void;
   /** Drop new connections, as a service with no ready endpoint does. */
@@ -50,6 +54,7 @@ function answer(cmd: BSON.Document, refusal?: Refusal): BSON.Document {
       maxMessageSizeBytes: 48_000_000,
       maxWriteBatchSize: 100_000,
       localTime: new Date(),
+      logicalSessionTimeoutMinutes: 30,
       minWireVersion: 0,
       maxWireVersion: 13,
       ok: 1,
@@ -85,7 +90,12 @@ function readDocument(msg: Buffer, at: number): BSON.Document {
   return BSON.deserialize(msg.subarray(at, at + msg.readInt32LE(at)));
 }
 
-function reply(socket: net.Socket, msg: Buffer, refusal?: Refusal): void {
+function reply(
+  socket: net.Socket,
+  msg: Buffer,
+  write: (cmd: BSON.Document, applied: boolean) => void,
+  refusal?: Refusal,
+): void {
   const requestId = msg.readInt32LE(4);
   const opCode = msg.readInt32LE(12);
   if (opCode === OP_QUERY) {
@@ -101,7 +111,10 @@ function reply(socket: net.Socket, msg: Buffer, refusal?: Refusal): void {
     const cmd = readDocument(msg, 21);
     if (msg.readUInt32LE(16) & MORE_TO_COME) return;
     const [name = ''] = Object.keys(cmd);
-    if (refusal === 'silence' && WRITES.has(name)) return;
+    if (WRITES.has(name)) {
+      write(cmd, refusal === undefined || refusal === 'silentlyApplied');
+      if (refusal?.startsWith('silen')) return;
+    }
     const doc = BSON.serialize(answer(cmd, refusal));
     socket.write(
       frame(OP_MSG, requestId, Buffer.concat([Buffer.alloc(5), doc])),
@@ -113,6 +126,21 @@ export async function startFakeMongo(): Promise<FakeMongo> {
   const sockets = new Set<net.Socket>();
   const demoted = new WeakMap<net.Socket, Refusal>();
   let refusing = false;
+  const inserted: number[] = [];
+  const received = new Map<string, number>();
+  const transactions = new Set<string>();
+  // As a server does, apply a retried write once
+  const write = (cmd: BSON.Document, applied: boolean) => {
+    const [name = ''] = Object.keys(cmd);
+    received.set(name, (received.get(name) ?? 0) + 1);
+    if (!applied) return;
+    if (cmd.txnNumber !== undefined) {
+      const transaction = `${cmd.lsid.id.toString('hex')}:${cmd.txnNumber}`;
+      if (transactions.has(transaction)) return;
+      transactions.add(transaction);
+    }
+    for (const { n } of cmd.documents ?? []) inserted.push(n);
+  };
 
   const server = net.createServer(socket => {
     if (refusing) {
@@ -127,7 +155,8 @@ export async function startFakeMongo(): Promise<FakeMongo> {
       pending = Buffer.concat([pending, chunk]);
       while (pending.length >= 4 && pending.length >= pending.readInt32LE(0)) {
         const length = pending.readInt32LE(0);
-        reply(socket, pending.subarray(0, length), demoted.get(socket));
+        const msg = pending.subarray(0, length);
+        reply(socket, msg, write, demoted.get(socket));
         pending = pending.subarray(length);
       }
     });
@@ -140,6 +169,8 @@ export async function startFakeMongo(): Promise<FakeMongo> {
 
   return {
     uri: `mongodb://127.0.0.1:${address.port}/failover-test`,
+    inserted,
+    received,
     demote(refusal = 'reply') {
       for (const socket of sockets) demoted.set(socket, refusal);
     },

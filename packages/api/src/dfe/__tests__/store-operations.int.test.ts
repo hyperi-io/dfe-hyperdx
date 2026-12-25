@@ -1,8 +1,9 @@
 /**
  * The store operations dfe/ relies on that no other integration test reaches,
  * against a real store (`yarn ci:int`): a unique index raced by first logins, an
- * upsert on a compound unique index, and a Mixed field replaced whole. CI runs
- * this file on DocumentDB as well (.github/workflows/dfe-documentdb.yml).
+ * upsert on a compound unique index, a Mixed field replaced whole, and a write
+ * sent twice after a failover. CI runs this file on DocumentDB as well
+ * (.github/workflows/dfe-documentdb.yml).
  */
 
 jest.mock('@/dfe/config', () => ({
@@ -243,5 +244,30 @@ describe('dfe store operations against a real store', () => {
       failed: [],
     });
     expect(await DfeSource.exists({ name: 'syslog' })).toBeNull();
+  });
+
+  test('a write sent twice under one transaction number is applied once', async () => {
+    const { connection } = mongoose;
+    const session = await connection.startSession();
+    const filter = { _id: 1 };
+    const update = { $inc: { n: 1 } };
+    const commands = [
+      { insert: 'retried', documents: [{ _id: 1, n: 0 }] },
+      { update: 'retried', updates: [{ q: filter, u: update }] },
+      { findAndModify: 'retried', query: filter, update },
+    ];
+    for (const [i, command] of commands.entries()) {
+      const write = {
+        ...command,
+        txnNumber: mongoose.mongo.Long.fromInt(i + 1),
+      };
+      const first = await connection.db.command(write, { session });
+      const second = await connection.db.command(write, { session });
+      expect(first.writeErrors ?? second.writeErrors).toBeUndefined();
+      expect(
+        await connection.db.collection('retried').find({}).toArray(),
+      ).toEqual([{ _id: 1, n: i }]);
+    }
+    await session.endSession();
   });
 });

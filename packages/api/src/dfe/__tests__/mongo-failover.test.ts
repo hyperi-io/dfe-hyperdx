@@ -1,14 +1,13 @@
 /**
  * A primary failover behind one address: pooled connections still reach the
  * demoted primary, which refuses every write, so the app recovers only by
- * rebuilding its client.
+ * dropping them.
  */
-import { once } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import MongoStore from 'connect-mongo';
 import session, { type SessionData } from 'express-session';
-import mongoose from 'mongoose';
+import mongoose, { type ConnectOptions } from 'mongoose';
 
 import {
   DEMOTED_REPLY,
@@ -20,10 +19,8 @@ import {
   dfeShareMongoClient,
   isFailoverError,
   isWriteTimeout,
-  watchForFailover,
 } from '@/dfe/mongo-failover';
 import { connectDB } from '@/models';
-import logger from '@/utils/logger';
 
 const mongo = { uri: '' };
 
@@ -36,15 +33,11 @@ jest.mock('@/config', () => ({
 
 const SESSION: SessionData = { cookie: new session.Cookie() };
 
-/** Wait for `event`, or `ms`, leaving no timer behind. */
-async function within(event: Promise<unknown>, ms: number): Promise<void> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise(resolve => {
-    timer = setTimeout(resolve, ms);
-  });
-  await Promise.race([event, timeout]);
-  clearTimeout(timer);
-}
+// A disconnect fails the indexes still being made.
+const OPTIONS = { serverSelectionTimeoutMS: 2000, autoIndex: false };
+
+const range = (from: number, count: number) =>
+  Array.from({ length: count }, (_, i) => from + i);
 
 describe('isFailoverError', () => {
   test.each([
@@ -109,7 +102,9 @@ describe('a primary failover', () => {
       new Promise<void>((resolve, reject) =>
         store.set(sid, SESSION, err => (err ? reject(err) : resolve())),
       );
-    await connectDB({ serverSelectionTimeoutMS: 2000 });
+    await connectDB(OPTIONS);
+    // The store has made its index once it takes a session
+    await setSession('ready');
   });
 
   afterAll(async () => {
@@ -117,59 +112,59 @@ describe('a primary failover', () => {
     await fake.close();
   });
 
-  test('a write the demoted primary refuses rebuilds the client for every user of it', async () => {
-    expect(dfeShareMongoClient({ mongoUrl: mongo.uri })).not.toHaveProperty(
-      'mongoUrl',
-    );
-    const client = mongoose.connection.getClient();
-    const notes = mongoose.connection.db.collection('notes');
-    await notes.insertOne({ n: 1 });
-    await setSession('before');
-
-    fake.demote();
-    let rebuilds = 0;
-    client.on('open', () => rebuilds++);
-    const rebuilt = once(client, 'open');
-
-    const refused = await Promise.allSettled([
-      notes.insertOne({ n: 2 }),
-      notes.insertOne({ n: 3 }),
-    ]);
-    expect(refused).toEqual([
-      expect.objectContaining({
-        reason: expect.objectContaining({ code: 50 }),
-      }),
-      expect.objectContaining({
-        reason: expect.objectContaining({ code: 50 }),
-      }),
-    ]);
-
-    await within(rebuilt, 3000);
-    await expect(notes.insertOne({ n: 4 })).resolves.toMatchObject({
-      acknowledged: true,
-    });
-    await expect(setSession('after')).resolves.toBeUndefined();
-    expect(rebuilds).toBe(1);
-  });
-
-  test('a write the demoted primary never answers times out and rebuilds the client', async () => {
+  /** A client of its own, whose last reset doesn't hold up the next. */
+  const reconnect = async (options: ConnectOptions = {}) => {
     await mongoose.disconnect();
-    await connectDB({ serverSelectionTimeoutMS: 2000, socketTimeoutMS: 500 });
-    const client = mongoose.connection.getClient();
-    const notes = mongoose.connection.db.collection('notes');
-    await notes.insertOne({ n: 1 });
+    await connectDB({ ...OPTIONS, socketTimeoutMS: 500, ...options });
+    fake.inserted.length = 0;
+    fake.received.clear();
+    return mongoose.connection.db.collection('notes');
+  };
+
+  test.each<Refusal>(['reply', 'silence', 'silentlyApplied'])(
+    'the writes in flight are each applied once on the new primary (%s)',
+    async refusal => {
+      expect(dfeShareMongoClient({ mongoUrl: mongo.uri })).not.toHaveProperty(
+        'mongoUrl',
+      );
+      const notes = await reconnect();
+      await Promise.all(range(0, 5).map(n => notes.insertOne({ n })));
+      await setSession('before');
+
+      fake.demote(refusal);
+      const inFlight = range(5, 3).map(n => notes.insertOne({ n }));
+      await sleep(300);
+      inFlight.push(...range(8, 3).map(n => notes.insertOne({ n })));
+      await expect(Promise.all(inFlight)).resolves.toHaveLength(6);
+
+      await notes.insertOne({ n: 11 });
+      await expect(setSession('after')).resolves.toBeUndefined();
+      expect(fake.inserted.sort((a, b) => a - b)).toEqual(range(0, 12));
+    },
+  );
+
+  test('a write waiting for a connection goes to the new primary', async () => {
+    const notes = await reconnect({ maxPoolSize: 1 });
+    await notes.insertOne({ n: 0 });
 
     fake.demote('silence');
-    let rebuilds = 0;
-    client.on('open', () => rebuilds++);
-    const rebuilt = once(client, 'open');
-    await expect(notes.insertOne({ n: 2 })).rejects.toMatchObject({
-      name: 'MongoNetworkTimeoutError',
-    });
+    await expect(
+      Promise.all(range(1, 4).map(n => notes.insertOne({ n }))),
+    ).resolves.toHaveLength(4);
+    expect(fake.inserted.sort((a, b) => a - b)).toEqual(range(0, 5));
+  });
 
-    await within(rebuilt, 3000);
-    expect(rebuilds).toBe(1);
-    await expect(notes.insertOne({ n: 3 })).resolves.toMatchObject({
+  test('a write to many documents is an error and is sent once', async () => {
+    const notes = await reconnect();
+    await notes.insertOne({ n: 0 });
+
+    fake.demote('silentlyApplied');
+    await expect(
+      notes.updateMany({ n: 0 }, { $inc: { times: 1 } }),
+    ).rejects.toMatchObject({ name: 'MongoNetworkTimeoutError' });
+    expect(fake.received.get('update')).toBe(1);
+
+    await expect(notes.insertOne({ n: 1 })).resolves.toMatchObject({
       acknowledged: true,
     });
   });
@@ -181,7 +176,7 @@ describe('a primary failover', () => {
     const base = mongo.uri;
     mongo.uri = `${base}${query}`;
     await mongoose.disconnect();
-    await connectDB({ serverSelectionTimeoutMS: 2000 });
+    await connectDB(OPTIONS);
     mongo.uri = base;
 
     const { options } = mongoose.connection.getClient();
@@ -193,46 +188,29 @@ describe('a primary failover', () => {
     await setSession('first');
 
     await mongoose.disconnect();
-    await connectDB({ serverSelectionTimeoutMS: 2000 });
+    await connectDB(OPTIONS);
 
     expect(mongoose.connection.getClient()).not.toBe(before);
     await expect(setSession('second')).resolves.toBeUndefined();
   });
 
   test.each<Refusal>(['reply', 'writeErrors'])(
-    'a rebuild retries until the new primary takes connections (refused in the %s)',
+    'writes work once the new primary takes connections (refused in the %s)',
     async refusal => {
-      const failed = jest.spyOn(logger, 'error');
-      const connection = await mongoose
-        .createConnection(fake.uri, {
-          monitorCommands: true,
-          serverSelectionTimeoutMS: 300,
-        })
-        .asPromise();
-      const client = connection.getClient();
-      watchForFailover(client, { retryDelayMs: 50, maxRetryDelayMs: 50 });
-      const notes = connection.db.collection('notes');
+      const notes = await reconnect({ serverSelectionTimeoutMS: 300 });
       await notes.insertOne({ n: 1 });
 
       fake.demote(refusal);
       fake.refuse(true);
-      const rebuilt = once(client, 'open');
-      await expect(notes.insertOne({ n: 2 })).rejects.toMatchObject({
-        code: 50,
-      });
+      await expect(notes.insertOne({ n: 2 })).rejects.toThrow();
       await sleep(1000);
-      expect(failed).toHaveBeenCalledWith(
-        expect.objectContaining({ attempt: 1 }),
-        'MongoDB client rebuild failed, retrying',
-      );
 
       fake.refuse(false);
-      await within(rebuilt, 3000);
+      await sleep(1000);
       await expect(notes.insertOne({ n: 3 })).resolves.toMatchObject({
         acknowledged: true,
       });
-      failed.mockRestore();
-      await connection.close(true);
+      expect(fake.inserted).toEqual([1, 3]);
     },
   );
 });

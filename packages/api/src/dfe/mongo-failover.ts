@@ -1,7 +1,8 @@
 /**
- * One MongoClient per process, rebuilt when a failover leaves its pool on the
- * demoted primary. DocumentDB's gateway there holds a write and then refuses it
- * with code 50, and the driver keeps its pool for both, so writes fail.
+ * One MongoClient per process, whose connections are dropped when a failover
+ * leaves them on the demoted primary. DocumentDB's gateway there holds a write
+ * and then refuses it with code 50, and the driver keeps its pool for both, so
+ * writes fail.
  */
 import type MongoStore from 'connect-mongo';
 import mongoose, { type ConnectOptions, type Mongoose } from 'mongoose';
@@ -14,11 +15,13 @@ type MongoClient = ReturnType<mongoose.Connection['getClient']>;
 type StoreOptions = ConstructorParameters<typeof MongoStore>[0];
 type StoreClient = StoreOptions['clientPromise'];
 
-export type FailoverOptions = {
-  /** Least time between rebuilds, counted from the end of the last one. */
-  minIntervalMs?: number;
-  retryDelayMs?: number;
-  maxRetryDelayMs?: number;
+/** The driver's connection pools, which its types leave out. */
+type WithPools = {
+  topology?: { s: { servers: Map<string, { s: { pool: Pool } }> } };
+};
+type Pool = {
+  clear(options: { interruptInUseConnections: boolean }): void;
+  ready(): void;
 };
 
 const EXCEEDED_TIME_LIMIT = 50;
@@ -29,10 +32,11 @@ const NOT_PRIMARY_CODES = new Set([10107, 13435, 10058, 13436, 189, 11602]);
 // the socket times out first. A `socketTimeoutMS` in MONGO_URI replaces this.
 const SOCKET_TIMEOUT_MS = 10_000;
 const WRITE_COMMANDS = new Set(['insert', 'update', 'delete', 'findAndModify']);
+const MIN_RESET_INTERVAL_MS = 5000;
 
 const failoverResets = getCounter('hyperdx.mongodb.failover_resets', {
   description:
-    'Count of MongoDB client rebuilds after a write reached a demoted primary, labeled by error code.',
+    'Count of MongoDB connection resets after a write reached a demoted primary, labeled by error code.',
 });
 
 const watched = new WeakSet<MongoClient>();
@@ -63,67 +67,48 @@ export function isWriteTimeout(error: unknown, command: string): boolean {
   );
 }
 
-async function rebuild(client: MongoClient, options: FailoverOptions) {
-  const retryDelayMs = options.retryDelayMs ?? 1000;
-  const maxRetryDelayMs = options.maxRetryDelayMs ?? 30_000;
-  const started = Date.now();
-  await client.close(true).catch((err: unknown) => {
-    logger.warn({ err }, 'MongoDB client close failed during rebuild');
-  });
-  // A closed client never connects on its own, so keep trying
-  for (let attempt = 1; ; attempt++) {
-    try {
-      await client.connect();
-      logger.info(
-        { attempt, elapsedMs: Date.now() - started },
-        'MongoDB client rebuilt',
-      );
-      return;
-    } catch (err) {
-      const retryInMs = Math.min(
-        retryDelayMs * 2 ** (attempt - 1),
-        maxRetryDelayMs,
-      );
-      logger.error(
-        { err, attempt, retryInMs },
-        'MongoDB client rebuild failed, retrying',
-      );
-      await new Promise(resolve => setTimeout(resolve, retryInMs));
-    }
+/**
+ * Drop every connection of `client`. The driver sends each write that was on
+ * one, or waiting for one, once more on a new connection. The session stays
+ * open and the write keeps its transaction number, so a server that has applied
+ * it already answers without applying it again.
+ */
+function dropConnections(client: MongoClient): void {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+  const { topology } = client as unknown as WithPools;
+  for (const { s } of topology?.s.servers.values() ?? []) {
+    s.pool.clear({ interruptInUseConnections: true });
+    s.pool.ready();
   }
 }
 
 /**
- * Rebuild `client` on the first command a demoted primary refuses, one
- * rebuild at a time. Needs a client created with `monitorCommands: true`.
+ * Drop the connections of `client` on the first command a demoted primary
+ * refuses. Needs a client created with `monitorCommands: true`.
  */
-export function watchForFailover(
-  client: MongoClient | undefined,
-  options: FailoverOptions = {},
-): void {
+export function watchForFailover(client: MongoClient | undefined): void {
   if (client === undefined || watched.has(client)) return;
   watched.add(client);
-  const minIntervalMs = options.minIntervalMs ?? 5000;
-  let rebuilding = false;
-  let lastRebuiltAt = -Infinity;
+  let lastResetAt = -Infinity;
 
   const trigger = (error: unknown, command: string) => {
     let code: string;
     if (isFailoverError(error)) code = String(error.code);
     else if (isWriteTimeout(error, command)) code = 'timeout';
     else return;
-    if (rebuilding || Date.now() - lastRebuiltAt < minIntervalMs) return;
-    rebuilding = true;
+    // A refused write was not applied, and the driver retries one so labelled.
+    if (error instanceof mongoose.mongo.MongoError)
+      error.addErrorLabel('RetryableWriteError');
+    if (Date.now() - lastResetAt < MIN_RESET_INTERVAL_MS) return;
+    lastResetAt = Date.now();
     failoverResets.add(1, { code });
     mongoFailoverResets.inc({ code });
     logger.warn(
       { code, command },
-      'MongoDB write refused or unanswered, rebuilding the client',
+      'MongoDB write refused or unanswered, dropping the connections',
     );
-    void rebuild(client, options).finally(() => {
-      rebuilding = false;
-      lastRebuiltAt = Date.now();
-    });
+    // The driver retries no write that fails on a connection already dropped.
+    process.nextTick(dropConnections, client);
   };
 
   client.on('commandFailed', event =>
@@ -168,7 +153,7 @@ function connected(): Promise<void> {
 /**
  * connect-mongo options that go through mongoose's connection in place of a
  * second pool. Mongoose's collections follow the connection to whichever
- * client it holds, after a failover rebuild or a reconnect.
+ * client it holds, after a reconnect.
  */
 export function dfeShareMongoClient(options: StoreOptions): StoreOptions {
   const { mongoUrl: _ownClient, ...shared } = options;
