@@ -124,6 +124,8 @@ Key patterns:
 
 - URL-driven state. Search filters, time ranges and dashboard contexts are
   encoded in URL parameters (`nuqs`), so every view is deep-linkable.
+  Node answers 431 when a page request has more than 16 KB of headers, its URL
+  and cookies included. A link to about 1,000 IP addresses reaches that.
 - Server state. TanStack Query manages API data, with hooks in `api.ts`,
   `dashboard.ts`, `savedSearch.ts`, `source.ts` and `sessions.ts`.
 - Query engine in the browser. `renderChartConfig()` from `common-utils` runs

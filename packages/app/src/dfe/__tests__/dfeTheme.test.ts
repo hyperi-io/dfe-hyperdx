@@ -104,6 +104,17 @@ describe('upstream files take the DFE brand', () => {
     expect(tokensScss).not.toMatch(/\.theme-[a-z]+\[/);
   });
 
+  it('caps the search summary SearchInputV2.tsx renders', () => {
+    const hook = 'search-query-description';
+    expect(tokensScss).toContain("@use './search-panel';");
+    expect(read('src/theme/themes/dfe/_search-panel.scss')).toContain(
+      `[data-testid='${hook}'] {\n  max-height:`,
+    );
+    expect(read('src/components/SearchInput/SearchInputV2.tsx')).toContain(
+      `data-testid="${hook}"`,
+    );
+  });
+
   it('links the DFE favicon set in _document.tsx', () => {
     const document = read('pages/_document.tsx');
     expect(document).toContain('/favicons/dfe/favicon.svg');
