@@ -71,10 +71,10 @@ export class BoundedSqlParser extends SQLParser.Parser {
   }
 }
 
-// A quoted value or name, a comment, or any other character. One left open runs
-// to the end, so the text is read once.
+// A word, a heredoc, a quoted value or name, a comment, or any other character. One left
+// open runs to the end, so the text is read once.
 const SQL_PART =
-  /'(?:[^'\\]|\\.)*'?|"(?:[^"\\]|\\.)*"?|`[^`]*`?|--[^\n]*|\/\*.*?(?:\*\/|$)|./gs;
+  /\w[\w$]*|\$(\w*)\$.*?(?:\$\1\$|$)|'(?:[^'\\]|\\.)*'?|"(?:[^"\\]|\\.)*"?|`[^`]*`?|--[^\n]*|\/\*.*?(?:\*\/|$)|./gs;
 
 /** Drop a `;` or a comment off the end of `sql`, as parsing it would. */
 export function trimSqlEnd(sql: string): string {

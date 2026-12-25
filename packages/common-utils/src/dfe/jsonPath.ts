@@ -484,11 +484,12 @@ export async function dfeJsonAggregates(
   chartConfig: {
     from?: { databaseName: string; tableName: string };
     connection?: string;
+    sqlParser?: object;
   },
   metadata: ColumnReader,
 ): Promise<string> {
   // `renderSelectList` parses the aggregate next.
-  await dfeNextTurn();
+  await dfeNextTurn(chartConfig.sqlParser ?? chartConfig);
   const { from, connection } = chartConfig;
   if (!from || !connection || !sql.includes('toFloat64OrDefault(toString('))
     return sql;

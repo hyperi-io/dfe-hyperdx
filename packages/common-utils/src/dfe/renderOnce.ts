@@ -14,8 +14,9 @@ const renders = new WeakMap<BoundedSqlParser, Map<unknown, Rendered>>();
 export function dfeRenderOnce<
   T extends { metadata: unknown; sqlParser?: BoundedSqlParser; with?: unknown },
 >(render: (args: T) => Promise<string>, args: T): Promise<string> {
-  const renderNext = () => dfeNextTurn().then(() => render(args));
   const { metadata: _, sqlParser, with: ctes, ...settings } = args;
+  const renderNext = () =>
+    dfeNextTurn(sqlParser ?? args).then(() => render(args));
   if (!sqlParser) return renderNext();
 
   const byCtes = renders.get(sqlParser) ?? new Map<unknown, Rendered>();

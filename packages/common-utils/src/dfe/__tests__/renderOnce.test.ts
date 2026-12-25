@@ -109,6 +109,29 @@ describe('the searches of one render', () => {
 });
 
 describe('charts rendered together', () => {
+  it('take turns, so a small one is done before a large one', async () => {
+    const chart = (name: string, series: number) =>
+      renderChartConfig(
+        {
+          ...base,
+          select: Array.from({ length: series }, (_, i) =>
+            max(`c${i}`, `${name}${i}`),
+          ),
+        },
+        metadata,
+        undefined,
+      );
+    const build = jest.spyOn(SearchQueryBuilder.prototype, 'build');
+    const large = chart('large', 20);
+    await chart('small', 2);
+    const before = build.mock.calls.length;
+    await large;
+    const all = build.mock.calls.length;
+    build.mockRestore();
+    expect(all).toBe(22);
+    expect(before).toBeLessThan(8);
+  });
+
   it.each<[string, Partial<Config>, () => jest.SpyInstance]>([
     [
       'search',

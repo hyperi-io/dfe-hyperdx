@@ -199,6 +199,25 @@ describe('the text of a chart rendered on a server', () => {
     ],
     ['an expression', expression, { ...base, groupBy: 'a'.repeat(MAX + 1) }],
     [
+      'the searches of a group by',
+      together,
+      { ...base, groupBy: series(MAX / 2, MAX / 2 + 1) },
+    ],
+    [
+      'one search written into many series',
+      'The series in this chart are together too long',
+      { ...base, select: series(...Array<number>(17).fill(MAX)) },
+    ],
+    [
+      'one search written into many metric series',
+      'The series in this chart are together too long',
+      {
+        ...base,
+        where: condition(MAX),
+        select: Array.from({ length: 17 }, () => twoMetrics('')[0]),
+      },
+    ],
+    [
       'a metric name',
       expression,
       {

@@ -531,10 +531,13 @@ expects undeclared static-filter keys to persist is skipped by name in
   A search that several series share counts once, because `dfe/renderOnce.ts`
   renders it once. **`core/renderChartConfig.ts` (catalogued)** renders every
   search in a chart through it. The same text in another language, or for another
-  metric type, counts again.
+  metric type, counts again. All that the series write out may hold 256 KiB,
+  ClickHouse's default `max_query_size`, and there a shared search counts for
+  each of them.
 
   `dfe/nextTurn.ts` lets a server answer other requests between the searches and
   the aggregates of the charts it is rendering, so 50 tiles don't hold them up.
+  The charts take turns too, so a small one doesn't wait for all of a large one.
 
   `dfe/macroLimit.ts` allows a template 500 macros, five inside each other, read
   as the expansion reads them. `dfe/expansionLimit.ts` allows the macros and

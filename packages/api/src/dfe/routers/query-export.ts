@@ -166,7 +166,7 @@ router.post(
         fullConfig,
         metadata,
         querySettings,
-        // The body is capped, so this never cuts in first.
+        // A search counts once for each table that it reads.
         MAX_EXPORT_SQL_BODY_CHARS + MAX_EXPORT_SQL_SEARCH_CHARS,
       );
 
