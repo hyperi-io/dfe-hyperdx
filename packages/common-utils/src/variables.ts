@@ -6,6 +6,7 @@ import {
   isQuoteEscapedByBackslash,
   splitAndTrimWithBracket,
 } from './core/utils';
+import { dfeCheckFieldValues, dfeLimitExpansion } from './dfe/expansionLimit';
 import { dfeParseLucene, TooManyValuesError } from './dfe/longSearch';
 import { dfeHasTooManyMacros, TooManyMacrosError } from './dfe/macroLimit';
 import {
@@ -247,7 +248,7 @@ export function scanTemplateTokens(
   } = {},
 ): TemplateToken[] {
   // DFE: a limit on the work of expanding a template.
-  if (dfeHasTooManyMacros(input)) {
+  if (dfeHasTooManyMacros(input, macroNames, skipSqlComments)) {
     if (onMalformed === 'throw') throw new TooManyMacrosError();
     return [{ kind: 'text', text: input }];
   }
@@ -442,6 +443,8 @@ export function expandTemplate(
   input: string,
   expander: TemplateExpander,
 ): string {
+  // DFE: a limit on the text one template expands to.
+  expander = dfeLimitExpansion(expander);
   return scanTemplateTokens(input, expander.macroNames)
     .map(token => {
       if (token.kind === 'text') return token.text;
@@ -818,6 +821,7 @@ function rewriteQuotedVariableReference(
   if (values.length === 0) {
     return { ...span, text: `${negated ? '-' : ''}${field}:("")` };
   }
+  dfeCheckFieldValues(field, values);
 
   return {
     ...span,

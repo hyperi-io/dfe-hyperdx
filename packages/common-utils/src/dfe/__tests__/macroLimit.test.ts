@@ -4,6 +4,7 @@ import { getVariableReferences } from '@/variables';
 
 const nested = (depth: number) =>
   `${'$__timeInterval('.repeat(depth)}ts${')'.repeat(depth)}`;
+const MACROS = ['timeInterval', 'conditionalAll', 'timeFilter', 'fromTime'];
 const list = (count: number) => Array(count).fill('$__timeInterval(ts)').join();
 
 describe('the macros in one template', () => {
@@ -17,17 +18,40 @@ describe('the macros in one template', () => {
     ['501', list(501), true],
     ['501 with no brackets', '$__fromTime '.repeat(501), true],
   ])('%s', (_name, template, expected) => {
-    expect(dfeHasTooManyMacros(template)).toBe(expected);
+    expect(dfeHasTooManyMacros(template, MACROS)).toBe(expected);
   });
 
   it('is an error for a chart, and no macros to a check of saved SQL', () => {
-    const sqlTemplate = `${nested(6)} $v`;
+    const sqlTemplate = nested(6);
     expect(() => replaceMacros({ sqlTemplate })).toThrow(
       'This has too many macros to expand. The most is 500, and 5 inside each other.',
     );
-    expect(getVariableReferences(sqlTemplate)).toEqual([]);
+    expect(
+      getVariableReferences(
+        `${'$__conditionalAll('.repeat(6)}ts${', $v)'.repeat(6)}`,
+      ),
+    ).toEqual([]);
     expect(hasMacro(sqlTemplate, 'timeInterval')).toBe(false);
     expect(isMissingFiltersMacro(sqlTemplate)).toBe(true);
+  });
+
+  it('expands no deeper than the limit, whatever is beside each macro', () => {
+    const characters = [...`'"(), a`];
+    let beside = [''];
+    const deep: number[] = [];
+    for (let length = 0; length < 4; length++) {
+      beside = beside.flatMap(before => characters.map(c => before + c));
+      for (const punctuation of beside) {
+        const sqlTemplate = `${`$__timeFilter(${punctuation} `.repeat(9)}ts${')'.repeat(9)}`;
+        try {
+          deep.push(replaceMacros({ sqlTemplate }).length);
+        } catch {
+          // Rejected, as SQL that isn't valid may be too.
+        }
+      }
+    }
+    // Nine deep is 512 copies and five is 32.
+    expect(deep.filter(chars => chars > 32 * 200)).toHaveLength(0);
   });
 
   it('expands up to the limit', () => {

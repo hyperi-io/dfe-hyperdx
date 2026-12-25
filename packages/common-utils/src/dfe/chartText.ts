@@ -1,5 +1,6 @@
 /** DFE: how much text one chart may hold when a server renders it. */
 import { isBrowser } from '@/core/utils';
+import { dfeExpandTogether } from '@/dfe/expansionLimit';
 import { dfeHasTooManyMacros, TooManyMacrosError } from '@/dfe/macroLimit';
 import type { RawSqlChartConfig } from '@/types';
 import {
@@ -8,6 +9,7 @@ import {
   mapBuilderVariableTemplates,
   substituteChartConfigVariables,
   substituteVariables,
+  VARIABLE_MACRO_NAMES,
   type VariableContext,
 } from '@/variables';
 
@@ -16,6 +18,8 @@ export const MAX_CHART_TEXT_CHARS = 16 * 1024;
 
 // Values past this are not written in, as the result could never fit.
 const MAX_VALUE_CHARS = 1024 * 1024;
+/** The quotes and the separator around one value. */
+const VALUE_QUOTES = 6;
 
 type Variables = VariableContext['variables'];
 type Filters = RawSqlChartConfig['filters'];
@@ -33,11 +37,12 @@ const sum = (sizes: number[]) => sizes.reduce((total, size) => total + size, 0);
 
 function checkValues(templates: string[], variables: Variables = []): void {
   if (isBrowser || variables.length === 0) return;
-  if (templates.some(dfeHasTooManyMacros)) throw new TooManyMacrosError();
+  if (templates.some(text => dfeHasTooManyMacros(text, VARIABLE_MACRO_NAMES)))
+    throw new TooManyMacrosError();
   const sizes = new Map(
     variables.map(({ name, values }) => [
       name,
-      sum(values.map(value => value.length)),
+      sum(values.map(value => value.length + VALUE_QUOTES)),
     ]),
   );
   const references = templates.flatMap(text => getVariableReferences(text));
@@ -94,7 +99,9 @@ export function dfeSubstituteChartConfigVariables<
   if (isBrowser) return substituteChartConfigVariables(config);
   checkValues(expressionsOf(config), config.variables);
 
-  const filled = substituteChartConfigVariables(config);
+  const filled = dfeExpandTogether(() =>
+    substituteChartConfigVariables(config),
+  );
   const { select, where, whereLanguage, filters = [] } = filled;
   const items = typeof select === 'string' ? [] : select;
   // The search and the filters are rendered for each table the chart reads.
@@ -150,7 +157,7 @@ export function dfeSubstituteSearchVariables(
   context: VariableContext,
 ): string {
   checkValues([search], context.variables);
-  const filled = substituteVariables(search, context);
+  const filled = dfeExpandTogether(() => substituteVariables(search, context));
   checkWhere([filled]);
   return filled;
 }

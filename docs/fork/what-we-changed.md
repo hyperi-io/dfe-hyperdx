@@ -536,8 +536,10 @@ expects undeclared static-filter keys to persist is skipped by name in
   `dfe/nextTurn.ts` lets a server answer other requests between the searches and
   the aggregates of the charts it is rendering, so 50 tiles don't hold them up.
 
-  `dfe/macroLimit.ts` allows a template 500 macros, five inside each other.
-  **`macros.ts` and `variables.ts` (catalogued)** check it before they read one.
+  `dfe/macroLimit.ts` allows a template 500 macros, five inside each other, read
+  as the expansion reads them. `dfe/expansionLimit.ts` allows the macros and
+  variables of one query to write 1 MiB, counted before each level is written.
+  **`macros.ts` and `variables.ts` (catalogued)** check both.
 
   `POST /dfe/export-sql` caps its body at 16 KiB, and a Lucene search at 24 KiB
   of its own, so a list of 1,000 addresses saves as a rule.

@@ -161,9 +161,10 @@ packages/common-utils/src/macros.ts
 # dfe/jsonPath.ts, so a native-JSON path gets a left-hand side, and parse()
 # reads a search through dfe/longSearch.ts - see docs/fork/what-we-changed.md.
 packages/common-utils/src/queryParser.ts
-# Two imports, the parse in the variable rewrite and one check: a list too long
-# to read is an error there, not a filter, and dfe/macroLimit.ts limits the
-# macros in a template - see docs/fork/what-we-changed.md.
+# Three imports, the parse in the variable rewrite and three checks: a list too
+# long to read is an error there, not a filter, dfe/macroLimit.ts limits the
+# macros in a template and dfe/expansionLimit.ts the text they and the variables
+# write - see docs/fork/what-we-changed.md.
 packages/common-utils/src/variables.ts
 packages/otel-collector/CHANGELOG.md
 scripts/ci/ratchet-baseline.json
