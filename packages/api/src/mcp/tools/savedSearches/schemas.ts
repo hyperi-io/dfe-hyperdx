@@ -1,5 +1,6 @@
 import { z } from 'zod/v3';
 
+import { MAX_WHERE_CHARS } from '@/dfe/textLimits';
 import { mcpUnion } from '@/mcp/utils/errors';
 import { objectIdSchema, tagsSchema } from '@/utils/zod';
 
@@ -12,6 +13,7 @@ const mcpFilterSchema = mcpUnion([
     type: z.enum(['lucene', 'sql']).describe('Language of condition.'),
     condition: z
       .string()
+      .max(MAX_WHERE_CHARS)
       .describe(
         "Filter condition in the chosen language, e.g. level:error or StatusCode = 'Error'.",
       ),
@@ -25,9 +27,11 @@ const mcpFilterSchema = mcpUnion([
       .describe('Comparison between left and right.'),
     left: z
       .string()
+      .max(MAX_WHERE_CHARS)
       .describe('Column or SQL expression to compare. Inserted as raw SQL.'),
     right: z
       .string()
+      .max(MAX_WHERE_CHARS)
       .describe(
         'Value or SQL expression that left is compared against. Inserted ' +
           'verbatim as raw SQL, so quote string literals ("\'ok\'") and leave ' +
@@ -61,6 +65,7 @@ export const mcpSaveSavedSearchSchema = z.object({
     ),
   where: z
     .string()
+    .max(MAX_WHERE_CHARS)
     .optional()
     .describe(
       'Filter condition string in the language specified by whereLanguage. ' +

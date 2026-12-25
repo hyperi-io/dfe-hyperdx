@@ -1,11 +1,11 @@
 import type { Metadata } from '@hyperdx/common-utils/dist/core/metadata';
 import { renderWhereExpressionStr } from '@hyperdx/common-utils/dist/core/renderChartConfig';
+import { dfeSubstituteSearchVariables } from '@hyperdx/common-utils/dist/dfe/chartText';
 import { DATE_TOKEN } from '@hyperdx/common-utils/dist/drain';
 import type {
   ChartVariable,
   UseTextIndex,
 } from '@hyperdx/common-utils/dist/types';
-import { substituteVariables } from '@hyperdx/common-utils/dist/variables';
 
 export const PATTERN_MATCH_SEMANTICS =
   'whereSnippet matches values with the same whitespace-separated token count as the ' +
@@ -56,7 +56,10 @@ export async function userWhereAsSql({
 }): Promise<string> {
   if (!where.trim()) return '';
   const expanded = variables
-    ? substituteVariables(where, { variables, inputLanguage: whereLanguage })
+    ? dfeSubstituteSearchVariables(where, {
+        variables,
+        inputLanguage: whereLanguage,
+      })
     : where;
   return renderWhereExpressionStr({
     condition: expanded,

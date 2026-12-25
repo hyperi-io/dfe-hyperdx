@@ -155,6 +155,16 @@ describe('a malformed search', () => {
     expect(message(dfeParseLucene, search)).toBe(expected);
   });
 
+  it('stops the parser at its limit, and says where it got to', () => {
+    const parse = jest.spyOn(lucene, 'parse').mockImplementation(text => {
+      for (let i = 0; i < 1_000_000; i++) text.charAt(i % 7);
+      return {} as lucene.AST;
+    });
+    const got = message(dfeParseLucene, 'user:bob AND host:a');
+    parse.mockRestore();
+    expect(got).toBe('Error: This search is not valid near "user:bo".');
+  });
+
   it('has each of its groups read alone', () => {
     const parse = jest.spyOn(lucene, 'parse');
     message(dfeParseLucene, 'a OR (b OR (c OR (d OR (e ^) f) g) h) i');

@@ -219,6 +219,8 @@ describe('plain-word search on a JSON column', () => {
       },
       getMetadata(client),
       undefined,
+      // A rule has a larger limit than a dashboard tile.
+      ADDRESSES.length,
     );
     const result = await raw.query({
       query: dfeParameterizedQueryToSql(chSql),

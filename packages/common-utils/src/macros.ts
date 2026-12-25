@@ -8,6 +8,7 @@ import {
 } from './core/promql';
 import { injectPromqlLabelMatchers } from './core/promqlLabelInjection';
 import { splitAndTrimWithBracket } from './core/utils';
+import { dfeHasTooManyMacros } from './dfe/macroLimit';
 import { MacroExpansionError, MalformedMacroArgsError } from './macroErrors';
 import { RawSqlQueryParam, renderQueryParam } from './rawSqlParams';
 import {
@@ -371,6 +372,8 @@ export function getSourceTableMacroArgCounts(sqlTemplate: string): number[] {
 }
 
 function findMacros(input: string, name: MacroName): MacroMatch[] {
+  // DFE: none of these will be expanded.
+  if (dfeHasTooManyMacros(input)) return [];
   // eslint-disable-next-line security/detect-non-literal-regexp
   const pattern = new RegExp(`\\$__${name}\\b`, 'g');
   const matches: MacroMatch[] = [];

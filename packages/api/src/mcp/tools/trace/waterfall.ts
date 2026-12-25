@@ -11,6 +11,7 @@ import {
 import { z } from 'zod/v3';
 
 import type { ClickhouseClient } from '@/clickhouse';
+import { MAX_WHERE_CHARS } from '@/dfe/textLimits';
 import { READ_ONLY_TOOL } from '@/mcp/tools/annotations';
 import {
   clickHouseErrorResult,
@@ -54,6 +55,7 @@ const traceSchema = z.object({
     ),
   pickFilter: z
     .string()
+    .max(MAX_WHERE_CHARS)
     .optional()
     .default('')
     .describe(

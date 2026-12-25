@@ -41,9 +41,6 @@ jest.mock('@hyperdx/common-utils/dist/core/renderChartConfig', () => ({
 jest.mock('@hyperdx/common-utils/dist/dfe/parameterizedQuery', () => ({
   dfeParameterizedQueryToSql: jest.fn(() => 'SELECT 1'),
 }));
-jest.mock('@hyperdx/common-utils/dist/sqlFormatter', () => ({
-  format: jest.fn((sql: string) => sql),
-}));
 
 import { renderChartConfig } from '@hyperdx/common-utils/dist/core/renderChartConfig';
 import express from 'express';
@@ -416,6 +413,7 @@ describe('POST /dfe/export-sql renders the view as it runs', () => {
       .send({ chartConfig: CHART_CONFIG });
 
     expect(res.body.rawSql).toBe('SELECT 1');
+    expect(res.body).not.toHaveProperty('sql');
   });
 
   /**
@@ -464,6 +462,8 @@ describe('POST /dfe/export-sql renders the view as it runs', () => {
 
       expect(res.status).toBe(200);
       expect(renderedConfig().where).toBe(longest);
+      // The renderer has a lower limit of its own.
+      expect(mockRender.mock.calls[0]?.[3]).toBeGreaterThan(longest.length);
     });
 
     it.each([

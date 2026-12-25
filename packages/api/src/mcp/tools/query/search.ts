@@ -1,5 +1,6 @@
 import { z } from 'zod/v3';
 
+import { MAX_EXPRESSION_CHARS } from '@/dfe/textLimits';
 import { READ_ONLY_TOOL } from '@/mcp/tools/annotations';
 import type { ToolRegistrar } from '@/mcp/tools/types';
 import { mcpUserError } from '@/mcp/utils/errors';
@@ -26,6 +27,7 @@ const searchSchema = z.object({
   whereLanguage: whereLanguageSchema,
   columns: z
     .string()
+    .max(MAX_EXPRESSION_CHARS)
     .optional()
     .default('')
     .describe(

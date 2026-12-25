@@ -62,6 +62,23 @@ packages/api/src/api-app.ts
 # runs one team per deployment and reads the first; DFE runs one per org - see
 # docs/fork/what-we-changed.md.
 packages/api/src/controllers/team.ts
+# One import, and one .max() on each search and expression, from
+# dfe/textLimits.ts - see docs/fork/what-we-changed.md.
+packages/api/src/mcp/tools/dashboards/variables.ts
+packages/api/src/mcp/tools/query/eventDeltas.ts
+packages/api/src/mcp/tools/query/schemas.ts
+packages/api/src/mcp/tools/query/search.ts
+packages/api/src/mcp/tools/savedSearches/schemas.ts
+packages/api/src/mcp/tools/trace/waterfall.ts
+# One import and one check: a raw SQL query past dfe/textLimits.ts is not read -
+# see docs/fork/what-we-changed.md.
+packages/api/src/mcp/tools/query/prepareSql.ts
+# One import and one call: a search filled in outside a chart is held to
+# common-utils dfe/chartText.ts - see docs/fork/what-we-changed.md.
+packages/api/src/mcp/tools/query/patternDrilldown.ts
+# One import and one .superRefine() on the series, from dfe/textLimits.ts - see
+# docs/fork/what-we-changed.md.
+packages/api/src/routers/external-api/v2/charts.ts
 # One import and one early return: the alert checker evaluates nothing in DFE
 # mode, where the engine alerts - see docs/fork/what-we-changed.md.
 packages/api/src/tasks/checkAlerts/index.ts
@@ -134,12 +151,19 @@ packages/common-utils/package.json
 packages/common-utils/src/clickhouse/index.ts
 packages/common-utils/src/core/metadata.ts
 packages/common-utils/src/core/renderChartConfig.ts
+# Two imports, one constructor and one catch: a filter is parsed through
+# dfe/boundedSqlParser.ts - see docs/fork/what-we-changed.md.
+packages/common-utils/src/filters.ts
+# One import and one check, from dfe/macroLimit.ts - see
+# docs/fork/what-we-changed.md.
+packages/common-utils/src/macros.ts
 # Two imports, one wrapped call and the parse: range() takes its operand from
 # dfe/jsonPath.ts, so a native-JSON path gets a left-hand side, and parse()
 # reads a search through dfe/longSearch.ts - see docs/fork/what-we-changed.md.
 packages/common-utils/src/queryParser.ts
-# One import and the parse in the variable rewrite: a list too long to read is
-# an error there, not a filter - see docs/fork/what-we-changed.md.
+# Two imports, the parse in the variable rewrite and one check: a list too long
+# to read is an error there, not a filter, and dfe/macroLimit.ts limits the
+# macros in a template - see docs/fork/what-we-changed.md.
 packages/common-utils/src/variables.ts
 packages/otel-collector/CHANGELOG.md
 scripts/ci/ratchet-baseline.json

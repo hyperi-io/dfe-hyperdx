@@ -8,7 +8,6 @@ import { ClickhouseClient } from '@hyperdx/common-utils/dist/clickhouse/node';
 import { getMetadata } from '@hyperdx/common-utils/dist/core/metadata';
 import { renderChartConfig } from '@hyperdx/common-utils/dist/core/renderChartConfig';
 import { dfeParameterizedQueryToSql } from '@hyperdx/common-utils/dist/dfe/parameterizedQuery';
-import { format } from '@hyperdx/common-utils/dist/sqlFormatter';
 import {
   ChartConfigWithOptDateRange,
   SavedChartConfigSchema,
@@ -99,8 +98,7 @@ function limitExportBody(req: Request, res: Response, next: NextFunction) {
  *   - endTime?: number (ms timestamp, optional)
  *
  * Response:
- *   - sql: string (formatted, executable SQL)
- *   - rawSql: string (the same query unformatted, which create-rule takes)
+ *   - rawSql: string (executable SQL, which create-rule takes)
  *   - config: SavedChartConfig (original config, for structured consumption)
  *   - source: { name, kind, from, connection }
  */
@@ -167,21 +165,12 @@ router.post(
         fullConfig,
         metadata,
         querySettings,
+        // The body is capped, so this never cuts in first.
+        MAX_EXPORT_SQL_BODY_CHARS + MAX_EXPORT_SQL_SEARCH_CHARS,
       );
 
-      // Format the SQL for readability
-      const rawSql = dfeParameterizedQueryToSql(chSql);
-      let formattedSql: string;
-      try {
-        formattedSql = format(rawSql);
-      } catch {
-        // If formatting fails, return raw SQL
-        formattedSql = rawSql;
-      }
-
       return res.json({
-        sql: formattedSql,
-        rawSql,
+        rawSql: dfeParameterizedQueryToSql(chSql),
         config: chartConfig,
         source: {
           name: source.name,

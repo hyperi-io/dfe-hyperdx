@@ -1,6 +1,5 @@
-import * as SQLParser from 'node-sql-parser';
-
 import { escapeSqlString, replaceJsonExpressions } from '@/core/utils';
+import { BoundedSqlParser, SqlReadLimitError } from '@/dfe/boundedSqlParser';
 import {
   getSourceDependentMacrosUsed,
   getSourceTableMacroArgCounts,
@@ -690,12 +689,13 @@ const isParseableSql = (condition: string): boolean => {
       MAP_OR_ARRAY_ACCESS_REGEX,
       "''",
     );
-    new SQLParser.Parser().astify(`SELECT 1 FROM t WHERE ${sanitized}`, {
+    new BoundedSqlParser().astify(`SELECT 1 FROM t WHERE ${sanitized}`, {
       database: 'Postgresql',
     });
     return true;
-  } catch {
-    return false;
+  } catch (e) {
+    // DFE: past the read limit nothing has shown it invalid.
+    return e instanceof SqlReadLimitError;
   }
 };
 
