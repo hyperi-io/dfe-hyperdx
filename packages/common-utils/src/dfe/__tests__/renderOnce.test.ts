@@ -1,0 +1,143 @@
+import { ClickhouseClient } from '@/clickhouse/node';
+import { getMetadata } from '@/core/metadata';
+import { renderChartConfig } from '@/core/renderChartConfig';
+import { BoundedSqlParser } from '@/dfe/boundedSqlParser';
+import { SearchQueryBuilder } from '@/queryParser';
+import {
+  type BuilderChartConfigWithOptDateRange,
+  MetricsDataType,
+} from '@/types';
+
+const metadata = getMetadata(
+  new ClickhouseClient({ host: 'http://localhost:8123' }),
+);
+jest.spyOn(metadata, 'getColumns').mockResolvedValue([]);
+jest.spyOn(metadata, 'getColumn').mockResolvedValue(undefined);
+jest.spyOn(metadata, 'getSetting').mockResolvedValue('0');
+jest.spyOn(metadata, 'getSkipIndices').mockResolvedValue([]);
+jest.spyOn(metadata, 'getServerVersion').mockResolvedValue([26, 8, 1, 1]);
+jest.spyOn(metadata, 'isClickHouseCloud').mockResolvedValue(false);
+jest
+  .spyOn(metadata, 'getMaterializedColumnsLookupTable')
+  .mockResolvedValue(new Map());
+
+type Config = BuilderChartConfigWithOptDateRange;
+
+const base: Config = {
+  connection: 'c1',
+  from: { databaseName: 'dfe', tableName: 'main' },
+  timestampValueExpression: 'ts',
+  implicitColumnExpression: 'Body',
+  where: '',
+  whereLanguage: 'lucene',
+  select: 'a',
+};
+const max = (column: string, search: string, extra = {}) => ({
+  aggFn: 'max' as const,
+  valueExpression: column,
+  aggCondition: search,
+  aggConditionLanguage: 'lucene' as const,
+  ...extra,
+});
+const metric = (metricType: MetricsDataType) =>
+  max('Value', '', { metricType, metricName: 'm' });
+const metricTables = {
+  gauge: 'gauges',
+  sum: 'sums',
+  histogram: 'histograms',
+  summary: 'summaries',
+  'exponential histogram': 'exponentials',
+};
+
+describe('the searches of one render', () => {
+  let build: jest.SpyInstance;
+  beforeEach(() => {
+    build = jest.spyOn(SearchQueryBuilder.prototype, 'build');
+  });
+  afterEach(() => build.mockRestore());
+
+  const render = async (config: Partial<Config>) =>
+    (await renderChartConfig({ ...base, ...config }, metadata, undefined)).sql;
+
+  it.each<[string, number, Partial<Config>]>([
+    [
+      'the series, the search and a filter share one',
+      1,
+      {
+        where: 'error',
+        filters: [{ type: 'lucene', condition: 'error' }],
+        select: ['a', 'b', 'c'].map(column => max(column, 'error')),
+      },
+    ],
+    [
+      'each series has its own',
+      3,
+      { select: ['a', 'b', 'c'].map(column => max(column, column)) },
+    ],
+    [
+      'the metrics are in one table',
+      1,
+      {
+        where: 'error',
+        metricTables,
+        select: [metric(MetricsDataType.Gauge), metric(MetricsDataType.Gauge)],
+      },
+    ],
+    [
+      'the metrics are in two tables',
+      2,
+      {
+        where: 'error',
+        metricTables,
+        select: [
+          metric(MetricsDataType.Gauge),
+          metric(MetricsDataType.Sum),
+          metric(MetricsDataType.Gauge),
+        ],
+      },
+    ],
+  ])('are read once each where %s', async (_, times, config) => {
+    await render(config);
+    expect(build).toHaveBeenCalledTimes(times);
+  });
+
+  it('are read again in the next render', async () => {
+    const config = { where: 'error' };
+    expect(await render(config)).toBe(await render(config));
+    expect(build).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('charts rendered together', () => {
+  it.each<[string, Partial<Config>, () => jest.SpyInstance]>([
+    [
+      'search',
+      { where: 'error' },
+      () => jest.spyOn(SearchQueryBuilder.prototype, 'build'),
+    ],
+    [
+      'aggregate',
+      { select: [max('a', '')] },
+      () => jest.spyOn(BoundedSqlParser.prototype, 'parse'),
+    ],
+  ])('give other work a turn before each %s', async (_, config, spy) => {
+    const work = spy();
+    let next: NodeJS.Immediate;
+    const other = jest.fn(() => {
+      next = setImmediate(other);
+    });
+    other();
+    const charts = [1, 2, 3].map(() =>
+      renderChartConfig({ ...base, ...config }, metadata, undefined),
+    );
+    await Promise.all(charts).finally(() => clearImmediate(next));
+
+    const turnsBefore = work.mock.invocationCallOrder.map(
+      call => other.mock.invocationCallOrder.filter(o => o < call).length,
+    );
+    work.mockRestore();
+    expect(turnsBefore).toHaveLength(3);
+    // The first call to `other` is before any chart.
+    expect(new Set([1, ...turnsBefore]).size).toBe(4);
+  });
+});

@@ -1,6 +1,7 @@
 import { hasMacro } from '@hyperdx/common-utils/dist/macros';
 import { hasVariableMacro } from '@hyperdx/common-utils/dist/variables';
 
+import { MAX_SQL_CHARS } from '@/dfe/textLimits';
 import type { McpContext } from '@/mcp/tools/types';
 import type { McpErrorResult } from '@/mcp/utils/errors';
 import { mcpUserError } from '@/mcp/utils/errors';
@@ -37,6 +38,15 @@ export async function prepareSqlQuery(
   query: { sql: string; connectionId: string; sourceId?: string },
   lookupSource: SourceLookup,
 ): Promise<{ tile: ExternalDashboardTileWithId } | { error: McpErrorResult }> {
+  // DFE: before the checks below read all of it.
+  if (query.sql.length > MAX_SQL_CHARS) {
+    return {
+      error: mcpUserError(
+        `The query is over ${MAX_SQL_CHARS} characters, the most this tool takes.`,
+      ),
+    };
+  }
+
   // $__filter / $__conditionalAll read the variables a dashboard's filters
   // declare, and this tool has no dashboard behind it.
   if (hasVariableMacro(query.sql)) {

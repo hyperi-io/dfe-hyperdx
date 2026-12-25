@@ -30,6 +30,7 @@ import {
   restoreReplacements,
   splitAndTrimWithBracket,
 } from '@/core/utils';
+import { BoundedSqlParser } from '@/dfe/boundedSqlParser';
 import { dfeQueryErrorMessage } from '@/dfe/queryTooLarge';
 import { dfeIsRowLimitRejected } from '@/dfe/rowLimitRejected';
 import { isBuilderChartConfig } from '@/guards';
@@ -410,7 +411,7 @@ export function isAccessDeniedError(error: unknown): boolean {
  * E.g. "id, toStartOfInterval(timestamp, toIntervalDay(3)), user_id, json.a.b".
  */
 export const extractColumnReferencesFromKey = (expr: string): string[] => {
-  const parser = new SQLParser.Parser();
+  const parser = new BoundedSqlParser();
 
   const exprs = splitAndTrimWithBracket(expr);
   if (!exprs?.length) {
@@ -897,7 +898,7 @@ function selectColumnsToAliasMap(
   identifierReplacements: QuotedIdentifierReplacements,
 ): Record<string, string> {
   const aliasMap: Record<string, string> = {};
-  const parser = new SQLParser.Parser();
+  const parser = new BoundedSqlParser();
 
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- astify returns union type
   const ast = parser.astify(parsedSql, {
@@ -1153,7 +1154,7 @@ export function chSqlToSelectColumns(
   try {
     const { sql, restore, identifierReplacements } =
       prepareChSqlForParser(chSql);
-    const parser = new SQLParser.Parser();
+    const parser = new BoundedSqlParser();
     const options = {
       database: 'Postgresql',
       parseOptions: { includeLocations: true },

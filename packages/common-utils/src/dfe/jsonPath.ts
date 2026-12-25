@@ -32,6 +32,7 @@ import SqlString from 'sqlstring';
 import { convertCHDataTypeToJSType, JSDataType } from '@/clickhouse';
 import { findJsonExpressions } from '@/core/utils';
 import { dfeCheckFilterLength } from '@/dfe/longSearch';
+import { dfeNextTurn } from '@/dfe/nextTurn';
 
 /** `toString(...)`, the coercion every text-shaped use needs. */
 const STRING_COERCION = 'toString';
@@ -486,6 +487,8 @@ export async function dfeJsonAggregates(
   },
   metadata: ColumnReader,
 ): Promise<string> {
+  // `renderSelectList` parses the aggregate next.
+  await dfeNextTurn();
   const { from, connection } = chartConfig;
   if (!from || !connection || !sql.includes('toFloat64OrDefault(toString('))
     return sql;

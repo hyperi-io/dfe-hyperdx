@@ -7,6 +7,7 @@ import {
   splitAndTrimWithBracket,
 } from './core/utils';
 import { dfeParseLucene, TooManyValuesError } from './dfe/longSearch';
+import { dfeHasTooManyMacros, TooManyMacrosError } from './dfe/macroLimit';
 import {
   MacroExpansionError,
   MalformedMacroArgsError,
@@ -245,6 +246,12 @@ export function scanTemplateTokens(
     skipSqlComments?: boolean;
   } = {},
 ): TemplateToken[] {
+  // DFE: a limit on the work of expanding a template.
+  if (dfeHasTooManyMacros(input)) {
+    if (onMalformed === 'throw') throw new TooManyMacrosError();
+    return [{ kind: 'text', text: input }];
+  }
+
   // Longest name first so `$__filters` isn't matched as `$__filter` + `s`, etc.
   const sortedMacroNames = [...macroNames].sort((a, b) => b.length - a.length);
 

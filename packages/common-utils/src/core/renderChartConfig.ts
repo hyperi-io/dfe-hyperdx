@@ -31,12 +31,18 @@ import {
   resolvePercentileAggFn,
   splitAndTrimWithBracket,
 } from '@/core/utils';
+import { BoundedSqlParser, trimSqlEnd } from '@/dfe/boundedSqlParser';
+import {
+  dfeCheckRawSqlChart,
+  dfeSubstituteChartConfigVariables,
+} from '@/dfe/chartText';
 import {
   dfeCoerceJsonPaths,
   dfeCoerceOrderBy,
   dfeFoldTerms,
   dfeJsonAggregates,
 } from '@/dfe/jsonPath';
+import { dfeRenderOnce } from '@/dfe/renderOnce';
 import { isPromqlChartConfig, isRawSqlChartConfig } from '@/guards';
 import { replaceMacros } from '@/macros';
 import {
@@ -73,7 +79,6 @@ import {
   SQLIntervalSchema,
   TSource,
 } from '@/types';
-import { substituteChartConfigVariables } from '@/variables';
 
 /**
  * Helper function to create a MetricName filter condition.
@@ -278,16 +283,17 @@ function hasSubqueryCte(
 const fastifySQL = ({
   materializedFields,
   rawSQL,
+  sqlParser: parser = new BoundedSqlParser(),
 }: {
   materializedFields: Map<string, string>;
   rawSQL: string;
+  sqlParser?: BoundedSqlParser;
 }) => {
   // Parse the SQL AST
   try {
     // Remove the SETTINGS clause because `SQLParser` doesn't understand it.
     const [rawSqlWithoutSettingsClause] = extractSettingsClauseFromEnd(rawSQL);
 
-    const parser = new SQLParser.Parser();
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- astify returns union type, we expect Select
     const ast = parser.astify(rawSqlWithoutSettingsClause, {
       database: 'Postgresql',
@@ -404,7 +410,7 @@ const fastifySQL = ({
 
     return parser.sqlify(ast);
   } catch {
-    return rawSQL;
+    return trimSqlEnd(rawSQL);
   }
 };
 
@@ -441,10 +447,10 @@ function unwrapToString(
 export const rewriteSqlFilterWithKvItems = (
   condition: string,
   textIndexInfoLookup: TextIndexInfoLookup,
+  parser = new BoundedSqlParser(),
 ): string => {
   if (textIndexInfoLookup.size === 0) return condition;
   try {
-    const parser = new SQLParser.Parser();
     const prefix = 'SELECT 1 FROM `t` WHERE ';
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const ast = parser.astify(`${prefix}${condition}`, {
@@ -885,6 +891,7 @@ async function renderSelectList(
             metadata,
             connectionId: chartConfig.connection,
             with: chartConfig.with,
+            sqlParser: chartConfig.sqlParser,
           })
         : chSql``;
 
@@ -903,6 +910,7 @@ async function renderSelectList(
                 metadata,
                 connectionId: chartConfig.connection,
                 with: chartConfig.with,
+                sqlParser: chartConfig.sqlParser,
               })
             : chSql`${{ UNSAFE_RAW_SQL: select.valueExpression }}`;
       } else if (
@@ -936,7 +944,11 @@ async function renderSelectList(
 
       const rawSQL = `SELECT ${expr.sql} FROM \`t\``;
       if (materializedFields) {
-        expr.sql = fastifySQL({ materializedFields, rawSQL })
+        expr.sql = fastifySQL({
+          materializedFields,
+          rawSQL,
+          sqlParser: chartConfig.sqlParser,
+        })
           .replace(/^SELECT\s+/i, '') // Remove 'SELECT ' from the start
           .replace(/\s+FROM `t`$/i, ''); // Remove ' FROM t' from the end
       }
@@ -1407,6 +1419,7 @@ export async function renderWhereExpressionStr({
   useTextIndexForImplicitColumn,
   connectionId,
   with: withClauses,
+  sqlParser,
 }: {
   condition: SearchCondition;
   language: SearchConditionLanguage;
@@ -1417,6 +1430,8 @@ export async function renderWhereExpressionStr({
   useTextIndexForImplicitColumn?: BuilderChartConfigWithDateRange['useTextIndexForImplicitColumn'];
   connectionId: string;
   with?: BuilderChartConfigWithDateRange['with'];
+  /** DFE: shares one limit between the parses of a render. */
+  sqlParser?: BoundedSqlParser;
 }): Promise<string> {
   let _condition = condition;
   if (language === 'lucene') {
@@ -1464,7 +1479,7 @@ export async function renderWhereExpressionStr({
   const rawSQL = `${_sqlPrefix}${_condition}`;
   // strip 'SELECT * FROM `t` WHERE ' from the sql
   if (materializedFields) {
-    _condition = fastifySQL({ materializedFields, rawSQL }).replace(
+    _condition = fastifySQL({ materializedFields, rawSQL, sqlParser }).replace(
       _sqlPrefix,
       '',
     );
@@ -1485,7 +1500,7 @@ export async function renderWhereExpressionStr({
 async function renderWhereExpression(
   args: Parameters<typeof renderWhereExpressionStr>[0],
 ): Promise<ChSql> {
-  const _condition = await renderWhereExpressionStr(args);
+  const _condition = await dfeRenderOnce(renderWhereExpressionStr, args);
   return chSql`${{ UNSAFE_RAW_SQL: _condition }}`;
 }
 
@@ -1539,6 +1554,7 @@ async function renderWhere(
             ? rewriteSqlFilterWithKvItems(
                 chartConfig.where,
                 textIndexInfoLookup,
+                chartConfig.sqlParser,
               )
             : chartConfig.where,
         from: chartConfig.from,
@@ -1550,6 +1566,7 @@ async function renderWhere(
         metadata,
         connectionId: chartConfig.connection,
         with: chartConfig.with,
+        sqlParser: chartConfig.sqlParser,
       }),
       '(',
       ')',
@@ -1575,6 +1592,7 @@ async function renderWhere(
                   ? rewriteSqlFilterWithKvItems(
                       select.aggCondition,
                       textIndexInfoLookup,
+                      chartConfig.sqlParser,
                     )
                   : select.aggCondition,
               from: chartConfig.from,
@@ -1586,6 +1604,7 @@ async function renderWhere(
               metadata,
               connectionId: chartConfig.connection,
               with: chartConfig.with,
+              sqlParser: chartConfig.sqlParser,
             });
           }
           return null;
@@ -1605,7 +1624,11 @@ async function renderWhere(
       } else if (filter.type === 'lucene' || filter.type === 'sql') {
         const condition =
           filter.type === 'sql'
-            ? rewriteSqlFilterWithKvItems(filter.condition, textIndexInfoLookup)
+            ? rewriteSqlFilterWithKvItems(
+                filter.condition,
+                textIndexInfoLookup,
+                chartConfig.sqlParser,
+              )
             : filter.condition;
         return wrapChSqlIfNotEmpty(
           await renderWhereExpression({
@@ -1619,6 +1642,7 @@ async function renderWhere(
             metadata,
             connectionId: chartConfig.connection,
             with: chartConfig.with,
+            sqlParser: chartConfig.sqlParser,
           }),
           '(',
           ')',
@@ -1844,6 +1868,7 @@ async function renderHaving(
     metadata,
     connectionId: chartConfig.connection,
     with: chartConfig.with,
+    sqlParser: chartConfig.sqlParser,
   });
 }
 
@@ -1907,6 +1932,8 @@ function renderSettings(
 type InternalChartFields = {
   includedDataInterval?: string;
   settings?: ChSql;
+  /** DFE: shares one limit between the parses of a render. */
+  sqlParser?: BoundedSqlParser;
   /**
    * Pre-resolved single column from the (possibly multi-column)
    * `timestampValueExpression`, used for the time-bucket and time-math
@@ -1948,7 +1975,7 @@ async function renderWith(
   metadata: Metadata,
   querySettings: QuerySettings | undefined,
 ): Promise<ChSql | undefined> {
-  const { with: withClauses } = chartConfig;
+  const { with: withClauses, sqlParser } = chartConfig;
   if (withClauses) {
     return concatChSql(
       ',',
@@ -1995,7 +2022,7 @@ async function renderWith(
             ? sql
             : await renderChartConfig(
                 // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- intentional, see comment above
-                chartConfig as ChartConfig,
+                { ...chartConfig, sqlParser } as ChartConfig,
                 metadata,
                 querySettings,
               );
@@ -2807,6 +2834,7 @@ async function renderFiltersToSql(
     return undefined;
   }
 
+  const sqlParser = new BoundedSqlParser();
   const conditions = (
     await Promise.all(
       chartConfig.filters.map(async filter => {
@@ -2836,6 +2864,7 @@ async function renderFiltersToSql(
               chartConfig.useTextIndexForImplicitColumn,
             metadata,
             connectionId: chartConfig.connection,
+            sqlParser,
           });
           return condition ? `(${condition})` : undefined;
         }
@@ -3529,6 +3558,7 @@ export async function renderChartConfig(
   rawChartConfig: ChartConfigWithOptDateRangeEx,
   metadata: Metadata,
   querySettings: QuerySettings | undefined,
+  maxWhereChars?: number,
 ): Promise<ChSql> {
   if (isPromqlChartConfig(rawChartConfig)) {
     // PromQL queries are executed server-side via the Prometheus API route,
@@ -3536,13 +3566,21 @@ export async function renderChartConfig(
     return { sql: '', params: {} };
   }
   if (isRawSqlChartConfig(rawChartConfig)) {
-    return renderRawSqlChartConfig(rawChartConfig, metadata);
+    return renderRawSqlChartConfig(
+      dfeCheckRawSqlChart(rawChartConfig),
+      metadata,
+    );
   }
 
   // Expand dashboard variables before anything reads the config's expressions,
   // so metric translation and the CTEs it builds all see final SQL fragments.
-  const variableSubstitutedChartConfig =
-    substituteChartConfigVariables(rawChartConfig);
+  const variableSubstitutedChartConfig = dfeSubstituteChartConfigVariables(
+    {
+      ...rawChartConfig,
+      sqlParser: rawChartConfig.sqlParser ?? new BoundedSqlParser(),
+    },
+    maxWhereChars,
+  );
   const substitutedChartConfig = Array.isArray(
     variableSubstitutedChartConfig.select,
   )

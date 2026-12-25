@@ -12,6 +12,7 @@ import {
 import { z } from 'zod/v3';
 
 import type { ClickhouseClient } from '@/clickhouse';
+import { MAX_WHERE_CHARS } from '@/dfe/textLimits';
 import { READ_ONLY_TOOL } from '@/mcp/tools/annotations';
 import type { ToolRegistrar } from '@/mcp/tools/types';
 import {
@@ -36,7 +37,12 @@ const makeGroupSchema = (text: {
   z.object({
     startTime: z.string().describe(text.startTime),
     endTime: z.string().describe(text.endTime),
-    where: z.string().optional().default('').describe(text.where),
+    where: z
+      .string()
+      .max(MAX_WHERE_CHARS)
+      .optional()
+      .default('')
+      .describe(text.where),
     whereLanguage: z
       .enum(['lucene', 'sql'])
       .optional()

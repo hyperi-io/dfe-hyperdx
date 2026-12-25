@@ -14,6 +14,7 @@ import { ClickhouseClient } from '@/clickhouse';
 import { getConnectionById } from '@/controllers/connection';
 import { getSource } from '@/controllers/sources';
 import { getTeam } from '@/controllers/team';
+import { limitSeriesText } from '@/dfe/textLimits';
 import { IConnection } from '@/models/connection';
 import { ISource } from '@/models/source';
 import { validateRequestWithEnhancedErrors as validateRequest } from '@/utils/enhancedErrors';
@@ -549,7 +550,8 @@ router.post(
           {
             message: 'All series must have the same groupBy fields',
           },
-        ),
+        )
+        .superRefine(limitSeriesText),
       endTime: millisecondTimestampSchema,
       granularity: apiGranularitySchema.optional(),
       startTime: millisecondTimestampSchema,

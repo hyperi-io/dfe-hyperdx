@@ -6,7 +6,12 @@
  */
 import lucene from '@hyperdx/lucene';
 
+import { CountedText } from '@/dfe/countedText';
+
 const VALUES_PER_PARSE = 500;
+
+// A search the parser can read takes up to about 160 reads a character.
+const READS_PER_CHAR = 200;
 
 // A group shorter than this holds too few values to overflow.
 const LONG_GROUP_CHARS = 4000;
@@ -27,6 +32,20 @@ type Group = lucene.BinaryAST | lucene.LeftOnlyAST;
 
 const isGroup = (node: unknown): node is Group =>
   typeof node === 'object' && node !== null && 'left' in node;
+
+/** `lucene.parse`, with a limit on its work. */
+function parse(query: string): lucene.AST {
+  let readsLeft = READS_PER_CHAR * (query.length + 10);
+  let last = 0;
+  const counted: unknown = new CountedText(query, index => {
+    last = Math.max(last, index);
+    if (readsLeft-- > 0) return;
+    const near = query.slice(Math.max(0, last - 20), last + 1);
+    throw new Error(`This search is not valid near "${near}".`);
+  });
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the parser only calls string methods on it
+  return lucene.parse(counted as string);
+}
 
 /** Join trees with OR, no deeper than it has to be. */
 function joinWithOr(trees: lucene.AST[]): lucene.AST {
@@ -59,7 +78,7 @@ function parseInPieces(query: string, base = 0, level = 0): lucene.AST {
 
   const parseTo = (end: number) => {
     text += query.slice(text.length, end);
-    const tree = lucene.parse(text.slice(start));
+    const tree = parse(text.slice(start));
     place(tree, bodies, base + start, level);
     trees.push(tree);
   };
@@ -110,7 +129,7 @@ function parseInPieces(query: string, base = 0, level = 0): lucene.AST {
       count = 1;
     }
   });
-  if (depth !== 0 || quoted) return lucene.parse(query);
+  if (depth !== 0 || quoted) return parse(query);
   parseTo(query.length);
   return joinWithOr(trees);
 }
@@ -155,7 +174,7 @@ export class TooManyValuesError extends Error {
 }
 
 const read = (query: string) =>
-  query.length < LONG_GROUP_CHARS ? lucene.parse(query) : parseInPieces(query);
+  query.length < LONG_GROUP_CHARS ? parse(query) : parseInPieces(query);
 
 /** The parser's error for `text`, if it can't read it. */
 function errorIn(text: string): unknown {

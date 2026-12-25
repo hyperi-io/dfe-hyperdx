@@ -494,7 +494,48 @@ expects undeclared static-filter keys to persist is skipped by name in
   `dfeParseLucene` also reads each bracketed group once, from the inside out,
   before it parses the whole search, so a malformed search is reported quickly.
   The message is the parser's own. Past 4,000 characters the characters it says
-  it expected can differ, because the search is read in pieces.
+  it expected can differ, because the search is read in pieces. The parser's work
+  is limited by the characters it reads, and past the limit the message says
+  where it got to.
+
+  Upstream also reads the SQL it builds with `node-sql-parser`, to swap a map key
+  for its own column or index and to find aliases. `dfe/boundedSqlParser.ts`
+  limits the work of the SQL parser. **`core/renderChartConfig.ts`,
+  `clickhouse/index.ts` and `filters.ts` (catalogued)** construct it in place of
+  the package's, and `renderChartConfig` passes one to every parse of a render,
+  so they share the limit. Past it a filter runs as it was written, without the
+  faster column or a comment at its end. An alias is not found, as with any SQL
+  the parser can't read. One text gets one answer in a render, so a chart groups
+  by what it selects.
+
+  `dfe/textLimits.ts` holds how much text a request may search or chart with: 8
+  KiB for a search or a filter condition, 10,000 characters for a chart
+  expression or its `groupBy`, and 16 KiB for the searches of every series in an
+  external chart request together. **`mcp/tools/query/schemas.ts`,
+  `mcp/tools/query/eventDeltas.ts`, `mcp/tools/query/search.ts`,
+  `mcp/tools/query/prepareSql.ts`, `mcp/tools/dashboards/variables.ts`,
+  `mcp/tools/savedSearches/schemas.ts`, `mcp/tools/trace/waterfall.ts` and
+  `routers/external-api/v2/charts.ts` (catalogued)** apply them.
+
+  `dfe/chartText.ts` holds every chart a server renders to 16 KiB of searches and
+  filters together, and 16 KiB for any one expression, counted once its variables
+  are filled in. `renderChartConfig` calls it, so a dashboard tile already saved
+  is held to it as well: that tile reports the limit and the others still draw. A
+  browser has no limit, so a search can hold a list of thousands of values.
+  `POST /dfe/export-sql` passes a higher one.
+  **`mcp/tools/query/patternDrilldown.ts` (catalogued)** calls it for the one
+  search rendered outside a chart.
+
+  A search that several series share counts once, because `dfe/renderOnce.ts`
+  renders it once. **`core/renderChartConfig.ts` (catalogued)** renders every
+  search in a chart through it. The same text in another language, or for another
+  metric type, counts again.
+
+  `dfe/nextTurn.ts` lets a server answer other requests between the searches and
+  the aggregates of the charts it is rendering, so 50 tiles don't hold them up.
+
+  `dfe/macroLimit.ts` allows a template 500 macros, five inside each other.
+  **`macros.ts` and `variables.ts` (catalogued)** check it before they read one.
 
   `POST /dfe/export-sql` caps its body at 16 KiB, and a Lucene search at 24 KiB
   of its own, so a list of 1,000 addresses saves as a rule.
