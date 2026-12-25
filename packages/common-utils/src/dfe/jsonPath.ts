@@ -356,13 +356,17 @@ const NUMBER_BEFORE =
   /(?<![\w.])-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\s*(?:[!<>=]=|<>|[<>=])\s*$/;
 const BETWEEN_NUMBERS =
   /^\s+(?:NOT\s+)?BETWEEN\s+-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\s+AND\s+-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\w.])/i;
+const LIKE_AFTER = /^\s+(?:NOT\s+)?I?LIKE\b/i;
 /* eslint-enable security/detect-unsafe-regex */
+
+const NUMBER_TYPE = /^\s*'(?:U?Int|B?Float)\d+'\s*$/;
 
 /**
  * True when the path at `index` needs the numeric coercion: it is compared
  * with, or bounded BETWEEN, number literals, or it is the operand of the
  * numeric guard upstream's Lucene serializer emits for `>`, `>=`, `<`, `<=`
- * and ranges (`dynamicType(P) in (...) and P`). ClickHouse refuses a `String`
+ * and ranges (`dynamicType(P) in (...) and P`). A guard that lets in any type
+ * but a number leaves P as text. ClickHouse refuses a `String`
  * against a number with NO_COMMON_TYPE, and a quoted number compares as text,
  * so `> '100'` matches 50. `IN` is left alone: ClickHouse converts the set to
  * the `String` side.
@@ -370,10 +374,13 @@ const BETWEEN_NUMBERS =
 function isNumericOperand(sql: string, index: number, expr: string): boolean {
   const before = sql.slice(0, index);
   const after = sql.slice(index + expr.length);
-  const guard = /dynamicType\(([^()]*)\) in \([^()]*\) and $/.exec(before);
+  const guard = /dynamicType\(([^()]*)\) in \(([^()]*)\) and $/i.exec(before);
   // No `?.`: the minified app build emitted it as an undefined helper call.
   return (
-    (guard !== null && guard[1] === expr) ||
+    (guard !== null &&
+      guard[1] === expr &&
+      guard[2].split(',').every(type => NUMBER_TYPE.test(type)) &&
+      !LIKE_AFTER.test(after)) ||
     NUMBER_AFTER.test(after) ||
     BETWEEN_NUMBERS.test(after) ||
     NUMBER_BEFORE.test(before)
