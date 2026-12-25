@@ -3,7 +3,6 @@ import { ChartConfig } from '@hyperdx/common-utils/dist/types';
 import { hdxServer } from '@/api';
 
 export type ExportedSql = {
-  sql: string;
   rawSql: string;
   config: ChartConfig;
   source: {

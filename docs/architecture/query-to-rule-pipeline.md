@@ -49,7 +49,7 @@ sequenceDiagram
   User->>App: refine a search
   App->>API: POST /dfe/export-sql
   API->>CH: fetch column metadata
-  API-->>App: sql, rawSql, config, source
+  API-->>App: rawSql, config, source
   App->>API: POST /dfe/create-rule with rawSql
   API->>Engine: POST /api/v1/rules/from-hyperdx
   Engine-->>API: rule id, or 422
@@ -76,8 +76,7 @@ plus optional `startTime` / `endTime` in milliseconds.
 
 | Field    | What it is                                            |
 | -------- | ----------------------------------------------------- |
-| `sql`    | formatted, executable SQL                             |
-| `rawSql` | the same query unformatted                            |
+| `rawSql` | executable SQL                                        |
 | `config` | the original chart config, for structured consumption |
 | `source` | `{ name, kind, from, connection }`                    |
 
