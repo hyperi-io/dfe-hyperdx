@@ -18,6 +18,7 @@ import request from 'supertest';
 
 import * as config from '@/config';
 import { dropTestStore } from '@/dfe/__tests__/dropTestStore';
+import { sendNextTwice } from '@/dfe/__tests__/sendTwice';
 import {
   isOwnedName,
   listByTeam,
@@ -208,6 +209,14 @@ describe('dfe store operations against a real store', () => {
     }
   });
 
+  test('a tombstone belongs to the delete that made it, also when sent twice', async () => {
+    const team = String(new mongoose.Types.ObjectId());
+    sendNextTwice(DfeDashboardTombstone, 'findOneAndUpdate');
+    expect(await recordDashboardTombstone('Overview', team)).toBe(true);
+    sendNextTwice(DfeDashboardTombstone, 'findOneAndUpdate');
+    expect(await recordDashboardTombstone('Overview', team)).toBe(false);
+  });
+
   test('the source manifest holds a nested spec and a push replaces it whole', async () => {
     const team = await Team.create({ name: 'acme' });
     const first = {
@@ -244,6 +253,15 @@ describe('dfe store operations against a real store', () => {
       failed: [],
     });
     expect(await DfeSource.exists({ name: 'syslog' })).toBeNull();
+  });
+
+  test('the store has the sessions the driver needs to send a write again', async () => {
+    const { db } = mongoose.connection;
+    expect(await db.admin().command({ hello: 1 })).toMatchObject({
+      // A mongos, as the driver retries no write on a standalone server
+      msg: 'isdbgrid',
+      logicalSessionTimeoutMinutes: expect.any(Number),
+    });
   });
 
   test('a write to one document sent twice leaves it as one does', async () => {

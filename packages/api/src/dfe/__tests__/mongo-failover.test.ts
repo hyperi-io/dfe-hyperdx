@@ -38,6 +38,19 @@ const SESSION: SessionData = { cookie: new session.Cookie() };
 // A disconnect fails the indexes still being made.
 const OPTIONS = { serverSelectionTimeoutMS: 2000, autoIndex: false };
 
+/** What in `source` changes a document again when its write is sent twice. */
+function repeatedChanges(source: string): string[] {
+  const code = source.replace(/^\s*(?:\/\/|\*).*$/gm, '');
+  // An accumulator is under the field it fills, one level inside $group
+  const updates = code.replace(/\b(?!update\b)\w+: \{\s*\$push: (?=[{'])/g, '');
+  const operators =
+    updates.match(/\$(?:inc|mul|push|pop|bit|currentDate)\b/g) ?? [];
+  const appends = [...code.matchAll(/\b(\w+)[?.][\w?.]*\.push\(/g)]
+    .filter(([, name]) => code.includes(`${name}.save(`))
+    .map(([append]) => append);
+  return [...operators, ...appends];
+}
+
 const range = (from: number, count: number) =>
   Array.from({ length: count }, (_, i) => from + i);
 
@@ -161,27 +174,78 @@ describe('a primary failover', () => {
     expect(fake.received.get('update')).toBe(2);
   });
 
-  test('the API makes no update that changes a document again when sent twice', () => {
+  test.each<Refusal>(['reply', 'silence'])(
+    'a findOneAndUpdate and a findOneAndDelete in flight are sent again (%s)',
+    async refusal => {
+      const notes = await reconnect();
+      await Promise.all([notes.insertOne({ n: 0 }), notes.insertOne({ n: 1 })]);
+
+      const updated = { _id: new mongoose.mongo.ObjectId() };
+      const removed = { _id: new mongoose.mongo.ObjectId() };
+      fake.demote(refusal);
+      const both = await Promise.all([
+        notes.findOneAndUpdate(updated, { $set: { read: true } }),
+        notes.findOneAndDelete(removed),
+      ]);
+      expect(both.map(({ value }) => value)).toEqual([updated, removed]);
+      expect(fake.received.get('findAndModify')).toBe(4);
+    },
+  );
+
+  test('a findOneAndDelete applied and never answered finds nothing the second time', async () => {
+    const notes = await reconnect();
+    await notes.insertOne({ n: 0 });
+
+    fake.demote('silentlyApplied');
+    await expect(
+      notes.findOneAndDelete({ _id: new mongoose.mongo.ObjectId() }),
+    ).resolves.toMatchObject({ value: null });
+  });
+
+  test('no update in the API counts or appends, as one sent twice would do it twice', () => {
     const src = join(__dirname, '../..');
-    const files = readdirSync(src, { recursive: true, encoding: 'utf-8' })
-      .filter(file => /\.ts$/.test(file) && !/__tests__|\.test\./.test(file))
-      // Its $push is in aggregations, which write nothing
-      .filter(file => file !== join('controllers', 'alertHistory.ts'));
+    const files = readdirSync(src, {
+      recursive: true,
+      encoding: 'utf-8',
+    }).filter(file => /\.ts$/.test(file) && !/__tests__|\.test\./.test(file));
     expect(files.length).toBeGreaterThan(100);
-    expect(
-      files.filter(file => {
-        // eslint-disable-next-line security/detect-non-literal-fs-filename
-        const source = readFileSync(join(src, file), 'utf-8');
-        return /\$(?:inc|mul|push|pop|bit)\b/.test(source);
-      }),
-    ).toEqual([]);
+    const found = files.flatMap(file => {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename
+      const source = readFileSync(join(src, file), 'utf-8');
+      return repeatedChanges(source).map(change => `${file}: ${change}`);
+    });
+    expect(found).toEqual([]);
+  });
+
+  test.each([
+    ['a counter', '{ $inc: { hits: 1 } }', ['$inc']],
+    [
+      'the time on the server',
+      '{ $currentDate: { at: true } }',
+      ['$currentDate'],
+    ],
+    ['an append', "{ $push: { tags: 'a' } }", ['$push']],
+    ['a bulk append', "update: { $push: { tags: 'a' } }", ['$push']],
+    [
+      'an append to a loaded document',
+      'team.tags.push(1);\nteam.save()',
+      ['team.tags.push('],
+    ],
+    [
+      'an aggregation',
+      "$group: {\n _id: '$a',\n all: {\n $push: { b: '$b' } } }",
+      [],
+    ],
+    ['an array of its own', 'names.push(1); team.save()', []],
+  ])('the scan reads %s', (_case, source, expected) => {
+    expect(repeatedChanges(source)).toEqual(expected);
   });
 
   test('a write waiting for a connection goes to the new primary', async () => {
     const notes = await reconnect({ maxPoolSize: 1 });
     await notes.insertOne({ n: 0 });
 
-    fake.demote('silence');
+    fake.demote('reply');
     await expect(
       Promise.all(range(1, 4).map(n => notes.insertOne({ n }))),
     ).resolves.toHaveLength(4);

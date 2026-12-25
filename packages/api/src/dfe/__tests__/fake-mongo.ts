@@ -12,7 +12,7 @@ const OP_REPLY = 1;
 const OP_QUERY = 2004;
 const OP_MSG = 2013;
 const MORE_TO_COME = 0x2;
-const WRITES = new Set(['insert', 'update', 'delete']);
+const WRITES = new Set(['insert', 'update', 'delete', 'findAndModify']);
 const CURSORS = new Set(['find', 'aggregate', 'listIndexes']);
 
 export const DEMOTED_REPLY = {
@@ -67,7 +67,9 @@ function answer(cmd: BSON.Document, refusal?: Refusal): BSON.Document {
     };
   }
   if (WRITES.has(name)) {
-    if (refusal === 'reply') return DEMOTED_REPLY;
+    // A findAndModify has no writeErrors to report in
+    if (refusal === 'reply' || (refusal && name === 'findAndModify'))
+      return DEMOTED_REPLY;
     if (refusal === 'writeErrors') {
       const { code, errmsg } = DEMOTED_REPLY;
       return { ok: 1, n: 0, writeErrors: [{ index: 0, code, errmsg }] };
@@ -117,13 +119,13 @@ function reply(
     const cmd = readDocument(msg, 21);
     if (msg.readUInt32LE(16) & MORE_TO_COME) return;
     const [name = ''] = Object.keys(cmd);
-    let rejected: BSON.Document | undefined;
+    let written: BSON.Document | undefined;
     if (WRITES.has(name)) {
       const applied = refusal === undefined || refusal === 'silentlyApplied';
-      rejected = write(cmd, applied);
+      written = write(cmd, applied);
       if (refusal?.startsWith('silen')) return;
     }
-    const doc = BSON.serialize(rejected ?? answer(cmd, refusal));
+    const doc = BSON.serialize(written ?? answer(cmd, refusal));
     socket.write(
       frame(OP_MSG, requestId, Buffer.concat([Buffer.alloc(5), doc])),
     );
@@ -147,7 +149,12 @@ export async function startFakeMongo(): Promise<FakeMongo> {
       ids.add(String(_id));
       inserted.push(n);
     }
-    return undefined;
+    if (name !== 'findAndModify') return undefined;
+    // Every document asked for is there until it is removed
+    const { _id } = cmd.query;
+    const value = ids.has(`removed ${_id}`) ? null : { _id };
+    if (cmd.remove) ids.add(`removed ${_id}`);
+    return { ok: 1, value };
   };
 
   const server = net.createServer(socket => {

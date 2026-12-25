@@ -24,6 +24,7 @@ import * as config from '@/config';
 import { getSources } from '@/controllers/sources';
 import { dropTestStore } from '@/dfe/__tests__/dropTestStore';
 import { seedFields } from '@/dfe/__tests__/engineMaterial';
+import { sendNextTwice } from '@/dfe/__tests__/sendTwice';
 import { upsertEverywhere } from '@/dfe/controllers/dfe-sources';
 import {
   clearTeamSeedCache,
@@ -112,6 +113,18 @@ describe('the team seed claim against a real store', () => {
     await claimTeamSeed(team, 30_000);
     await DfeTeamSeed.updateOne({ team }, { $set: { claimedAt: new Date(0) } });
     expect(await awaitTeamSeed(team, 30_000)).toBe('idle');
+  });
+
+  test('a first or lapsed claim sent twice is still held by its attempt', async () => {
+    const team = String(new mongoose.Types.ObjectId());
+    sendNextTwice(DfeTeamSeed, 'insertOne');
+    expect(await claimTeamSeed(team, 30_000)).toBe('claimed');
+    expect(await claimTeamSeed(team, 30_000)).toBe('busy');
+
+    await DfeTeamSeed.updateOne({ team }, { $set: { claimedAt: new Date(0) } });
+    sendNextTwice(DfeTeamSeed, 'updateOne');
+    expect(await claimTeamSeed(team, 30_000)).toBe('claimed');
+    expect(await claimTeamSeed(team, 30_000)).toBe('busy');
   });
 
   test('a waiter returns once the claim holder settles', async () => {

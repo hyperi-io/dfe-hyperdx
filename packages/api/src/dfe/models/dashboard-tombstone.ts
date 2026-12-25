@@ -49,7 +49,9 @@ const DfeDashboardTombstone = mongoose.model<IDfeDashboardTombstone>(
 export default DfeDashboardTombstone;
 
 /**
- * Remember that this team deleted the shipped dashboard called `name`.
+ * Remember that this team deleted the shipped dashboard called `name`. The
+ * tombstone is this call's when it holds the `_id` made here, also when the
+ * driver sends the write twice at a failover.
  *
  * @returns true when this call created the tombstone, false when one was
  * already there.
@@ -58,14 +60,15 @@ export async function recordDashboardTombstone(
   name: string,
   teamId: string,
 ): Promise<boolean> {
-  const before = await retryUpsertRace(async () =>
+  const _id = new mongoose.Types.ObjectId();
+  const tombstone = await retryUpsertRace(async () =>
     DfeDashboardTombstone.findOneAndUpdate(
       { name, team: teamId },
-      { $set: { deletedAt: new Date() } },
-      { upsert: true },
+      { $set: { deletedAt: new Date() }, $setOnInsert: { _id } },
+      { upsert: true, new: true },
     ),
   );
-  return before === null;
+  return _id.equals(tombstone._id);
 }
 
 /** Forget one deletion, for a delete that did not go through. */

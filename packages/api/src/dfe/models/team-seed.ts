@@ -19,6 +19,8 @@ import type { ObjectId } from '@/models';
 export interface IDfeTeamSeed {
   team: ObjectId;
   claimedAt: Date;
+  /** The attempt holding the claim. */
+  claim?: ObjectId;
   settledAt?: Date;
 }
 
@@ -35,6 +37,9 @@ const DfeTeamSeed = mongoose.model<IDfeTeamSeed>(
       claimedAt: {
         type: Date,
         required: true,
+      },
+      claim: {
+        type: mongoose.Schema.Types.ObjectId,
       },
       settledAt: {
         type: Date,
@@ -54,7 +59,8 @@ export type TeamSeedClaim = 'claimed' | 'busy';
  *
  * A lapsed claim is taken in place. Otherwise the insert either creates the one
  * document per team or collides with it on the unique `team` index, and a
- * collision means another request is seeding.
+ * collision means another request is seeding. The driver can send either write
+ * twice at a failover, so a collision with this attempt's own claim holds it.
  */
 export async function claimTeamSeed(
   teamId: string,
@@ -63,23 +69,25 @@ export async function claimTeamSeed(
   // Without the unique index built, two first claims both insert.
   await DfeTeamSeed.init();
   const now = new Date();
+  const claim = new mongoose.Types.ObjectId();
   const lapsed = await DfeTeamSeed.updateOne(
     {
       team: teamId,
       claimedAt: { $lt: new Date(now.getTime() - leaseMs) },
     },
-    { $set: { claimedAt: now } },
+    { $set: { claimedAt: now, claim } },
   );
   if (lapsed.matchedCount > 0) {
     return 'claimed';
   }
   // An insert, not an upsert: FerretDB answers an upsert collision with InternalError, not a duplicate key.
   try {
-    await DfeTeamSeed.create({ team: teamId, claimedAt: now });
+    await DfeTeamSeed.create({ team: teamId, claimedAt: now, claim });
     return 'claimed';
   } catch (err) {
     if (isDuplicateKey(err)) {
-      return 'busy';
+      const own = await DfeTeamSeed.exists({ team: teamId, claim });
+      return own === null ? 'busy' : 'claimed';
     }
     throw err;
   }

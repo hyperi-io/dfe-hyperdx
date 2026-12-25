@@ -158,17 +158,30 @@ reaches it too. A `socketTimeoutMS` in `MONGO_URI` replaces the 10 s.
 `/metrics` has the count as `hyperdx_mongodb_failover_resets_total`, and
 `hyperdx_api_errors_total` beside it, whether or not self-telemetry is on.
 
-The client and its sessions stay open, so the driver sends a write in flight
-once more on a new connection. It does so for a write to one document. One the
-demoted primary refused, or one still waiting for a connection, was never
-applied. One that got no answer may have been, and DocumentDB's gateway ignores
-the transaction number that would tell. So each has to be safe to repeat: the
-API sets, unsets and deletes values, adds to a set and inserts under an `_id`
-of its own, and `mongo-failover.test.ts` fails if an update that counts or
-appends is added. An insert that had been applied reports a duplicate key.
-`updateMany`, `deleteMany` and a bulk write that holds either are sent once and
-fail, and so does a write refused in `writeErrors`. The driver's types leave its
-pool out, so a driver upgrade has to pass `mongo-failover.test.ts`.
+The client and its sessions stay open, so the driver makes its own single retry
+of a write in flight, as it does after any dropped connection. It retries a write
+to one document. One the demoted primary refused, or one still waiting for a
+connection, was never applied. One that got no answer may have been, and
+DocumentDB's gateway ignores the transaction number that would tell, so it can be
+applied twice. The API's updates leave the same document when that happens: they
+set, unset and add to a set. `mongo-failover.test.ts` scans for the operators
+that count or append, which finds the usual ways to write one and not every way.
+
+What a caller can still see:
+
+- The reply to a write applied twice is the second one. A delete can answer 404,
+  or skip the follow-up it does for the document it removed, and an insert can
+  report a duplicate key. `dfe/models/team-seed.ts` and
+  `dfe/models/dashboard-tombstone.ts` mark their writes, so they know their own.
+- A write slower than the 10 s socket timeout is sent twice, and drops the other
+  connections, with no failover at all.
+- There is one retry, so a write still fails while the new primary isn't up.
+- An open cursor fails at its next batch.
+- `updateMany`, `deleteMany` and a bulk write that holds either are sent once and
+  fail, and so does a write refused in `writeErrors`.
+
+The driver's types leave its pool out, so a driver upgrade has to pass
+`mongo-failover.test.ts`.
 
 Code 50 counts only when its message names a primary, because a maxTimeMS expiry
 carries it too. `connect-mongo` reads and writes through mongoose's collections
