@@ -76,7 +76,7 @@ plus optional `startTime` / `endTime` in milliseconds.
 
 | Field    | What it is                                            |
 | -------- | ----------------------------------------------------- |
-| `rawSql` | executable SQL                                        |
+| `rawSql` | executable SQL, with no alias in its condition        |
 | `config` | the original chart config, for structured consumption |
 | `source` | `{ name, kind, from, connection }`                    |
 

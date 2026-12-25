@@ -507,6 +507,18 @@ export async function dfeJsonAggregates(
   );
 }
 
+const ruleReaders = new WeakSet<ColumnReader>();
+
+/**
+ * Render SQL for a rule: what is rendered with this `metadata` defines no alias.
+ *
+ * The statement a hunt puts round a rule's condition names its own values.
+ */
+export function dfeRenderForRule<T extends ColumnReader>(metadata: T): T {
+  ruleReaders.add(metadata);
+  return metadata;
+}
+
 /**
  * Coerce every native-JSON sub-path in a rendered SQL fragment.
  *
@@ -544,6 +556,7 @@ export async function dfeCoerceJsonPaths(
     ? coerceWholeJsonSearch(
         coerceJsonPathsInSql(condition, jsonColumns),
         jsonColumns,
+        ruleReaders.has(metadata) ? writtenOutSearchText : sharedSearchText,
       )
     : condition;
 }
@@ -613,6 +626,11 @@ function containedTerm(literal: string): string | undefined {
   return pattern === `%${term.replace(/[\\%_]/g, '\\$&')}%` ? term : undefined;
 }
 
+type SearchTextWriter = (sql: string) => (column: string) => string;
+
+const writtenOutSearchText: SearchTextWriter = () => column =>
+  `lower(${renderSearchText(column)})`;
+
 /**
  * The lowered search text of a column, written out once and then read by alias.
  *
@@ -620,18 +638,19 @@ function containedTerm(literal: string): string | undefined {
  * passes ClickHouse's `max_query_size`. A second fragment of the same query
  * defines the same alias over the same text, which ClickHouse allows.
  */
-function sharedSearchText(sql: string): (column: string) => string {
+const sharedSearchText: SearchTextWriter = sql => {
+  const writeOut = writtenOutSearchText(sql);
   const reads = [...sql.matchAll(LOWERED_COLUMN)].map(([, column]) => column);
   const defined = new Set<string>();
   return column => {
-    const text = `lower(${renderSearchText(column)})`;
+    const text = writeOut(column);
     if (reads.indexOf(column) === reads.lastIndexOf(column)) return text;
     const alias = quoteJsonSegment(`dfe_text_${stripBackticks(column)}`);
     if (defined.has(column)) return alias;
     defined.add(column);
     return `(${text} AS ${alias})`;
   };
-}
+};
 
 // `lower(column)` and the LIKE that may follow it, where the argument is one
 // bare or backticked name and nothing else.
@@ -808,11 +827,12 @@ export async function dfeFoldTerms(
 export function coerceWholeJsonSearch(
   condition: string,
   jsonColumns: Iterable<string>,
+  textWriter = sharedSearchText,
 ): string {
   const columns = new Set(jsonColumns);
   const sql = matchWholeTerms(condition, columns);
   const literalSpans = quotedSpans(sql);
-  const searchText = sharedSearchText(sql);
+  const searchText = textWriter(sql);
 
   return sql.replace(
     LOWERED_COLUMN,
