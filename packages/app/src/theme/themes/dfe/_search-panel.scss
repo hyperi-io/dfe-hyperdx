@@ -1,0 +1,7 @@
+/* The search box's "Searching for" text repeats the whole query, so a long
+   pasted list covers the results. It scrolls after six lines. */
+[data-testid='search-query-description'] {
+  max-height: 120px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}

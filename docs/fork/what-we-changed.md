@@ -836,6 +836,7 @@ With TLS on, the API also takes plain HTTP on `127.0.0.1:8001` (`HYPERDX_API_LOO
   centres both on the plot's edges, where the chart margin clips half of each
   ("ov 21" for "Nov 21"). It is `@use`d from `_tokens.scss`, which upstream's
   `_base-tokens.scss` already emits, so no upstream file carries it.
+- `packages/app/src/theme/themes/dfe/_search-panel.scss` - caps the "Searching for" text under the search box at six lines, then it scrolls. Upstream repeats the whole query there, so 300 pasted addresses made it 2,719 px tall. It is `@use`d from `_tokens.scss` and finds the text by upstream's `data-testid`, so no upstream file carries it.
 - Search language defaults to SQL, not upstream's Lucene (an explicit user
   selection still wins). One function: `getStoredLanguage()` in
   `components/SearchInput/SearchWhereInput.tsx` returns `'sql'` instead of null
