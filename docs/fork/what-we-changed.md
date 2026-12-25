@@ -158,14 +158,17 @@ reaches it too. A `socketTimeoutMS` in `MONGO_URI` replaces the 10 s.
 `/metrics` has the count as `hyperdx_mongodb_failover_resets_total`, and
 `hyperdx_api_errors_total` beside it, whether or not self-telemetry is on.
 
-The client and its sessions stay open, so the driver's retryable writes cover a
-write in flight. It is sent once more with the same transaction number, and
-DocumentDB answers one it has already applied without applying it again. That
-covers writes to one document. `updateMany`, `deleteMany` and a bulk write that
-holds either have no transaction number, so in flight they are sent once and
-fail. A refusal in `writeErrors` fails too, and was not applied. The driver's
-types leave its pool out, so a driver upgrade has to pass
-`mongo-failover.test.ts`.
+The client and its sessions stay open, so the driver sends a write in flight
+once more on a new connection. It does so for a write to one document. One the
+demoted primary refused, or one still waiting for a connection, was never
+applied. One that got no answer may have been, and DocumentDB's gateway ignores
+the transaction number that would tell. So each has to be safe to repeat: the
+API sets, unsets and deletes values, adds to a set and inserts under an `_id`
+of its own, and `mongo-failover.test.ts` fails if an update that counts or
+appends is added. An insert that had been applied reports a duplicate key.
+`updateMany`, `deleteMany` and a bulk write that holds either are sent once and
+fail, and so does a write refused in `writeErrors`. The driver's types leave its
+pool out, so a driver upgrade has to pass `mongo-failover.test.ts`.
 
 Code 50 counts only when its message names a primary, because a maxTimeMS expiry
 carries it too. `connect-mongo` reads and writes through mongoose's collections

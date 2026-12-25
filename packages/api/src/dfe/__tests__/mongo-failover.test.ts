@@ -3,6 +3,8 @@
  * demoted primary, which refuses every write, so the app recovers only by
  * dropping them.
  */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import MongoStore from 'connect-mongo';
@@ -121,7 +123,7 @@ describe('a primary failover', () => {
     return mongoose.connection.db.collection('notes');
   };
 
-  test.each<Refusal>(['reply', 'silence', 'silentlyApplied'])(
+  test.each<Refusal>(['reply', 'silence'])(
     'the writes in flight are each applied once on the new primary (%s)',
     async refusal => {
       expect(dfeShareMongoClient({ mongoUrl: mongo.uri })).not.toHaveProperty(
@@ -142,6 +144,38 @@ describe('a primary failover', () => {
       expect(fake.inserted.sort((a, b) => a - b)).toEqual(range(0, 12));
     },
   );
+
+  test('a write applied and never answered is sent again', async () => {
+    const notes = await reconnect();
+    // Two at once, so the pool has a connection for each write below
+    await Promise.all([notes.insertOne({ n: 0 }), notes.insertOne({ n: 1 })]);
+
+    fake.demote('silentlyApplied');
+    const [insert, update] = await Promise.allSettled([
+      notes.insertOne({ n: 2 }),
+      notes.updateOne({ n: 0 }, { $set: { read: true } }),
+    ]);
+    expect(insert).toMatchObject({ reason: { code: 11000 } });
+    expect(update.status).toBe('fulfilled');
+    expect(fake.inserted).toHaveLength(3);
+    expect(fake.received.get('update')).toBe(2);
+  });
+
+  test('the API makes no update that changes a document again when sent twice', () => {
+    const src = join(__dirname, '../..');
+    const files = readdirSync(src, { recursive: true, encoding: 'utf-8' })
+      .filter(file => /\.ts$/.test(file) && !/__tests__|\.test\./.test(file))
+      // Its $push is in aggregations, which write nothing
+      .filter(file => file !== join('controllers', 'alertHistory.ts'));
+    expect(files.length).toBeGreaterThan(100);
+    expect(
+      files.filter(file => {
+        // eslint-disable-next-line security/detect-non-literal-fs-filename
+        const source = readFileSync(join(src, file), 'utf-8');
+        return /\$(?:inc|mul|push|pop|bit)\b/.test(source);
+      }),
+    ).toEqual([]);
+  });
 
   test('a write waiting for a connection goes to the new primary', async () => {
     const notes = await reconnect({ maxPoolSize: 1 });

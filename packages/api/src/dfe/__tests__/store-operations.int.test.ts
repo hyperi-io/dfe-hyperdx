@@ -246,28 +246,52 @@ describe('dfe store operations against a real store', () => {
     expect(await DfeSource.exists({ name: 'syslog' })).toBeNull();
   });
 
-  test('a write sent twice under one transaction number is applied once', async () => {
-    const { connection } = mongoose;
-    const session = await connection.startSession();
-    const filter = { _id: 1 };
-    const update = { $inc: { n: 1 } };
-    const commands = [
-      { insert: 'retried', documents: [{ _id: 1, n: 0 }] },
-      { update: 'retried', updates: [{ q: filter, u: update }] },
-      { findAndModify: 'retried', query: filter, update },
-    ];
-    for (const [i, command] of commands.entries()) {
-      const write = {
-        ...command,
-        txnNumber: mongoose.mongo.Long.fromInt(i + 1),
-      };
-      const first = await connection.db.command(write, { session });
-      const second = await connection.db.command(write, { session });
-      expect(first.writeErrors ?? second.writeErrors).toBeUndefined();
-      expect(
-        await connection.db.collection('retried').find({}).toArray(),
-      ).toEqual([{ _id: 1, n: i }]);
-    }
-    await session.endSession();
+  test('a write to one document sent twice leaves it as one does', async () => {
+    const { db } = mongoose.connection;
+    const written = () => db.collection('repeated').find({}).toArray();
+    const twice = async (command: Record<string, unknown>) => {
+      const first = await db.command(command);
+      const after = await written();
+      const second = await db.command(command);
+      expect(await written()).toEqual(after);
+      return { first, second, after };
+    };
+    const collection = 'repeated';
+
+    const insert = await twice({
+      insert: collection,
+      documents: [{ _id: 1, name: 'a', old: 1, tags: [] }],
+    });
+    expect(insert.first.writeErrors).toBeUndefined();
+    expect(insert.second.writeErrors).toMatchObject([{ code: 11000 }]);
+
+    const update = await twice({
+      findAndModify: collection,
+      query: { _id: 1 },
+      update: {
+        $set: { name: 'b' },
+        $unset: { old: '' },
+        $addToSet: { tags: 't' },
+      },
+    });
+    expect(update.after).toEqual([{ _id: 1, name: 'b', tags: ['t'] }]);
+
+    const upsert = await twice({
+      update: collection,
+      updates: [
+        {
+          q: { name: 'c' },
+          u: { $set: { read: true }, $setOnInsert: { _id: 2 } },
+          upsert: true,
+        },
+      ],
+    });
+    expect(upsert.after).toHaveLength(2);
+
+    const removed = await twice({
+      delete: collection,
+      deletes: [{ q: { _id: 1 }, limit: 1 }],
+    });
+    expect(removed.after).toHaveLength(1);
   });
 });

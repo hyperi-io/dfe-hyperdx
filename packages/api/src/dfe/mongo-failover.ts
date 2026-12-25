@@ -68,10 +68,10 @@ export function isWriteTimeout(error: unknown, command: string): boolean {
 }
 
 /**
- * Drop every connection of `client`. The driver sends each write that was on
- * one, or waiting for one, once more on a new connection. The session stays
- * open and the write keeps its transaction number, so a server that has applied
- * it already answers without applying it again.
+ * Drop every connection of `client`. The driver sends each write to one document
+ * that was on one, or waiting for one, once more on a new connection. DocumentDB
+ * reads no transaction number, so it can apply one twice, and an update has to
+ * leave the same document when it does.
  */
 function dropConnections(client: MongoClient): void {
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion

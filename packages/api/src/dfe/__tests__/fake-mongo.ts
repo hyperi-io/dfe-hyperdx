@@ -22,6 +22,12 @@ export const DEMOTED_REPLY = {
   errmsg: 'Exceeded time limit while waiting for a new primary to be elected',
 };
 
+const DUPLICATE_KEY_REPLY = {
+  ok: 1,
+  n: 0,
+  writeErrors: [{ index: 0, code: 11000, errmsg: 'E11000 duplicate key' }],
+};
+
 export type Refusal = 'reply' | 'writeErrors' | 'silence' | 'silentlyApplied';
 
 export type FakeMongo = {
@@ -93,7 +99,7 @@ function readDocument(msg: Buffer, at: number): BSON.Document {
 function reply(
   socket: net.Socket,
   msg: Buffer,
-  write: (cmd: BSON.Document, applied: boolean) => void,
+  write: (cmd: BSON.Document, applied: boolean) => BSON.Document | undefined,
   refusal?: Refusal,
 ): void {
   const requestId = msg.readInt32LE(4);
@@ -111,11 +117,13 @@ function reply(
     const cmd = readDocument(msg, 21);
     if (msg.readUInt32LE(16) & MORE_TO_COME) return;
     const [name = ''] = Object.keys(cmd);
+    let rejected: BSON.Document | undefined;
     if (WRITES.has(name)) {
-      write(cmd, refusal === undefined || refusal === 'silentlyApplied');
+      const applied = refusal === undefined || refusal === 'silentlyApplied';
+      rejected = write(cmd, applied);
       if (refusal?.startsWith('silen')) return;
     }
-    const doc = BSON.serialize(answer(cmd, refusal));
+    const doc = BSON.serialize(rejected ?? answer(cmd, refusal));
     socket.write(
       frame(OP_MSG, requestId, Buffer.concat([Buffer.alloc(5), doc])),
     );
@@ -128,18 +136,18 @@ export async function startFakeMongo(): Promise<FakeMongo> {
   let refusing = false;
   const inserted: number[] = [];
   const received = new Map<string, number>();
-  const transactions = new Set<string>();
-  // As a server does, apply a retried write once
+  const ids = new Set<string>();
+  // Transaction numbers are not read, as DocumentDB's gateway reads none
   const write = (cmd: BSON.Document, applied: boolean) => {
     const [name = ''] = Object.keys(cmd);
     received.set(name, (received.get(name) ?? 0) + 1);
-    if (!applied) return;
-    if (cmd.txnNumber !== undefined) {
-      const transaction = `${cmd.lsid.id.toString('hex')}:${cmd.txnNumber}`;
-      if (transactions.has(transaction)) return;
-      transactions.add(transaction);
+    if (!applied) return undefined;
+    for (const { _id, n } of cmd.documents ?? []) {
+      if (ids.has(String(_id))) return DUPLICATE_KEY_REPLY;
+      ids.add(String(_id));
+      inserted.push(n);
     }
-    for (const { n } of cmd.documents ?? []) inserted.push(n);
+    return undefined;
   };
 
   const server = net.createServer(socket => {
