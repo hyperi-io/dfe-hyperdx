@@ -7,6 +7,7 @@
 import { ClickhouseClient } from '@hyperdx/common-utils/dist/clickhouse/node';
 import { getMetadata } from '@hyperdx/common-utils/dist/core/metadata';
 import { renderChartConfig } from '@hyperdx/common-utils/dist/core/renderChartConfig';
+import { dfeRenderForRule } from '@hyperdx/common-utils/dist/dfe/jsonPath';
 import { dfeParameterizedQueryToSql } from '@hyperdx/common-utils/dist/dfe/parameterizedQuery';
 import {
   ChartConfigWithOptDateRange,
@@ -144,7 +145,7 @@ router.post(
         password: connection.password,
       });
 
-      const metadata = getMetadata(clickhouseClient);
+      const metadata = dfeRenderForRule(getMetadata(clickhouseClient));
       const querySettings = source.querySettings;
 
       // renderChartConfig needs connection and from, and both come from the

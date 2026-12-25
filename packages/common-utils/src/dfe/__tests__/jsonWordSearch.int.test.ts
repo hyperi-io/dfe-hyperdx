@@ -11,6 +11,7 @@ import {
   renderChartConfig,
   renderWhereExpressionStr,
 } from '@/core/renderChartConfig';
+import { dfeRenderForRule } from '@/dfe/jsonPath';
 import { dfeParameterizedQueryToSql } from '@/dfe/parameterizedQuery';
 import { DisplayType } from '@/types';
 
@@ -40,6 +41,10 @@ const ROWS: Record<string, unknown>[] = [
   { src: '198.51.100.105', port: 10 },
   { src: '198.51.100.10' },
   { src: '1198.51.100.10', vlan: 198 },
+  { log: 'Denied TCP from outside' },
+  { log: 'tcp reset, then denied' },
+  { log: 'logon failed' },
+  { log: 'logon as admin' },
 ];
 const ALL = ROWS.map((_, i) => i + 1);
 
@@ -82,6 +87,12 @@ const CASES: [string, number[]][] = [
   ['198.51.100.10 OR u1 AND nomatch', [22]],
   ['"/api/v1/" OR foo-bar', [4, 8]],
   ['198.51.100.10*', [21, 22]],
+  ['denied tcp', [24, 25]],
+  ['"denied tcp"', [24]],
+  ['denied AND outside', [24]],
+  ['denied -outside', [25]],
+  ['logon failed OR denied', [24, 25, 26]],
+  ['NOT (logon OR denied)', ALL.slice(0, 23)],
 ];
 
 // A pasted indicator list, two addresses of which a row holds.
@@ -94,7 +105,6 @@ const pasted = (length: number) =>
       (_, i) => `192.168.${100 + Math.floor(i / 250)}.${i % 250}`,
     ),
   ].join(' OR ');
-const ADDRESSES = pasted(1000);
 
 describe('plain-word search on a JSON column', () => {
   const url = process.env.CLICKHOUSE_HOST || 'http://localhost:8123';
@@ -147,7 +157,7 @@ describe('plain-word search on a JSON column', () => {
   });
 
   it('runs 1,000 pasted addresses in one search', async () => {
-    expect(await search(ADDRESSES)).toEqual([12, 13]);
+    expect(await search(pasted(1000))).toEqual([12, 13]);
   });
 
   it('runs a list too long for one regex', async () => {
@@ -205,29 +215,36 @@ describe('plain-word search on a JSON column', () => {
   });
 
   // The rawSql Create Rule sends to the engine, which the rule then runs.
-  it('runs 1,000 pasted addresses as the SELECT a rule is made from', async () => {
-    const chSql = await renderChartConfig(
-      {
-        connection: 'int-test',
-        from: { databaseName: 'default', tableName: TABLE },
-        select: 'Id',
-        where: ADDRESSES,
-        whereLanguage: 'lucene',
-        implicitColumnExpression: '_json',
-        orderBy: 'Id',
-        timestampValueExpression: '',
-      },
-      getMetadata(client),
-      undefined,
-      // A rule has a larger limit than a dashboard tile.
-      ADDRESSES.length,
-    );
-    const result = await raw.query({
-      query: dfeParameterizedQueryToSql(chSql),
-      format: 'JSONEachRow',
-    });
-    expect(await result.json()).toEqual([{ Id: 12 }, { Id: 13 }]);
-  });
+  it.each([
+    ...CASES,
+    ['1,000 pasted addresses', [12, 13], pasted(1000)],
+    ['a list too long for one regex', [12, 13], pasted(1001)],
+  ] satisfies [string, number[], string?][])(
+    '%s returns the same rows from a rule, with no alias',
+    async (name, expected, where = name) => {
+      const chSql = await renderChartConfig(
+        {
+          connection: 'int-test',
+          from: { databaseName: 'default', tableName: TABLE },
+          select: 'Id',
+          where,
+          whereLanguage: 'lucene',
+          implicitColumnExpression: '_json',
+          orderBy: 'Id',
+          timestampValueExpression: '',
+        },
+        dfeRenderForRule(getMetadata(client)),
+        undefined,
+        // A rule has a larger limit than a dashboard tile.
+        where.length,
+      );
+      const query = dfeParameterizedQueryToSql(chSql);
+      expect(query).not.toContain('dfe_text_');
+      const result = await raw.query({ query, format: 'JSONEachRow' });
+      const rows = await result.json<{ Id: number }>();
+      expect(rows.map(r => r.Id)).toEqual(expected);
+    },
+  );
 
   it('says a query past max_query_size is too long', async () => {
     await expect(

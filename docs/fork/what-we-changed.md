@@ -471,7 +471,9 @@ expects undeclared static-filter keys to persist is skipped by name in
   uses for the search keeps upstream's form, so terms there match as before.
 
   The column's text is about 250 bytes, so a filter that reads it more than once
-  reads it by the alias `dfe_text_<column>`, defined once per filter.
+  reads it by the alias `dfe_text_<column>`, defined once per filter. dfe-engine
+  rejects an alias in a rule, so `POST /dfe/export-sql` renders through
+  `dfeRenderForRule`, which writes the text out at each use.
   **`clickhouse/index.ts` (catalogued)** passes the
   error for a longer query through `dfe/queryTooLarge.ts`, which says the search
   is too long.
