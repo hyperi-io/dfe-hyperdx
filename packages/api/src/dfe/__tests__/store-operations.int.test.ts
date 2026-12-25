@@ -1,8 +1,9 @@
 /**
  * The store operations dfe/ relies on that no other integration test reaches,
  * against a real store (`yarn ci:int`): a unique index raced by first logins, an
- * upsert on a compound unique index, and a Mixed field replaced whole. CI runs
- * this file on DocumentDB as well (.github/workflows/dfe-documentdb.yml).
+ * upsert on a compound unique index, a Mixed field replaced whole, and a write
+ * sent twice after a failover. CI runs this file on DocumentDB as well
+ * (.github/workflows/dfe-documentdb.yml).
  */
 
 jest.mock('@/dfe/config', () => ({
@@ -17,6 +18,7 @@ import request from 'supertest';
 
 import * as config from '@/config';
 import { dropTestStore } from '@/dfe/__tests__/dropTestStore';
+import { sendNextTwice } from '@/dfe/__tests__/sendTwice';
 import {
   isOwnedName,
   listByTeam,
@@ -207,6 +209,14 @@ describe('dfe store operations against a real store', () => {
     }
   });
 
+  test('a tombstone belongs to the delete that made it, also when sent twice', async () => {
+    const team = String(new mongoose.Types.ObjectId());
+    sendNextTwice(DfeDashboardTombstone, 'findOneAndUpdate');
+    expect(await recordDashboardTombstone('Overview', team)).toBe(true);
+    sendNextTwice(DfeDashboardTombstone, 'findOneAndUpdate');
+    expect(await recordDashboardTombstone('Overview', team)).toBe(false);
+  });
+
   test('the source manifest holds a nested spec and a push replaces it whole', async () => {
     const team = await Team.create({ name: 'acme' });
     const first = {
@@ -243,5 +253,63 @@ describe('dfe store operations against a real store', () => {
       failed: [],
     });
     expect(await DfeSource.exists({ name: 'syslog' })).toBeNull();
+  });
+
+  test('the store has the sessions the driver needs to send a write again', async () => {
+    const { db } = mongoose.connection;
+    expect(await db.admin().command({ hello: 1 })).toMatchObject({
+      // A mongos, as the driver retries no write on a standalone server
+      msg: 'isdbgrid',
+      logicalSessionTimeoutMinutes: expect.any(Number),
+    });
+  });
+
+  test('a write to one document sent twice leaves it as one does', async () => {
+    const { db } = mongoose.connection;
+    const written = () => db.collection('repeated').find({}).toArray();
+    const twice = async (command: Record<string, unknown>) => {
+      const first = await db.command(command);
+      const after = await written();
+      const second = await db.command(command);
+      expect(await written()).toEqual(after);
+      return { first, second, after };
+    };
+    const collection = 'repeated';
+
+    const insert = await twice({
+      insert: collection,
+      documents: [{ _id: 1, name: 'a', old: 1, tags: [] }],
+    });
+    expect(insert.first.writeErrors).toBeUndefined();
+    expect(insert.second.writeErrors).toMatchObject([{ code: 11000 }]);
+
+    const update = await twice({
+      findAndModify: collection,
+      query: { _id: 1 },
+      update: {
+        $set: { name: 'b' },
+        $unset: { old: '' },
+        $addToSet: { tags: 't' },
+      },
+    });
+    expect(update.after).toEqual([{ _id: 1, name: 'b', tags: ['t'] }]);
+
+    const upsert = await twice({
+      update: collection,
+      updates: [
+        {
+          q: { name: 'c' },
+          u: { $set: { read: true }, $setOnInsert: { _id: 2 } },
+          upsert: true,
+        },
+      ],
+    });
+    expect(upsert.after).toHaveLength(2);
+
+    const removed = await twice({
+      delete: collection,
+      deletes: [{ q: { _id: 1 }, limit: 1 }],
+    });
+    expect(removed.after).toHaveLength(1);
   });
 });

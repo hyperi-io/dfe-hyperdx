@@ -146,23 +146,47 @@ unmodified.
 Rationale:
 [../decisions/0006-documentdb-document-store.md](../decisions/0006-documentdb-document-store.md).
 
-**A failover rebuilds the client (`dfe/mongo-failover.ts`).** After a failover
+**A failover drops the connections (`dfe/mongo-failover.ts`).** After a failover
 behind one address, the pool's open connections still reach the demoted node,
 and its gateway refuses every write with code 50. The driver keeps its pool for
 that code, so writes failed until the pod restarted. Now the first command
-refused with code 50 naming a primary, or with a not-primary code, closes and
-reconnects the same `MongoClient` and counts `hyperdx.mongodb.failover_resets`.
-One rebuild runs at a time, at most once every 5 seconds, and its connect
-retries until it succeeds. The demoted gateway holds a write for about 2 minutes
-before that refusal, so the client has a 10 s socket timeout and rebuilds on a
-write that reaches it too. A `socketTimeoutMS` in `MONGO_URI` replaces the 10 s.
-`/metrics` has the rebuild count as `hyperdx_mongodb_failover_resets_total`, and
+refused with code 50 naming a primary, or with a not-primary code, drops every
+connection and counts `hyperdx.mongodb.failover_resets`, at most once every 5
+seconds. The demoted gateway holds a write for about 2 minutes before that
+refusal, so the client has a 10 s socket timeout and drops them on a write that
+reaches it too. A `socketTimeoutMS` in `MONGO_URI` replaces the 10 s.
+`/metrics` has the count as `hyperdx_mongodb_failover_resets_total`, and
 `hyperdx_api_errors_total` beside it, whether or not self-telemetry is on.
+
+The client and its sessions stay open, so the driver makes its own single retry
+of a write in flight, as it does after any dropped connection. It retries a write
+to one document. One the demoted primary refused, or one still waiting for a
+connection, was never applied. One that got no answer may have been, and
+DocumentDB's gateway ignores the transaction number that would tell, so it can be
+applied twice. The API's updates leave the same document when that happens: they
+set, unset and add to a set. `mongo-failover.test.ts` scans for the operators
+that count or append, which finds the usual ways to write one and not every way.
+
+What a caller can still see:
+
+- The reply to a write applied twice is the second one. A delete can answer 404,
+  or skip the follow-up it does for the document it removed, and an insert can
+  report a duplicate key. `dfe/models/team-seed.ts` and
+  `dfe/models/dashboard-tombstone.ts` mark their writes, so they know their own.
+- A write slower than the 10 s socket timeout is sent twice, and drops the other
+  connections, with no failover at all.
+- There is one retry, so a write still fails while the new primary isn't up.
+- An open cursor fails at its next batch.
+- `updateMany`, `deleteMany` and a bulk write that holds either are sent once and
+  fail, and so does a write refused in `writeErrors`.
+
+The driver's types leave its pool out, so a driver upgrade has to pass
+`mongo-failover.test.ts`.
 
 Code 50 counts only when its message names a primary, because a maxTimeMS expiry
 carries it too. `connect-mongo` reads and writes through mongoose's collections
-(`dfeShareMongoClient`) in place of a second pool, so the session store rides
-the rebuild and follows mongoose to the new client a reconnect opens. The deltas
+(`dfeShareMongoClient`) in place of a second pool, so the session store recovers
+with it and follows mongoose to the new client a reconnect opens. The deltas
 are one import and one identifier in **`models/index.ts`** (`dfeConnect` for
 `mongoose.connect`, which turns on command monitoring) and one import and one
 wrapped argument in **`api-app.ts`**. `dfe/__tests__/mongo-failover.test.ts`
