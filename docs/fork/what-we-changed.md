@@ -555,19 +555,26 @@ expects undeclared static-filter keys to persist is skipped by name in
   A search that several series share counts once, because `dfe/renderOnce.ts`
   renders it once. **`core/renderChartConfig.ts` (catalogued)** renders every
   search in a chart through it. The same text in another language, or for another
-  metric type, counts again. The text of the whole chart may hold 256 KiB,
-  ClickHouse's default `max_query_size`, and there the search, the filters and
-  the `groupBy` count for each series of a metric chart. That is the text as it
-  was written, before a search becomes SQL. `dfe/renderOnce.ts` adds up the SQL
-  of the searches as they are rendered, and stops once ClickHouse would not read
-  it. The SQL of other expressions isn't counted.
+  metric type, counts again.
+
+  All the text of a chart but its formulas may hold 256 KiB, ClickHouse's default
+  `max_query_size`. That includes the aliases. The search, the filters and the
+  `groupBy` count for each series of a metric chart, and a run of spaces or lines
+  in a search counts as one character, since the SQL parser leaves it out. That
+  is the text as it was written, before a search becomes SQL. `dfe/renderOnce.ts`
+  adds up the SQL of the searches as they are rendered, and stops once ClickHouse
+  would not read it. The SQL of other expressions isn't counted.
+
+  The Lucene parser reads a search as its variables are filled in, so a search
+  that is too long without its variable names is rejected before that.
 
   A formula writes a series out each time it refers to it, so
-  `dfe/formulaLimit.ts` adds that to the same count before any formula is
-  written. It is held to the server's `max_query_size`, or to the default where
-  the server has no limit or can't be read. A series that no formula refers to is
-  not rendered as one of its operands, and a series limit renders only the value
-  it ranks by, so all that is counted is written.
+  `dfe/formulaLimit.ts` adds that and the names of the formulas to the same count
+  before any formula is written. The count is held to the server's
+  `max_query_size`. Where the server has no limit or can't be read, the formulas
+  are held to 256 KiB. A series that no formula refers to is not rendered as one
+  of its operands, and a series limit renders only the value it ranks by, so all
+  that is counted is written.
   **`core/renderChartConfig.ts` (catalogued)** calls it.
 
   `dfe/nextTurn.ts` lets a server answer other requests between the searches and

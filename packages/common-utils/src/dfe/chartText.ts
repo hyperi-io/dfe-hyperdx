@@ -116,17 +116,50 @@ function expressionsOf(config: BuilderVariableFields): string[] {
   return texts;
 }
 
+/** A reference to a variable. The name can be longer than the values. */
+const REFERENCE = /\$(?:\w+|\{[\w:]*\})/g;
+
+const withoutNames = (text = '') => text.replace(REFERENCE, '$');
+
+/**
+ * Throws for a Lucene search that is past its limit whatever its variables hold.
+ * The Lucene parser reads a search as they are filled in, and is slow.
+ */
+function checkLucene(config: BuilderVariableFields, limit?: number): void {
+  const { having, havingLanguage } = config;
+  const searches = new Set<string>();
+  mapBuilderVariableTemplates(
+    { ...config, having: undefined },
+    (text, language) => {
+      if (language === 'lucene') searches.add(withoutNames(text));
+      return text;
+    },
+  );
+  checkWhere([...searches], limit);
+  if (
+    havingLanguage === 'lucene' &&
+    withoutNames(having).length > MAX_CHART_TEXT_CHARS
+  )
+    throw new ChartTextTooLongError('An expression in this chart is');
+}
+
+/** A search as the SQL parser writes it, without its layout. */
+const withoutLayout = (text = '') => text.replace(/\s+/g, ' ');
+
 type Series = BuilderVariableFields & { filters?: Filters };
 
 const seriesOf = ({ select }: Series) =>
   typeof select === 'string' ? [] : select;
+
+const aliasesOf = (columns: Column[]) =>
+  columns.map(({ alias }) => alias ?? '');
 
 /**
  * Throws once the text of a chart is longer than ClickHouse reads by default,
  * with what each series writes again counted for each of them.
  */
 function checkWritten(config: Series): void {
-  const { select, having, orderBy, filters } = config;
+  const { select, where, having, groupBy, orderBy, filters = [] } = config;
   const items = seriesOf(config);
   // Each series of a metric chart is a query with the search, the filters and
   // the group by in it.
@@ -135,13 +168,21 @@ function checkWritten(config: Series): void {
     ...expressionsOf({
       ...config,
       select: '',
+      where: undefined,
       having: undefined,
       orderBy: undefined,
     }),
-    ...filterTexts(filters),
+    ...aliasesOf(typeof groupBy === 'object' ? groupBy : []),
+    withoutLayout(where),
+    ...filters.flatMap(filter =>
+      filter.type === 'sql_ast'
+        ? filterTexts([filter])
+        : withoutLayout(filter.condition),
+    ),
   ];
   const once = [
     ...expressionsOf({ select, having, orderBy }),
+    ...aliasesOf(items),
     ...items.map(({ metricName }) => metricName ?? ''),
   ];
   if (charsOf(inEachQuery) * queries + charsOf(once) > MAX_TEMPLATE_CHARS)
@@ -162,6 +203,7 @@ export function dfeSubstituteChartConfigVariables<
   // Checked before anything reads the text, and again with its values in it.
   checkWritten(config);
   checkValues(expressionsOf(config), config.variables);
+  checkLucene(config, maxWhereChars);
 
   const filled = dfeExpandTogether(() =>
     substituteChartConfigVariables(config),
@@ -217,6 +259,7 @@ export function dfeSubstituteSearchVariables(
   context: VariableContext,
 ): string {
   checkValues([search], context.variables);
+  if (context.inputLanguage === 'lucene') checkWhere([withoutNames(search)]);
   const filled = dfeExpandTogether(() => substituteVariables(search, context));
   checkWhere([filled]);
   return filled;

@@ -1,3 +1,5 @@
+import lucene from '@hyperdx/lucene';
+
 import { ClickhouseClient } from '@/clickhouse/node';
 import { getMetadata } from '@/core/metadata';
 import {
@@ -94,6 +96,25 @@ describe('the text of a chart rendered on a server', () => {
       },
     ],
     ['an expression', { ...base, groupBy: 'a'.repeat(MAX) }],
+    [
+      'a search of many metrics, one value to a line',
+      {
+        ...base,
+        where: `a IN (${"\n        'b',".repeat(900)} 'c')`,
+        select: Array.from({ length: 25 }, () => twoMetrics('')[0]),
+      },
+    ],
+    [
+      'a search with long variable names',
+      {
+        ...base,
+        where: Array(400)
+          .fill(`a:"\${${'v'.repeat(64)}}"`)
+          .join(' OR '),
+        whereLanguage: 'lucene',
+        variables: [{ ...picked('b')[0], name: 'v'.repeat(64) }],
+      },
+    ],
     [
       'a variable',
       { ...base, where: 'a = $v', variables: picked('x'.repeat(MAX - 20)) },
@@ -218,17 +239,19 @@ describe('the text of a chart rendered on a server', () => {
         select: Array.from({ length: 17 }, () => twoMetrics('')[0]),
       },
     ],
-    ...['a'.repeat(MAX), [{ valueExpression: 'a'.repeat(MAX) }]].map(
-      (groupBy): [string, string, ChartConfigWithOptDateRangeEx] => [
-        `a group by (${typeof groupBy}) written into many metric series`,
-        'The series in this chart are together too long',
-        {
-          ...base,
-          groupBy,
-          select: Array.from({ length: 17 }, () => twoMetrics('')[0]),
-        },
-      ],
-    ),
+    ...[
+      'a'.repeat(MAX),
+      [{ valueExpression: 'a'.repeat(MAX) }],
+      [{ valueExpression: 'a', alias: 'a'.repeat(MAX) }],
+    ].map((groupBy, i): [string, string, ChartConfigWithOptDateRangeEx] => [
+      `a group by (${['text', 'list', 'alias'][i]}) written into many metric series`,
+      'The series in this chart are together too long',
+      {
+        ...base,
+        groupBy,
+        select: Array.from({ length: 17 }, () => twoMetrics('')[0]),
+      },
+    ]),
     [
       'a metric name',
       expression,
@@ -275,6 +298,56 @@ describe('the text of a chart rendered on a server', () => {
     const fill = () => dfeSubstituteChartConfigVariables(config);
     expect(fill).toThrow('The series in this chart are together too long');
     expect(charsRead(fill, 1000)).toBe(0);
+  });
+
+  it.each<[string, (text: string) => unknown]>([
+    [
+      'a search',
+      where =>
+        dfeSubstituteChartConfigVariables({
+          ...base,
+          where,
+          whereLanguage: 'lucene',
+          variables: picked('b'),
+        }),
+    ],
+    [
+      'the searches of a list',
+      text =>
+        dfeSubstituteChartConfigVariables({
+          ...base,
+          select: [text, `${text}c`].map(search => ({
+            valueExpression: search.slice(MAX / 2),
+            valueExpressionLanguage: 'lucene' as const,
+          })),
+          variables: picked('b'),
+        }),
+    ],
+    [
+      'a having',
+      having =>
+        dfeSubstituteChartConfigVariables({
+          ...base,
+          having,
+          havingLanguage: 'lucene',
+          variables: picked('b'),
+        }),
+    ],
+    [
+      'a search outside a chart',
+      search =>
+        dfeSubstituteSearchVariables(search, {
+          variables: picked('b'),
+          inputLanguage: 'lucene',
+        }),
+    ],
+  ])('is not parsed as Lucene past its limit: %s', (_name, fill) => {
+    const parse = jest.spyOn(lucene, 'parse');
+    expect(() => fill('a:"$v" OR '.repeat(MAX / 9 + 10))).toThrow('too long');
+    expect(parse).not.toHaveBeenCalled();
+    fill(`${' '.repeat(MAX / 2)}a:"$v"`);
+    expect(parse).toHaveBeenCalled();
+    parse.mockRestore();
   });
 
   it('takes a higher limit from its caller', async () => {
