@@ -90,6 +90,15 @@ describe('the formulas of a chart', () => {
     await expect(chart(6)).rejects.toThrow('The formulas in this chart are');
   });
 
+  it.each<[string, Config]>([
+    ['no formula', { ...metrics, formulas: undefined }],
+    ['a short one', { ...metrics, formulas: copies(1, 'A / B') }],
+  ])('leave long searches to a server with no limit: %s', async (_, chart) => {
+    getSetting.mockResolvedValue('0');
+    const sql = await render({ ...chart, where: `${search} ${search}` });
+    expect(sql.length).toBeGreaterThan(DEFAULT);
+  });
+
   it.each<[string, Partial<Config>]>([
     ['a chart', {}],
     [

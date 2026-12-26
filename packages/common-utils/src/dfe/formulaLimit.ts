@@ -70,11 +70,12 @@ export async function dfeCheckFormulas(
 
   const written = dfeCountWritten(sqlParser ?? chart, chars);
   if (written <= DEFAULT_MAX_QUERY_SIZE) return;
-  // Formulas have no other limit, so one is needed whatever the server says.
-  const limit =
-    (await dfeMaxQuerySize(metadata, connection)) ?? DEFAULT_MAX_QUERY_SIZE;
-  if (written <= limit) return;
+  const limit = await dfeMaxQuerySize(metadata, connection);
+  // Nothing else limits the formulas themselves, so they always have a limit.
+  const size = limit === undefined ? chars : written;
+  const most = limit ?? DEFAULT_MAX_QUERY_SIZE;
+  if (size <= most) return;
   throw new Error(
-    `The formulas in this chart are too long. They make a query of ${written.toLocaleString('en')} characters and ClickHouse reads ${limit.toLocaleString('en')} at most (max_query_size). Use fewer formulas, or shorter ones.`,
+    `The formulas in this chart are too long. They make a query of ${size.toLocaleString('en')} characters and ClickHouse reads ${most.toLocaleString('en')} at most (max_query_size). Use fewer formulas, or shorter ones.`,
   );
 }
