@@ -99,13 +99,14 @@ export function dfeHasTooManyMacros(
   }
 }
 
-const REST_OF_BRACES = /[\w:]*\}/y;
+const NOT_IN_A_NAME = /[^\w:]/g;
 
 /**
  * The end of a `${name}` whose name begins at `start`, or -1. Nothing past the
  * name is read, so a brace left open costs no more than the text after it.
  */
 export function dfeBraceEnd(input: string, start: number): number {
-  REST_OF_BRACES.lastIndex = start;
-  return REST_OF_BRACES.test(input) ? REST_OF_BRACES.lastIndex - 1 : -1;
+  NOT_IN_A_NAME.lastIndex = start;
+  const end = NOT_IN_A_NAME.exec(input)?.index ?? -1;
+  return input.charAt(end) === '}' ? end : -1;
 }
