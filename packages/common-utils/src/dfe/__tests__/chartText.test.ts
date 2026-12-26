@@ -239,19 +239,21 @@ describe('the text of a chart rendered on a server', () => {
         select: Array.from({ length: 17 }, () => twoMetrics('')[0]),
       },
     ],
-    ...[
-      'a'.repeat(MAX),
-      [{ valueExpression: 'a'.repeat(MAX) }],
-      [{ valueExpression: 'a', alias: 'a'.repeat(MAX) }],
-    ].map((groupBy, i): [string, string, ChartConfigWithOptDateRangeEx] => [
-      `a group by (${['text', 'list', 'alias'][i]}) written into many metric series`,
-      'The series in this chart are together too long',
-      {
-        ...base,
-        groupBy,
-        select: Array.from({ length: 17 }, () => twoMetrics('')[0]),
-      },
-    ]),
+    ...Object.entries({
+      text: 'a'.repeat(MAX),
+      list: [{ valueExpression: 'a'.repeat(MAX) }],
+      alias: [{ valueExpression: 'a', alias: 'a'.repeat(MAX) }],
+    }).map(
+      ([kind, groupBy]): [string, string, ChartConfigWithOptDateRangeEx] => [
+        `a group by (${kind}) written into many metric series`,
+        'The series in this chart are together too long',
+        {
+          ...base,
+          groupBy,
+          select: Array.from({ length: 17 }, () => twoMetrics('')[0]),
+        },
+      ],
+    ),
     [
       'a metric name',
       expression,
