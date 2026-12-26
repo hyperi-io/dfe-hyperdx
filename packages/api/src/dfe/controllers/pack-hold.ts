@@ -2,16 +2,23 @@
 //
 // This is a NEW file - it does not modify any upstream HyperDX files.
 
-import mongoose, { type UpdateQuery } from 'mongoose';
+import mongoose, { type FilterQuery, type UpdateQuery } from 'mongoose';
 
 import DfePack, { type IDfePack } from '@/dfe/models/dfe-pack';
 import logger from '@/utils/logger';
 
-/** The most that one write takes: two sends, each once a server is found. */
+/** What each write to a pack is sent with. */
+export const WRITE_LIMITS = { maxTimeMS: 10_000 };
+
+/**
+ * The most that one write takes by the client's own limits: two sends, each with a
+ * server and a connection to wait for, and the store's time on the last.
+ */
 function writeMs(): number {
-  const { serverSelectionTimeoutMS, socketTimeoutMS } =
+  const { serverSelectionTimeoutMS, waitQueueTimeoutMS, socketTimeoutMS } =
     mongoose.connection.getClient().options;
-  return 2 * (serverSelectionTimeoutMS + socketTimeoutMS);
+  const send = serverSelectionTimeoutMS + waitQueueTimeoutMS + socketTimeoutMS;
+  return 2 * send + WRITE_LIMITS.maxTimeMS;
 }
 
 /** The store's own clock, which every replica judges a lease by. */
@@ -20,6 +27,11 @@ async function storeTime(): Promise<number> {
   const { localTime } = await client.db().command({ hello: 1 });
   return Number(localTime);
 }
+
+/** Whether the store gave no answer to a write, which it may still make. */
+const isUnanswered = (err: unknown) =>
+  err instanceof mongoose.mongo.MongoError &&
+  !(err instanceof mongoose.mongo.MongoServerError);
 
 /** Thrown before a write by a run that no longer has the pack. */
 export class LostPackError extends Error {}
@@ -33,40 +45,49 @@ export class PackHold {
 
   constructor(readonly pack: string) {}
 
-  /** Take or extend the lease, with `update`. Null while another run has it. */
+  /** Write the lease on the pack, with `update`. Null where it is not one of `whose`. */
   private async lease(
+    whose: (now: Date) => FilterQuery<IDfePack>,
     update: UpdateQuery<IDfePack> = {},
   ): Promise<IDfePack | null> {
     const asked = performance.now();
     const now = await storeTime();
-    const leaseMs = 3 * writeMs();
+    const leaseMs = 2 * writeMs();
     const heldUntil = new Date(now + leaseMs);
     const doc = await DfePack.findOneAndUpdate(
-      {
-        name: { $eq: this.pack },
-        $or: [
-          { holder: this.id },
-          { heldUntil: { $lt: new Date(now) } },
-          { heldUntil: null },
-        ],
-      },
+      { ...whose(new Date(now)), name: { $eq: this.pack } },
       { ...update, $set: { ...update.$set, holder: this.id, heldUntil } },
-      { new: true },
+      { ...WRITE_LIMITS, new: true },
     ).lean();
     this.until = doc ? asked + leaseMs : -Infinity;
     return doc;
   }
 
+  /**
+   * Extend the lease while this run's id is on the pack. Another run that took the
+   * pack wrote its own there and cleared it at its end, so neither gives it back.
+   */
+  private async renew(): Promise<void> {
+    let renewed: IDfePack | null = null;
+    try {
+      renewed = await this.lease(() => ({ holder: this.id }));
+    } catch (err) {
+      logger.warn({ err, pack: this.pack }, 'DFE: pack lease not extended');
+    }
+    if (!renewed) {
+      throw new LostPackError(`the run lost the pack ${this.pack}`);
+    }
+  }
+
   /** Send one write, with time left on the lease for it to be sent twice. */
   async write<T>(send: () => Promise<T>): Promise<T> {
-    const lasts = () => this.until - performance.now() > writeMs();
-    if (!lasts() && !((await this.lease()) && lasts())) {
-      throw new LostPackError(`another run has the pack ${this.pack}`);
+    if (this.until - performance.now() <= writeMs()) {
+      await this.renew();
     }
     try {
       return await send();
     } catch (err) {
-      this.unanswered = true;
+      this.unanswered ||= isUnanswered(err);
       throw err;
     }
   }
@@ -79,7 +100,15 @@ export class PackHold {
     update: UpdateQuery<IDfePack>,
     work: (pack: IDfePack) => Promise<T>,
   ): Promise<T | null> {
-    const pack = await this.lease(update);
+    const free = (now: Date) => ({
+      // Its own id is there where the driver sent this twice.
+      $or: [
+        { holder: this.id },
+        { heldUntil: { $lt: now } },
+        { heldUntil: null },
+      ],
+    });
+    const pack = await this.lease(free, update);
     if (!pack) {
       return null;
     }
@@ -97,7 +126,7 @@ export class PackHold {
   }
 
   private async release(): Promise<void> {
-    // A write that failed may still land, so its lease is left to run out.
+    // A write with no answer may still land, so the lease is left to run out.
     if (this.unanswered) {
       return;
     }
@@ -105,6 +134,7 @@ export class PackHold {
       await DfePack.updateOne(
         { name: { $eq: this.pack }, holder: this.id },
         { $unset: { holder: '', heldUntil: '' } },
+        WRITE_LIMITS,
       );
     } catch (err) {
       logger.warn({ err, pack: this.pack }, 'DFE: pack lease left to run out');

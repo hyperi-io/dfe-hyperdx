@@ -59,8 +59,39 @@ const BUSY = { error: 'busy: another run is writing the pack' };
 
 /** The kind and name of each object that comes more than once. */
 function repeated(objects: { kind: string; name: string }[]): string[] {
-  const keys = objects.map(({ kind, name }) => `${kind} ${name}`);
-  return [...new Set(keys.filter((key, i) => keys.indexOf(key) !== i))];
+  const seen = new Set<string>();
+  const again = new Set<string>();
+  for (const { kind, name } of objects) {
+    const key = `${kind} ${name}`;
+    (seen.has(key) ? again : seen).add(key);
+  }
+  return [...again];
+}
+
+/** The first key in `value` that DocumentDB refuses to store, or null. */
+function unstorableKey(value: unknown): string | null {
+  const pending: unknown[] = [value];
+  while (pending.length > 0) {
+    const next = pending.pop();
+    if (typeof next !== 'object' || next === null) {
+      continue;
+    }
+    for (const [key, child] of Object.entries(next)) {
+      if (key.startsWith('$') || key.includes('.') || key.includes('\0')) {
+        return key;
+      }
+      pending.push(child);
+    }
+  }
+  return null;
+}
+
+/** Why the console would refuse the object, or null. */
+function objectProblem(object: PackObjectSpec): string | null {
+  const key = unstorableKey(object.spec);
+  return key === null
+    ? packObjectProblem(object)
+    : `the store takes no key ${JSON.stringify(key)}`;
 }
 
 /**
@@ -88,7 +119,7 @@ router.put(
         return res.status(413).json({ error: tooBig });
       }
       const problems = objects.flatMap(object => {
-        const problem = packObjectProblem(object);
+        const problem = objectProblem(object);
         return problem ? [`${object.kind} ${object.name}: ${problem}`] : [];
       });
       problems.push(

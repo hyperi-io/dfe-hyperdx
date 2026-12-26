@@ -31,6 +31,9 @@ const NOT_PRIMARY_CODES = new Set([10107, 13435, 10058, 13436, 189, 11602]);
 // The demoted gateway holds a write for about 2 minutes before its refusal, so
 // the socket times out first. A `socketTimeoutMS` in MONGO_URI replaces this.
 const SOCKET_TIMEOUT_MS = 10_000;
+// As long as the driver looks for a server, where its default waits for ever. A
+// `waitQueueTimeoutMS` in MONGO_URI replaces this.
+const WAIT_QUEUE_TIMEOUT_MS = 30_000;
 const WRITE_COMMANDS = new Set(['insert', 'update', 'delete', 'findAndModify']);
 const MIN_RESET_INTERVAL_MS = 5000;
 
@@ -133,8 +136,12 @@ export async function dfeConnect(
   const socketTimeout = /[?&]socketTimeoutMS=/i.test(uri)
     ? {}
     : { socketTimeoutMS: SOCKET_TIMEOUT_MS };
+  const queueTimeout = /[?&]waitQueueTimeoutMS=/i.test(uri)
+    ? {}
+    : { waitQueueTimeoutMS: WAIT_QUEUE_TIMEOUT_MS };
   const connected = await mongoose.connect(uri, {
     ...socketTimeout,
+    ...queueTimeout,
     ...options,
     monitorCommands: true,
   });

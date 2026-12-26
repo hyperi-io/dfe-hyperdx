@@ -1885,7 +1885,7 @@ No other member route walks one: `/ai` (`ai.ts:27-31`), the onboarding bodies
 default and urlencoded bodies at body-parser's, so the vector is the JSON body
 alone.
 
-Every route's real use fits one bound, so the patch mounts one guard at the end
+Every route's real use but a pack push fits one bound, so the patch mounts one guard at the end
 of `parseBody` (`middleware/bodyParser.ts`), which every route that takes a body
 mounts after its auth check and before its router.
 `dfe/middleware/json-body-bound.ts` walks the parsed body once and answers 413
@@ -1896,7 +1896,10 @@ at the first container that takes the total past either limit:
 - **20,000 object members.** The same 500 tiles at the shipped 28 members a tile
   is 14,000, and members are what bounds a record.
 
-The worst bodies inside both limits, measured the same way:
+PUT `/dfe/packs/:name`, which the engine alone sends, gets 50,000 elements and
+500,000 members, because one push holds every tile of a pack.
+
+The worst bodies inside the first two limits, measured the same way:
 
 | Body                                                    | Parse | Peak RSS |
 | ------------------------------------------------------- | ----- | -------- |
@@ -1908,8 +1911,8 @@ The worst bodies inside both limits, measured the same way:
 
 Outside them, the same record at 1,000,000 keys took 3.8 s and 756 MB.
 
-So one request can no longer end the process, and the most it holds the event
-loop is about 2 s. That residual is the request-volume class THREAT-MODEL.md
+So one request can no longer end the process, and the most a member's holds the
+event loop is about 2 s. Nothing at the wider bound of a pack push is measured. That residual is the request-volume class THREAT-MODEL.md
 already carries. PUT `/pinned-filters` declares up to 100 keys of 50 values,
 5,100 array elements, which the bound refuses above 2,000. The console pins a
 handful.

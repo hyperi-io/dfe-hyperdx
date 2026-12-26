@@ -422,10 +422,12 @@ expects undeclared static-filter keys to persist is skipped by name in
   dashboards aren't `provisioned`, which would stop a user editing them.
   One run at a time writes a pack, under a lease on its `DfePack` document that
   `controllers/pack-hold.ts` takes by the store's clock. Before each write it
-  checks that the lease outlasts the driver's two sends. A push or remove that
-  finds the pack held answers 409, and a team's seed marks the pack `pending`, so
-  the engine's next pass sends it again. The next holder finishes what a run that
-  died left. A dashboard whose layout the console would tidy on opening is
+  checks that the lease outlasts the client's own time limits on two sends, and a
+  run that can't extend its lease stops. A write the store makes later than that
+  can still undo part of a newer push, which the engine's next push puts right. A
+  push or remove that finds the pack held answers 409, and a team's seed marks the
+  pack `pending`, so the engine's next pass sends it again. The next holder
+  finishes what a run that died left. A dashboard whose layout the console would tidy on opening is
   refused, because that save would count as a user's edit.
   `routers/shipped-dashboards.ts` mounts the router, so **`api-app.ts`** is
   unchanged.
@@ -782,8 +784,8 @@ expects undeclared static-filter keys to persist is skipped by name in
 
 - **Alerting is closed, not removed.** HyperDX's alert checker still starts
   with the image and evaluates nothing in DFE mode. `/alerts` and `/webhooks`
-  refuse every human session, the engine's service token reaches team, source
-  and connection routes alone, and the embed sends `/alerts` back to `/search`.
+  refuse every human session, the engine's service token reaches team, source,
+  connection and pack routes alone, and the embed sends `/alerts` back to `/search`.
   Detection is the DFE rules engine's job. Rationale:
   [../decisions/0002-alerting-disabled-for-dfe-rules.md](../decisions/0002-alerting-disabled-for-dfe-rules.md).
 - `packages/api/src/dfe/middleware/provisioned-lockdown.ts` - 403 on PATCH and

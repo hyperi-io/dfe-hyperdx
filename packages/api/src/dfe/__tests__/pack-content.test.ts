@@ -112,6 +112,25 @@ const search = (spec: Record<string, unknown> = {}) => ({
 });
 
 describe('contentForTeam', () => {
+  test('a markdown tile that names a source the team lacks reads none', () => {
+    const { configType: _sql, sqlTemplate: _query, ...config } = tile.config;
+    const note = {
+      ...config,
+      displayType: 'markdown',
+      markdown: '# Ovens',
+      source: 'otel_logs',
+      select: [],
+      where: '',
+    };
+
+    const { tiles } = contentForTeam(
+      dashboard({ tiles: [{ ...tile, config: note }] }),
+      REFS,
+    );
+
+    expect(tiles).toMatchObject([{ config: { source: '' } }]);
+  });
+
   test('names become the team’s ids, and a tile’s alert is dropped', () => {
     const alerting = {
       ...tile,

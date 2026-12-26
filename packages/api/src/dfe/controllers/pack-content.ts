@@ -9,6 +9,7 @@ import {
   validateDashboardVariableReferences,
 } from '@hyperdx/common-utils/dist/dashboardValidation';
 import { isAdhocFilter } from '@hyperdx/common-utils/dist/filters';
+import { displayTypeRequiresSource } from '@hyperdx/common-utils/dist/guards';
 import { parseVariableReference } from '@hyperdx/common-utils/dist/referenceVariables';
 import {
   addDuplicateTileIdIssues,
@@ -240,7 +241,10 @@ function resolveRefs(dashboard: DashboardWithoutId, refs: TeamRefs) {
 
   for (const { config } of dashboard.tiles) {
     if ('source' in config && config.source) {
-      config.source = sourceId(config.source);
+      // A markdown tile reads none, though an export can name one.
+      config.source = displayTypeRequiresSource(config.displayType)
+        ? sourceId(config.source)
+        : '';
     }
     const { onClick } = config;
     if (
@@ -297,6 +301,7 @@ export function contentForTeam(
     const search = parseSearch(spec);
     return {
       ...search,
+      whereLanguage: search.whereLanguage ?? null,
       source: idOf('source', search.source, refs.sources),
       orderBy: search.orderBy ?? '',
       filters: search.filters ?? [],

@@ -17,7 +17,11 @@ import {
   type TeamRefs,
   UnresolvedRefError,
 } from '@/dfe/controllers/pack-content';
-import { LostPackError, PackHold } from '@/dfe/controllers/pack-hold';
+import {
+  LostPackError,
+  PackHold,
+  WRITE_LIMITS,
+} from '@/dfe/controllers/pack-hold';
 import { foreignUsers } from '@/dfe/controllers/team-identity';
 import DfePack, {
   type IDfePack,
@@ -27,7 +31,8 @@ import DfePack, {
 import DfePackObject, {
   type IDfePackObject,
 } from '@/dfe/models/dfe-pack-object';
-import { isDuplicateKey, retryUpsertRace } from '@/dfe/models/duplicate-key';
+import { retryUpsertRace } from '@/dfe/models/duplicate-key';
+import { indexOnce } from '@/dfe/models/index-once';
 import Dashboard from '@/models/dashboard';
 import { SavedSearch } from '@/models/savedSearch';
 import Team from '@/models/team';
@@ -68,29 +73,26 @@ interface ObjectStore {
   clearAlerts(team: string, id: string): Promise<unknown>;
 }
 
-/** Wait for an insert, whose id only its own first send can have taken. */
-async function inserted(insert: Promise<unknown>): Promise<true> {
-  try {
-    await insert;
-  } catch (err) {
-    if (!isDuplicateKey(err)) {
-      throw err;
-    }
-  }
-  return true;
-}
-
 const DASHBOARDS: ObjectStore = {
   read: async (team, id) => {
     const doc = await Dashboard.findOne({ _id: id, team }).lean();
     return doc && { content: { ...doc }, updatedAt: doc.updatedAt };
   },
-  create: (team, id, content) =>
-    inserted(Dashboard.create({ ...content, _id: id, team })),
+  // An upsert, as mongoose gives an insert no time limit. Sent twice, it finds its own.
+  create: async (team, id, content) =>
+    Dashboard.findOneAndUpdate(
+      { _id: id, team },
+      { $setOnInsert: content },
+      { ...WRITE_LIMITS, upsert: true, new: true },
+    ),
   replace: async (team, id, { updatedAt }, content) =>
-    Dashboard.findOneAndUpdate({ _id: id, team, updatedAt }, { $set: content }),
+    Dashboard.findOneAndUpdate(
+      { _id: id, team, updatedAt },
+      { $set: content },
+      WRITE_LIMITS,
+    ),
   remove: async (team, id, { updatedAt }) =>
-    Dashboard.findOneAndDelete({ _id: id, team, updatedAt }),
+    Dashboard.findOneAndDelete({ _id: id, team, updatedAt }, WRITE_LIMITS),
   clearAlerts: (team, id) =>
     deleteDashboardAlerts(id, new mongoose.Types.ObjectId(team)),
 };
@@ -100,15 +102,20 @@ const SEARCHES: ObjectStore = {
     const doc = await SavedSearch.findOne({ _id: id, team }).lean();
     return doc && { content: { ...doc }, updatedAt: doc.updatedAt };
   },
-  create: (team, id, content) =>
-    inserted(SavedSearch.create({ ...content, _id: id, team })),
+  create: async (team, id, content) =>
+    SavedSearch.findOneAndUpdate(
+      { _id: id, team },
+      { $setOnInsert: content },
+      { ...WRITE_LIMITS, upsert: true, new: true },
+    ),
   replace: async (team, id, { updatedAt }, content) =>
     SavedSearch.findOneAndUpdate(
       { _id: id, team, updatedAt },
       { $set: content },
+      WRITE_LIMITS,
     ),
   remove: async (team, id, { updatedAt }) =>
-    SavedSearch.findOneAndDelete({ _id: id, team, updatedAt }),
+    SavedSearch.findOneAndDelete({ _id: id, team, updatedAt }, WRITE_LIMITS),
   clearAlerts: (team, id) => deleteSavedSearchAlerts(id, team),
 };
 
@@ -125,7 +132,7 @@ const recordOf = (
     DfePackObject.findOneAndUpdate(
       { pack: { $eq: hold.pack }, team: team.id, kind, name: { $eq: name } },
       { $setOnInsert: { object: new mongoose.Types.ObjectId() } },
-      { upsert: true, new: true },
+      { ...WRITE_LIMITS, upsert: true, new: true },
     ),
   );
 
@@ -146,7 +153,9 @@ async function writeObject(
   const { _id, object: ref, hashes, made } = await recordOf(hold, team, object);
   const id = String(ref);
   const record = (update: UpdateQuery<IDfePackObject>) =>
-    hold.write(async () => DfePackObject.updateOne({ _id }, update));
+    hold.write(async () =>
+      DfePackObject.updateOne({ _id }, update, WRITE_LIMITS),
+    );
   for (let tries = 0; tries < TRIES; tries++) {
     const stored = await store.read(team.id, id);
     if (!stored && made) {
@@ -191,7 +200,11 @@ async function dropObject(
     if (stored && hashes.includes(contentHash(kind, stored.content))) {
       // So that `made` on an object that has gone means a user deleted it.
       await hold.write(async () =>
-        DfePackObject.updateOne({ _id }, { $unset: { made: '' } }),
+        DfePackObject.updateOne(
+          { _id },
+          { $unset: { made: '' } },
+          WRITE_LIMITS,
+        ),
       );
       await hold.write(() => store.remove(team, id, stored));
       continue;
@@ -199,7 +212,9 @@ async function dropObject(
     if (!stored) {
       await hold.write(() => store.clearAlerts(team, id));
     }
-    await hold.write(async () => DfePackObject.deleteOne({ _id }));
+    await hold.write(async () =>
+      DfePackObject.deleteOne({ _id }, WRITE_LIMITS),
+    );
     return;
   }
   throw new Error('it kept changing while the pack was taken off');
@@ -279,14 +294,18 @@ async function refsOf(
   };
 }
 
-/** Put the pack's set on one team. One with no connection is given it by its seed. */
+/**
+ * Put the pack's set on one team, answering what failed. One with no connection is
+ * `bare`, and nothing there changes before its seed.
+ */
 async function writeTeam(
   hold: PackHold,
   objects: PackObjectSpec[],
   team: PackTeam,
-): Promise<PackFailure[]> {
+): Promise<{ failed: PackFailure[]; bare: boolean }> {
   let resolved: Promise<TeamRefs | null> | undefined;
-  return changeEach(
+  let bare = false;
+  const failed = await changeEach(
     hold,
     objects,
     () => team.name,
@@ -295,9 +314,12 @@ async function writeTeam(
       const refs = await resolved;
       if (refs) {
         await writeObject(hold, team, object, refs);
+      } else {
+        bare = true;
       }
     },
   );
+  return { failed, bare };
 }
 
 const dropObjects = (hold: PackHold, owned: IDfePackObject[]) =>
@@ -313,7 +335,14 @@ const settle = async ({ pack, id }: PackHold) =>
   DfePack.updateOne(
     { name: { $eq: pack }, pending: id },
     { $unset: { pending: '' } },
+    WRITE_LIMITS,
   );
+
+// Without them two upserts of one key can each insert it.
+const ensureUniqueKeys = indexOnce(
+  () => Promise.all([DfePack.createIndexes(), DfePackObject.createIndexes()]),
+  'one document per pack and per pack object',
+);
 
 /**
  * Bring every team the pack is for to the set pushed, and take the set off every
@@ -324,6 +353,7 @@ export async function putPack(
   name: string,
   set: Pick<IDfePack, 'digest' | 'teams' | 'objects'>,
 ): Promise<PackFailure[] | null> {
+  await ensureUniqueKeys();
   const hold = new PackHold(name);
   const mark = { ...set, pending: hold.id };
   // The lease is taken on the pack's own document, so there has to be one.
@@ -331,7 +361,7 @@ export async function putPack(
     DfePack.updateOne(
       { name: { $eq: name } },
       { $setOnInsert: mark },
-      { upsert: true, timestamps: false },
+      { ...WRITE_LIMITS, upsert: true, timestamps: false },
     ),
   );
   const taking = { $set: mark, $unset: { deleting: '' } };
@@ -339,12 +369,19 @@ export async function putPack(
     const failures: PackFailure[] = [];
     const kept = new Set<string>();
     const unfinished = new Set<string>();
+    const unconnected = new Set<string>();
     for (const team of await Team.find({ name: { $in: teams } })) {
       const id = String(team._id);
-      const failed = await writeTeam(hold, objects, { id, name: team.name });
+      const { failed, bare } = await writeTeam(hold, objects, {
+        id,
+        name: team.name,
+      });
       failures.push(...failed);
       if (failed.length > 0) {
         unfinished.add(id);
+      }
+      if (bare) {
+        unconnected.add(id);
       }
       for (const object of objects) {
         kept.add(`${id}/${object.kind}/${object.name}`);
@@ -357,8 +394,15 @@ export async function putPack(
       const key = `${id}/${object.kind}/${object.name}`;
       return !unfinished.has(id) && !kept.has(key);
     });
-    failures.push(...(await dropObjects(hold, left)));
-    if (failures.length === 0) {
+    const waits = ({ team }: IDfePackObject) => unconnected.has(String(team));
+    failures.push(
+      ...(await dropObjects(
+        hold,
+        left.filter(o => !waits(o)),
+      )),
+    );
+    // The seed of a team gives it the set, and only a push takes the rest off it.
+    if (failures.length === 0 && !left.some(waits)) {
       await hold.write(() => settle(hold));
     }
     return failures;
@@ -378,7 +422,13 @@ export async function removePack(name: string): Promise<PackFailure[] | null> {
     const owned = await DfePackObject.find({ pack: { $eq: name } }).lean();
     const failures = await dropObjects(hold, owned);
     if (failures.length === 0) {
-      await hold.write(async () => DfePack.deleteOne({ name: { $eq: name } }));
+      // Matched on its holder, so one that lands late leaves a later push's pack.
+      await hold.write(async () =>
+        DfePack.deleteOne(
+          { name: { $eq: name }, holder: hold.id },
+          WRITE_LIMITS,
+        ),
+      );
     }
     return failures;
   });
@@ -403,7 +453,20 @@ export async function listPacks(): Promise<
  * pack has the engine push again where another run has the pack or an object does
  * not go on.
  */
-export async function seedPacks(teamId: string): Promise<void> {
+export function seedPacks(teamId: string): Promise<void> {
+  // One at a time per team, as a second would find each pack held by the first.
+  let seed = seeding.get(teamId);
+  if (!seed) {
+    seed = giveEveryPack(teamId).finally(() => seeding.delete(teamId));
+    seeding.set(teamId, seed);
+  }
+  return seed;
+}
+
+const seeding = new Map<string, Promise<void>>();
+
+async function giveEveryPack(teamId: string): Promise<void> {
+  await ensureUniqueKeys();
   const team = await Team.findById(teamId);
   if (!team) {
     return;
@@ -414,14 +477,15 @@ export async function seedPacks(teamId: string): Promise<void> {
     const before = await DfePack.findOneAndUpdate(
       { name, ...mine },
       { $set: { pending: hold.id } },
+      WRITE_LIMITS,
     ).lean();
-    const failed = await hold.during({}, async pack =>
+    const wrote = await hold.during({}, async pack =>
       pack.teams.includes(team.name) && !pack.deleting
         ? writeTeam(hold, pack.objects, { id: teamId, name: team.name })
-        : [],
+        : { failed: [] },
     );
     // A mark already there was an unfinished run's, for the engine to clear.
-    if (failed?.length === 0 && before && !before.pending) {
+    if (wrote?.failed.length === 0 && before && !before.pending) {
       await settle(hold);
     }
   }
