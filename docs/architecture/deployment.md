@@ -3,7 +3,7 @@
 **The document store is DocumentDB, and the Mongo libraries do not know.**
 Mongoose, `connect-mongo`, `passport-local-mongoose` and `migrate-mongo` run
 unchanged: `MONGO_URI` points at the DocumentDB gateway. The API adds a
-[client rebuild after a failover](../fork/what-we-changed.md#data-layer-documentdb).
+[connection reset after a failover](../fork/what-we-changed.md#data-layer-documentdb).
 
 ---
 

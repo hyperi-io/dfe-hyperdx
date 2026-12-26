@@ -82,7 +82,7 @@ function cgroupGauge(
 // is configured
 export const mongoFailoverResets = new Counter({
   name: 'hyperdx_mongodb_failover_resets_total',
-  help: 'MongoDB client rebuilds after a failover, by the error code that caused one',
+  help: 'MongoDB connection resets after a failover, by the error code that caused one',
   labelNames: ['code'],
   registers: [],
 });
