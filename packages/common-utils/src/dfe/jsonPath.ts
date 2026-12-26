@@ -31,7 +31,7 @@ import SqlString from 'sqlstring';
 
 import { convertCHDataTypeToJSType, JSDataType } from '@/clickhouse';
 import { findJsonExpressions } from '@/core/utils';
-import { dfeCheckFilterLength } from '@/dfe/longSearch';
+import { dfeCheckFilterLength, type SettingReader } from '@/dfe/longSearch';
 import { dfeNextTurn } from '@/dfe/nextTurn';
 
 /** `toString(...)`, the coercion every text-shaped use needs. */
@@ -484,11 +484,12 @@ export async function dfeJsonAggregates(
   chartConfig: {
     from?: { databaseName: string; tableName: string };
     connection?: string;
+    sqlParser?: object;
   },
   metadata: ColumnReader,
 ): Promise<string> {
   // `renderSelectList` parses the aggregate next.
-  await dfeNextTurn();
+  await dfeNextTurn(chartConfig.sqlParser ?? chartConfig);
   const { from, connection } = chartConfig;
   if (!from || !connection || !sql.includes('toFloat64OrDefault(toString('))
     return sql;
@@ -806,14 +807,14 @@ export async function dfeFoldTerms(
     metadata,
     ...table
   }: {
-    metadata: ColumnReader & Parameters<typeof dfeCheckFilterLength>[1];
+    metadata: ColumnReader & SettingReader;
   } & TableRef,
 ): Promise<string> {
   const jsonColumns = await readJsonColumns(metadata, table);
   const folded = jsonColumns?.length
     ? matchWholeTerms(condition, new Set(jsonColumns))
     : condition;
-  await dfeCheckFilterLength(folded, metadata, table.connectionId);
+  await dfeCheckFilterLength(folded.length, metadata, table.connectionId);
   return folded;
 }
 

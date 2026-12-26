@@ -116,6 +116,9 @@ describe('trimSqlEnd', () => {
     ['no text in quotes', "a = '; -- it\\'s'", "a = '; -- it\\'s'"],
     ['no name in quotes', '`a--` = "b;"', '`a--` = "b;"'],
     ['no minus', 'a - -1', 'a - -1'],
+    ['no text in a heredoc', 'a = $$b -- c$$', 'a = $$b -- c$$'],
+    ['no text in a named heredoc', 'a = $x$$$; --$x$', 'a = $x$$$; --$x$'],
+    ['a comment after a name with $ in it', 'a$b$ = 1 -- c', 'a$b$ = 1'],
   ])('drops %s', (_, sql, expected) => {
     expect(trimSqlEnd(sql)).toBe(expected);
   });

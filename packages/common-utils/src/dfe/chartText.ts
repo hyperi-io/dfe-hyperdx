@@ -38,6 +38,7 @@ export class ChartTextTooLongError extends Error {
 }
 
 const sum = (sizes: number[]) => sizes.reduce((total, size) => total + size, 0);
+const charsOf = (texts: string[]) => sum(texts.map(text => text.length));
 
 function checkValues(templates: string[], variables: Variables = []): void {
   if (isBrowser || variables.length === 0) return;
@@ -59,7 +60,7 @@ function checkValues(templates: string[], variables: Variables = []): void {
 
 function checkWhere(texts: string[], limit?: number): void {
   if (isBrowser) return;
-  if (sum(texts.map(text => text.length)) > (limit ?? MAX_CHART_TEXT_CHARS))
+  if (charsOf(texts) > (limit ?? MAX_CHART_TEXT_CHARS))
     throw new ChartTextTooLongError(
       'The searches and filters in this chart are together',
       limit,
@@ -72,6 +73,25 @@ const filterTexts = (filters: Filters = []) =>
   );
 
 type Search = { text?: string; language?: string; metricType?: string };
+
+type Column = Exclude<BuilderVariableFields['select'], string>[number];
+
+const columnSearches = (columns: Column[]): Search[] =>
+  columns.flatMap(({ metricType, ...column }) => [
+    {
+      text: column.aggCondition,
+      language: column.aggConditionLanguage,
+      metricType,
+    },
+    {
+      text:
+        column.valueExpressionLanguage === 'lucene'
+          ? column.valueExpression
+          : '',
+      language: 'lucene',
+      metricType,
+    },
+  ]);
 
 /**
  * The text of each search, once for all that `dfe/renderOnce.ts` renders as
@@ -96,6 +116,41 @@ function expressionsOf(config: BuilderVariableFields): string[] {
   return texts;
 }
 
+type Series = BuilderVariableFields & { filters?: Filters };
+
+const seriesOf = ({ select }: Series) =>
+  typeof select === 'string' ? [] : select;
+
+/**
+ * Throws once the text of a chart is longer than ClickHouse reads by default,
+ * with what each series writes again counted for each of them.
+ */
+function checkWritten(config: Series): void {
+  const { select, having, orderBy, filters } = config;
+  const items = seriesOf(config);
+  // Each series of a metric chart is a query with the search, the filters and
+  // the group by in it.
+  const queries = items.some(item => item.metricType) ? items.length : 1;
+  const inEachQuery = [
+    ...expressionsOf({
+      ...config,
+      select: '',
+      having: undefined,
+      orderBy: undefined,
+    }),
+    ...filterTexts(filters),
+  ];
+  const once = [
+    ...expressionsOf({ select, having, orderBy }),
+    ...items.map(({ metricName }) => metricName ?? ''),
+  ];
+  if (charsOf(inEachQuery) * queries + charsOf(once) > MAX_TEMPLATE_CHARS)
+    throw new ChartTextTooLongError(
+      'The series in this chart are together',
+      MAX_TEMPLATE_CHARS,
+    );
+}
+
 /** `substituteChartConfigVariables`, which throws for a chart past its limit. */
 export function dfeSubstituteChartConfigVariables<
   T extends BuilderVariableFields & {
@@ -104,42 +159,38 @@ export function dfeSubstituteChartConfigVariables<
   },
 >(config: T, maxWhereChars?: number): T {
   if (isBrowser) return substituteChartConfigVariables(config);
+  // Checked before anything reads the text, and again with its values in it.
+  checkWritten(config);
   checkValues(expressionsOf(config), config.variables);
 
   const filled = dfeExpandTogether(() =>
     substituteChartConfigVariables(config),
   );
-  const { select, where, whereLanguage, filters = [] } = filled;
-  const items = typeof select === 'string' ? [] : select;
-  // The search and the filters are rendered for each table the chart reads.
-  const metricTypes = new Set(
-    items.length ? items.map(item => item.metricType) : [undefined],
-  );
-  const searches: Search[] = [
-    ...[...metricTypes].flatMap(metricType => [
-      { text: where, language: whereLanguage, metricType },
-      ...filters.flatMap(filter =>
-        filter.type === 'sql_ast'
-          ? []
-          : { text: filter.condition, language: filter.type, metricType },
-      ),
-    ]),
-    ...items.flatMap(item => [
-      {
-        text: item.aggCondition,
-        language: item.aggConditionLanguage,
-        metricType: item.metricType,
-      },
-      {
-        text:
-          item.valueExpressionLanguage === 'lucene' ? item.valueExpression : '',
-        language: 'lucene',
-        metricType: item.metricType,
-      },
-    ]),
-  ];
+  const { where, whereLanguage, groupBy, filters = [] } = filled;
+  const items = seriesOf(filled);
+  const groups = typeof groupBy === 'object' ? groupBy : [];
   const picked = filters.filter(filter => filter.type === 'sql_ast');
+  const ofEachTable: Search[] = [
+    { text: where, language: whereLanguage },
+    ...filters.flatMap(filter =>
+      filter.type === 'sql_ast'
+        ? []
+        : { text: filter.condition, language: filter.type },
+    ),
+    ...columnSearches(groups),
+  ];
+  const metricTypes = items.length
+    ? items.map(item => item.metricType)
+    : [undefined];
+  const searches = [
+    ...[...new Set(metricTypes)].flatMap(metricType =>
+      ofEachTable.map(search => ({ ...search, metricType })),
+    ),
+    ...columnSearches(items),
+  ];
   checkWhere([...searchTexts(searches), ...filterTexts(picked)], maxWhereChars);
+  checkWritten(filled);
+
   const others = [
     ...expressionsOf({ ...filled, where: undefined }),
     ...items.map(({ metricName }) => metricName ?? ''),

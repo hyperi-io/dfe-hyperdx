@@ -1,6 +1,9 @@
 import { ClickhouseClient } from '@/clickhouse/node';
 import { getMetadata } from '@/core/metadata';
-import { renderChartConfig } from '@/core/renderChartConfig';
+import {
+  type ChartConfigWithOptDateRangeEx,
+  renderChartConfig,
+} from '@/core/renderChartConfig';
 import { BoundedSqlParser } from '@/dfe/boundedSqlParser';
 import { SearchQueryBuilder } from '@/queryParser';
 import {
@@ -13,7 +16,7 @@ const metadata = getMetadata(
 );
 jest.spyOn(metadata, 'getColumns').mockResolvedValue([]);
 jest.spyOn(metadata, 'getColumn').mockResolvedValue(undefined);
-jest.spyOn(metadata, 'getSetting').mockResolvedValue('0');
+const getSetting = jest.spyOn(metadata, 'getSetting').mockResolvedValue('0');
 jest.spyOn(metadata, 'getSkipIndices').mockResolvedValue([]);
 jest.spyOn(metadata, 'getServerVersion').mockResolvedValue([26, 8, 1, 1]);
 jest.spyOn(metadata, 'isClickHouseCloud').mockResolvedValue(false);
@@ -106,18 +109,83 @@ describe('the searches of one render', () => {
     expect(await render(config)).toBe(await render(config));
     expect(build).toHaveBeenCalledTimes(2);
   });
+
+  it.each<[string, Partial<Config>]>([
+    ['a chart', {}],
+    [
+      'a chart with a series limit',
+      {
+        groupBy: 'a',
+        seriesLimit: 5,
+        granularity: '1 hour',
+        dateRange: [new Date(0), new Date(1)],
+      },
+    ],
+  ])('may write as much as the server reads in %s', async (_, config) => {
+    const chart = (series: number) =>
+      render({
+        ...config,
+        implicitColumnExpression: 'c'.repeat(1000),
+        select: Array.from({ length: series }, (_, i) =>
+          max(`c${i}`, i === 0 ? '' : Array(70).fill('error').join(' ')),
+        ),
+      });
+    const chars = (await chart(5)).length;
+    expect(chars).toBeGreaterThan(256 * 1024);
+
+    getSetting.mockResolvedValue(`${chars}`);
+    await expect(chart(5)).resolves.toHaveLength(chars);
+    await expect(chart(12)).rejects.toThrow('This search is too long');
+    getSetting.mockResolvedValue('0');
+  });
 });
 
 describe('charts rendered together', () => {
-  it.each<[string, Partial<Config>, () => jest.SpyInstance]>([
+  it('take turns, so a small one is done before a large one', async () => {
+    const chart = (name: string, series: number) =>
+      renderChartConfig(
+        {
+          ...base,
+          select: Array.from({ length: series }, (_, i) =>
+            max(`c${i}`, `${name}${i}`),
+          ),
+        },
+        metadata,
+        undefined,
+      );
+    const build = jest.spyOn(SearchQueryBuilder.prototype, 'build');
+    const large = chart('large', 20);
+    await chart('small', 2);
+    const before = build.mock.calls.length;
+    await large;
+    const all = build.mock.calls.length;
+    build.mockRestore();
+    expect(all).toBe(22);
+    expect(before).toBeLessThan(8);
+  });
+
+  it.each<[string, ChartConfigWithOptDateRangeEx, () => jest.SpyInstance]>([
     [
       'search',
-      { where: 'error' },
+      { ...base, where: 'error' },
+      () => jest.spyOn(SearchQueryBuilder.prototype, 'build'),
+    ],
+    [
+      'filter of a raw SQL chart',
+      {
+        configType: 'sql',
+        connection: 'c1',
+        source: 's1',
+        from: base.from,
+        implicitColumnExpression: 'Body',
+        sqlTemplate: 'SELECT 1 WHERE $__filters',
+        filters: [{ type: 'lucene', condition: 'error' }],
+      },
       () => jest.spyOn(SearchQueryBuilder.prototype, 'build'),
     ],
     [
       'aggregate',
-      { select: [max('a', '')] },
+      { ...base, select: [max('a', '')] },
       () => jest.spyOn(BoundedSqlParser.prototype, 'parse'),
     ],
   ])('give other work a turn before each %s', async (_, config, spy) => {
@@ -128,7 +196,7 @@ describe('charts rendered together', () => {
     });
     other();
     const charts = [1, 2, 3].map(() =>
-      renderChartConfig({ ...base, ...config }, metadata, undefined),
+      renderChartConfig(config, metadata, undefined),
     );
     await Promise.all(charts).finally(() => clearImmediate(next));
 
