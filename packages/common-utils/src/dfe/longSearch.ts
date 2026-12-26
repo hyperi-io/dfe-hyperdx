@@ -263,6 +263,6 @@ export async function dfeCheckFilterLength(
   // An unreadable setting leaves the answer to ClickHouse.
   if (!(limit > 0) || chars <= limit) return;
   throw new Error(
-    `This search is too long. It makes a query of ${chars.toLocaleString('en')} characters and ClickHouse reads ${limit.toLocaleString('en')} at most (max_query_size). Search for fewer values at once.`,
+    `This search is too long. It makes a query of ${Math.ceil(chars).toLocaleString('en')} characters and ClickHouse reads ${limit.toLocaleString('en')} at most (max_query_size). Search for fewer values at once.`,
   );
 }

@@ -559,8 +559,9 @@ expects undeclared static-filter keys to persist is skipped by name in
   ClickHouse's default `max_query_size`, and there the search, the filters and
   the `groupBy` count for each series of a metric chart. That is the text as it
   was written, before a search becomes SQL. `dfe/renderOnce.ts` adds up the SQL
-  of the searches as they are rendered, and stops once ClickHouse would not read
-  it. The SQL of other expressions isn't counted.
+  of the searches as they are rendered, and stops at twice what the server reads,
+  since a series limit renders the searches again and may not write them. The SQL
+  of other expressions isn't counted.
 
   `dfe/nextTurn.ts` lets a server answer other requests between the searches and
   the aggregates of the charts it is rendering, so 50 tiles don't hold them up.

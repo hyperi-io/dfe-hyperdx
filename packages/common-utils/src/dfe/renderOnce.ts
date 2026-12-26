@@ -7,13 +7,13 @@ type Rendered = Map<string, Promise<string>>;
 
 // A render has one parser. Its CTEs are too long to be part of a key.
 const renders = new WeakMap<BoundedSqlParser, Map<unknown, Rendered>>();
-const writtenChars = new WeakMap<BoundedSqlParser, number>();
+const renderedChars = new WeakMap<BoundedSqlParser, number>();
 
 /**
  * `render(args)`, or its answer from earlier in the same chart for the same
  * arguments. `dfe/chartText.ts` counts a shared search once because of it.
- * Each call writes the answer into the SQL, so each counts towards the longest
- * query ClickHouse reads.
+ * A series limit renders the searches again and may not write them, so half of
+ * all the answers count towards the longest query ClickHouse reads.
  */
 export async function dfeRenderOnce<
   T extends {
@@ -38,8 +38,8 @@ export async function dfeRenderOnce<
   rendered.set(key, answer);
 
   const { length } = await answer;
-  const chars = (writtenChars.get(sqlParser) ?? 0) + length;
-  writtenChars.set(sqlParser, chars);
-  await dfeCheckFilterLength(chars, metadata, args.connectionId);
+  const chars = (renderedChars.get(sqlParser) ?? 0) + length;
+  renderedChars.set(sqlParser, chars);
+  await dfeCheckFilterLength(chars / 2, metadata, args.connectionId);
   return answer;
 }

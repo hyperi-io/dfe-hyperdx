@@ -110,20 +110,32 @@ describe('the searches of one render', () => {
     expect(build).toHaveBeenCalledTimes(2);
   });
 
-  it('may write as much together as the server reads', async () => {
+  it.each<[string, Partial<Config>]>([
+    ['a chart', {}],
+    [
+      'a chart with a series limit',
+      {
+        groupBy: 'a',
+        seriesLimit: 5,
+        granularity: '1 hour',
+        dateRange: [new Date(0), new Date(1)],
+      },
+    ],
+  ])('may write as much as the server reads in %s', async (_, config) => {
     const chart = (series: number) =>
       render({
+        ...config,
         implicitColumnExpression: 'c'.repeat(1000),
         select: Array.from({ length: series }, (_, i) =>
-          max(`c${i}`, Array(70).fill('error').join(' ')),
+          max(`c${i}`, i === 0 ? '' : Array(70).fill('error').join(' ')),
         ),
       });
-    const chars = (await chart(2)).length;
+    const chars = (await chart(5)).length;
     expect(chars).toBeGreaterThan(256 * 1024);
 
     getSetting.mockResolvedValue(`${chars}`);
-    await expect(chart(2)).resolves.toHaveLength(chars);
-    await expect(chart(3)).rejects.toThrow('This search is too long');
+    await expect(chart(5)).resolves.toHaveLength(chars);
+    await expect(chart(12)).rejects.toThrow('This search is too long');
     getSetting.mockResolvedValue('0');
   });
 });
