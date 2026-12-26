@@ -8,17 +8,27 @@ import {
   validateDashboardFilterVariableNames,
   validateDashboardVariableReferences,
 } from '@hyperdx/common-utils/dist/dashboardValidation';
+import { isAdhocFilter } from '@hyperdx/common-utils/dist/filters';
+import { parseVariableReference } from '@hyperdx/common-utils/dist/referenceVariables';
 import {
+  DashboardFilter,
   DashboardWithoutId,
   DashboardWithoutIdSchema,
+  resolveChartPaletteToken,
   SavedSearchSchema,
+  SourceKind,
+  Tile,
+  walkRawDashboardTileColors,
 } from '@hyperdx/common-utils/dist/types';
 import { createHash } from 'crypto';
-import { cloneDeep, pick } from 'lodash';
+import { cloneDeep, isString, pick } from 'lodash';
 import { z } from 'zod/v3';
 
 import type { PackObjectKind, PackObjectSpec } from '@/dfe/models/dfe-pack';
-import { resolveDashboardRefs } from '@/tasks/provisionDashboards';
+import {
+  getChangedFilterSourceRefs,
+  getFilterSourceRefError,
+} from '@/utils/filterSources';
 
 // What a user can change on each kind, and so what an edit is judged on.
 const DASHBOARD_FIELDS = [
@@ -43,14 +53,66 @@ const SEARCH_FIELDS = [
   'filters',
 ];
 
+interface NamedId {
+  id: string;
+  name: string;
+}
+
 /** What a team resolves a pack's references with. */
 export interface TeamRefs {
-  sources: { id: string; name: string }[];
+  sources: (NamedId & { kind: SourceKind; connection: string })[];
+  // The pack's own first, as a dashboard links to the copy that came with it.
+  dashboards: NamedId[];
   connection: string;
 }
 
-/** A source the team does not hold, which it may by the next push. */
+/** A reference the team can't satisfy, which it may by the next push. */
 export class UnresolvedRefError extends Error {}
+
+// The console's grid.
+const GRID_COLUMNS = 24;
+
+const overlaps = (a: number, aSize: number, b: number, bSize: number) =>
+  a < b + bSize && b < a + aSize;
+
+/**
+ * Refuse a tile the console would move. It closes gaps and parts overlaps when a
+ * dashboard is opened, and saves the result, which would count as a user's edit.
+ */
+function addLayoutIssues(
+  { tiles, containers = [] }: Pick<DashboardWithoutId, 'tiles' | 'containers'>,
+  ctx: z.RefinementCtx,
+) {
+  // Each group is a grid of its own, and each tab where a group has several.
+  const gridOf = ({ containerId, tabId }: Tile) => {
+    const group = containers.find(({ id }) => id === containerId);
+    const tab = (group?.tabs?.length ?? 0) >= 2 ? tabId : undefined;
+    return JSON.stringify([group?.id, tab]);
+  };
+  tiles.forEach((tile, i) => {
+    const inColumn = tiles.filter(
+      other =>
+        other !== tile &&
+        gridOf(other) === gridOf(tile) &&
+        overlaps(tile.x, tile.w, other.x, other.w),
+    );
+    let problem: string | undefined;
+    if (tile.x + tile.w > GRID_COLUMNS) {
+      problem = `runs past column ${GRID_COLUMNS}`;
+    } else if (inColumn.some(o => overlaps(tile.y, tile.h, o.y, o.h))) {
+      problem = 'overlaps another';
+    } else if (tile.y > 0 && !inColumn.some(o => o.y + o.h === tile.y)) {
+      problem = 'has a gap above it';
+    }
+    if (problem) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `tile '${tile.id}' ${problem}, so opening the dashboard would move it`,
+        path: ['tiles', i],
+      });
+    }
+  });
+}
 
 const dashboardSchema = DashboardWithoutIdSchema.superRefine((data, ctx) => {
   const filters = data.filters ?? [];
@@ -58,6 +120,7 @@ const dashboardSchema = DashboardWithoutIdSchema.superRefine((data, ctx) => {
   validateDashboardFilterModes(filters, ctx);
   validateDashboardFilterOptionUniqueness(filters, ctx);
   validateDashboardVariableReferences(data.tiles, filters, ctx);
+  addLayoutIssues(data, ctx);
 });
 
 const searchSchema = SavedSearchSchema.omit({ id: true, alerts: true }).extend({
@@ -72,26 +135,43 @@ function records(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value) ? value.filter(isRecord) : [];
 }
 
-/** Parse the dashboard with each SQL query on `connection` and no tile alert, as alerts are the engine's. */
+const isVariable = (ref: unknown) =>
+  isString(ref) && parseVariableReference(ref) != null;
+
+/**
+ * Parse the dashboard with no tile alert, as alerts are the engine's, and with
+ * `connection` wherever one is named, as a team holds just the one.
+ */
 function parseDashboard(
   spec: Record<string, unknown>,
   connection: string,
 ): DashboardWithoutId {
-  const dashboard = cloneDeep(spec);
-  for (const { config } of records(dashboard.tiles)) {
-    if (isRecord(config)) {
-      delete config.alert;
-      if (config.configType === 'sql') {
-        config.connection = connection;
+  // A colour the console has renamed since is read as the console reads it.
+  const dashboard = walkRawDashboardTileColors(
+    cloneDeep({ tags: [], ...spec }),
+    color => resolveChartPaletteToken(color) ?? color,
+  );
+  if (isRecord(dashboard)) {
+    for (const { config } of records(dashboard.tiles)) {
+      if (isRecord(config)) {
+        delete config.alert;
+        const isQuery =
+          config.configType === 'sql' || config.configType === 'promql';
+        if (isQuery && !isVariable(config.connection)) {
+          config.connection = connection;
+        }
+      }
+    }
+    for (const filter of records(dashboard.filters)) {
+      const named =
+        filter.type === 'SQL_QUERY' ||
+        (filter.type === 'DATA_SOURCE' && filter.connection !== undefined);
+      if (named && !isVariable(filter.connection)) {
+        filter.connection = connection;
       }
     }
   }
-  for (const filter of records(dashboard.filters)) {
-    if (filter.type === 'SQL_QUERY') {
-      filter.connection = connection;
-    }
-  }
-  return dashboardSchema.parse({ tags: [], ...dashboard });
+  return dashboardSchema.parse(dashboard);
 }
 
 function parseSearch(spec: Record<string, unknown>) {
@@ -121,49 +201,108 @@ export function packObjectProblem({
   }
 }
 
+/** Whether the dashboard links to another, whose id the team has to supply. */
+export function linksToDashboard(spec: Record<string, unknown>): boolean {
+  return records(spec.tiles).some(
+    ({ config }) =>
+      isRecord(config) &&
+      isRecord(config.onClick) &&
+      config.onClick.type === 'dashboard',
+  );
+}
+
+/** The id a name stands for, matched as the console's import matches one. */
+function idOf(what: string, ref: string, held: NamedId[]): string {
+  const wanted = ref.toLowerCase();
+  const found =
+    held.find(({ id }) => id === ref) ??
+    held.find(({ name }) => name.toLowerCase() === wanted);
+  if (!found) {
+    throw new UnresolvedRefError(`the team does not hold the ${what} '${ref}'`);
+  }
+  return found.id;
+}
+
+/** Turn each reference the console's export writes by name into the team's id. */
+function resolveRefs(dashboard: DashboardWithoutId, refs: TeamRefs) {
+  const sourceId = (ref: string) =>
+    isVariable(ref) ? ref : idOf('source', ref, refs.sources);
+
+  for (const { config } of dashboard.tiles) {
+    if ('source' in config && config.source) {
+      config.source = sourceId(config.source);
+    }
+    const { onClick } = config;
+    if (
+      onClick &&
+      onClick.type !== 'external' &&
+      onClick.target.mode === 'id'
+    ) {
+      // The console reads no variable in a link.
+      const { target } = onClick;
+      target.id =
+        onClick.type === 'search'
+          ? idOf('source', target.id, refs.sources)
+          : idOf('dashboard', target.id, refs.dashboards);
+    }
+  }
+  for (const filter of dashboard.filters ?? []) {
+    if ('source' in filter && filter.source) {
+      filter.source = sourceId(filter.source);
+    }
+    if (isAdhocFilter(filter)) {
+      filter.sources = filter.sources.map(sourceId);
+    }
+    if ('appliesToSourceIds' in filter) {
+      filter.appliesToSourceIds = filter.appliesToSourceIds?.map(sourceId);
+    }
+  }
+}
+
+/** Refuse a filter on a kind of source it can't read, as the console does on a save. */
+function checkFilterSources(
+  filters: DashboardFilter[] | undefined,
+  { sources }: TeamRefs,
+) {
+  const problem = getFilterSourceRefError(
+    getChangedFilterSourceRefs(filters).filter(({ id }) => !isVariable(id)),
+    sources.map(({ id, kind, connection }) => ({ _id: id, kind, connection })),
+  );
+  if (problem) {
+    throw new UnresolvedRefError(problem);
+  }
+}
+
 /**
  * The object's content on one team, every field present so a write clears what
  * the pack leaves out.
  *
- * Throws UnresolvedRefError when it reads a source the team does not hold.
+ * Throws UnresolvedRefError when it reads something the team does not hold.
  */
 export function contentForTeam(
   { kind, spec }: Pick<PackObjectSpec, 'kind' | 'spec'>,
-  { sources, connection }: TeamRefs,
+  refs: TeamRefs,
 ): Record<string, unknown> {
   if (kind === 'search') {
     const search = parseSearch(spec);
-    const wanted = search.source.toLowerCase();
-    const source = sources.find(({ name }) => name.toLowerCase() === wanted);
-    if (!source) {
-      throw new UnresolvedRefError(
-        `the team does not hold the source '${search.source}'`,
-      );
-    }
     return {
       ...search,
-      source: source.id,
+      source: idOf('source', search.source, refs.sources),
       orderBy: search.orderBy ?? '',
       filters: search.filters ?? [],
     };
   }
-  const resolved = resolveDashboardRefs(
-    parseDashboard(spec, connection),
-    sources,
-    [{ id: connection, name: connection }],
-    true,
-  );
-  if (!resolved) {
-    throw new UnresolvedRefError('the team does not hold a source it reads');
-  }
+  const dashboard = parseDashboard(spec, refs.connection);
+  resolveRefs(dashboard, refs);
+  checkFilterSources(dashboard.filters, refs);
   return {
-    ...resolved,
-    filters: resolved.filters ?? [],
-    savedQuery: resolved.savedQuery ?? null,
-    savedQueryLanguage: resolved.savedQueryLanguage ?? null,
-    savedFilterValues: resolved.savedFilterValues ?? [],
-    savedDateRange: resolved.savedDateRange ?? null,
-    containers: resolved.containers ?? [],
+    ...dashboard,
+    filters: dashboard.filters ?? [],
+    savedQuery: dashboard.savedQuery ?? null,
+    savedQueryLanguage: dashboard.savedQueryLanguage ?? null,
+    savedFilterValues: dashboard.savedFilterValues ?? [],
+    savedDateRange: dashboard.savedDateRange ?? null,
+    containers: dashboard.containers ?? [],
   };
 }
 

@@ -19,8 +19,21 @@ export const MAX_JSON_ARRAY_ELEMENTS = 2_000;
 // keys validate in 0.1 s.
 export const MAX_JSON_OBJECT_MEMBERS = 20_000;
 
+// One pack push carries every team and every tile of the pack and can't be split,
+// and the engine alone sends it.
+export const MAX_PACK_ARRAY_ELEMENTS = 50_000;
+export const MAX_PACK_OBJECT_MEMBERS = 500_000;
+
+const isPackPush = (req: Request) =>
+  req.dfeIsServicePrincipal === true &&
+  `${req.baseUrl}${req.path}`.startsWith('/dfe/packs/');
+
 /** The bound `body` crosses, or null. Stops at the first container over it. */
-export function exceededJsonBound(body: unknown): string | null {
+export function exceededJsonBound(
+  body: unknown,
+  maxElements = MAX_JSON_ARRAY_ELEMENTS,
+  maxMembers = MAX_JSON_OBJECT_MEMBERS,
+): string | null {
   let elements = 0;
   let members = 0;
   const pending: unknown[] = [body];
@@ -32,15 +45,15 @@ export function exceededJsonBound(body: unknown): string | null {
     let children: unknown[];
     if (Array.isArray(value)) {
       elements += value.length;
-      if (elements > MAX_JSON_ARRAY_ELEMENTS) {
-        return `more than ${MAX_JSON_ARRAY_ELEMENTS} array elements`;
+      if (elements > maxElements) {
+        return `more than ${maxElements} array elements`;
       }
       children = value;
     } else {
       children = Object.values(value);
       members += children.length;
-      if (members > MAX_JSON_OBJECT_MEMBERS) {
-        return `more than ${MAX_JSON_OBJECT_MEMBERS} object members`;
+      if (members > maxMembers) {
+        return `more than ${maxMembers} object members`;
       }
     }
     for (const child of children) {
@@ -54,7 +67,13 @@ export function exceededJsonBound(body: unknown): string | null {
 
 /** 413 a JSON body wider than the bound, before a route's schema walks it. */
 export function boundJsonBody(req: Request, res: Response, next: NextFunction) {
-  const exceeded = exceededJsonBound(req.body);
+  const exceeded = isPackPush(req)
+    ? exceededJsonBound(
+        req.body,
+        MAX_PACK_ARRAY_ELEMENTS,
+        MAX_PACK_OBJECT_MEMBERS,
+      )
+    : exceededJsonBound(req.body);
   if (exceeded) {
     return res.status(413).json({
       error: `The request body has ${exceeded}, the most this API validates.`,

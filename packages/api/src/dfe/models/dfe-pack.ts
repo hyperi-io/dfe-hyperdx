@@ -27,6 +27,8 @@ export interface IDfePack {
   digest: string;
   teams: string[];
   objects: PackObjectSpec[];
+  // The push or remove the pack is on. An older one that finds another here stops.
+  run: string;
   // Set until every listed team that exists holds the set.
   pending?: boolean;
   // Set while a remove takes it off the teams, and kept until every copy is dealt with.
@@ -41,6 +43,7 @@ export default mongoose.model<IDfePack>(
       digest: { type: String, required: true },
       teams: { type: [String], default: [] },
       objects: { type: Schema.Types.Mixed, required: true },
+      run: { type: String, required: true },
       pending: { type: Boolean },
       deleting: { type: Boolean },
     },

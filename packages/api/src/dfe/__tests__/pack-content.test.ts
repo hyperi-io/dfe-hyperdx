@@ -1,12 +1,28 @@
+import { SourceKind } from '@hyperdx/common-utils/dist/types';
+
 import {
   contentForTeam,
   contentHash,
   packObjectProblem,
 } from '@/dfe/controllers/pack-content';
 
+const CONNECTION = '507f1f77bcf86cd799439012';
+const OVENS = '507f1f77bcf86cd799439011';
+const PROM = '507f1f77bcf86cd799439013';
+const DOORS = '507f1f77bcf86cd799439014';
+
 const REFS = {
-  sources: [{ id: '507f1f77bcf86cd799439011', name: 'oven-temps' }],
-  connection: '507f1f77bcf86cd799439012',
+  sources: [
+    {
+      id: OVENS,
+      name: 'oven-temps',
+      kind: SourceKind.Log,
+      connection: CONNECTION,
+    },
+    { id: PROM, name: 'prom', kind: SourceKind.Promql, connection: CONNECTION },
+  ],
+  dashboards: [{ id: DOORS, name: 'Doors' }],
+  connection: CONNECTION,
 };
 
 const tile = {
@@ -27,6 +43,61 @@ const dashboard = (spec: Record<string, unknown> = {}) => ({
   kind: 'dashboard' as const,
   spec: { name: 'ovens', tiles: [tile], ...spec },
 });
+
+const variable = {
+  minSelections: 1,
+  maxSelections: 1,
+  isBroadcastEnabled: false,
+  isVariableEnabled: true,
+};
+const SOURCE_VARIABLE = {
+  ...variable,
+  id: 'src',
+  name: 'src',
+  variableName: 'src',
+  type: 'DATA_SOURCE',
+  allowedSourceKinds: ['log'],
+};
+const CONNECTION_VARIABLE = {
+  ...variable,
+  id: 'conn',
+  name: 'conn',
+  variableName: 'conn',
+  type: 'CONNECTION',
+};
+const QUERY_FILTER = {
+  id: 'f',
+  name: 'oven',
+  type: 'QUERY_EXPRESSION',
+  expression: 'oven',
+  source: 'oven-temps',
+};
+const ADHOC_FILTER = {
+  id: 'f',
+  name: 'any',
+  type: 'ADHOC',
+  sourceType: 'sql',
+  sources: ['Oven-Temps'],
+  isBroadcastEnabled: true,
+  isVariableEnabled: true,
+};
+const LABEL_FILTER = {
+  id: 'f',
+  name: 'label',
+  type: 'PROMETHEUS_LABEL',
+  source: 'prom',
+  label: 'oven',
+  isBroadcastEnabled: false,
+  isVariableEnabled: true,
+};
+const withConfig = (config: Record<string, unknown>) => ({
+  ...tile,
+  config: { ...tile.config, ...config },
+});
+const link = (type: string, id: string) =>
+  withConfig({
+    onClick: { type, target: { mode: 'id', id }, whereLanguage: 'sql' },
+  });
 
 const search = (spec: Record<string, unknown> = {}) => ({
   kind: 'search' as const,
@@ -63,12 +134,89 @@ describe('contentForTeam', () => {
   });
 
   test.each([
-    ['a dashboard', dashboard()],
-    ['a search', search()],
-  ])('%s reading a source the team lacks is refused', (_, object) => {
-    expect(() => contentForTeam(object, { ...REFS, sources: [] })).toThrow(
-      'the team does not hold',
-    );
+    [
+      'a filter and what it applies to',
+      { filters: [{ ...QUERY_FILTER, appliesToSourceIds: ['oven-temps'] }] },
+      { filters: [{ source: OVENS, appliesToSourceIds: [OVENS] }] },
+    ],
+    [
+      'an ad hoc filter’s sources',
+      { filters: [{ ...ADHOC_FILTER, appliesToSourceIds: ['oven-temps'] }] },
+      { filters: [{ sources: [OVENS], appliesToSourceIds: [OVENS] }] },
+    ],
+    [
+      'a filter over a label',
+      { filters: [LABEL_FILTER] },
+      { filters: [{ source: PROM }] },
+    ],
+    [
+      'a source variable’s connection',
+      { filters: [{ ...SOURCE_VARIABLE, connection: 'theirs' }] },
+      { filters: [{ connection: CONNECTION }] },
+    ],
+    [
+      'a link to a search',
+      { tiles: [link('search', 'oven-temps')] },
+      { tiles: [{ config: { onClick: { target: { id: OVENS } } } }] },
+    ],
+    [
+      'a link to a dashboard',
+      { tiles: [link('dashboard', 'doors')] },
+      { tiles: [{ config: { onClick: { target: { id: DOORS } } } }] },
+    ],
+    [
+      'a variable, which stays one',
+      {
+        tiles: [withConfig({ source: '$src', connection: '$conn' })],
+        filters: [
+          { ...SOURCE_VARIABLE, connection: '$conn' },
+          CONNECTION_VARIABLE,
+          { ...ADHOC_FILTER, sources: ['$src'] },
+        ],
+      },
+      {
+        tiles: [{ config: { source: '$src', connection: '$conn' } }],
+        filters: [{ connection: '$conn' }, {}, { sources: ['$src'] }],
+      },
+    ],
+  ])('%s', (_, spec, content) => {
+    expect(packObjectProblem(dashboard(spec))).toBeNull();
+    expect(contentForTeam(dashboard(spec), REFS)).toMatchObject(content);
+  });
+
+  test.each([
+    ['a tile', dashboard({ tiles: [withConfig({ source: 'nope' })] }), 'nope'],
+    ['a search', search({ source: 'nope' }), 'nope'],
+    [
+      'what a filter applies to',
+      dashboard({
+        filters: [{ ...QUERY_FILTER, appliesToSourceIds: ['nope'] }],
+      }),
+      'nope',
+    ],
+    [
+      'an ad hoc filter',
+      dashboard({ filters: [{ ...ADHOC_FILTER, sources: ['nope'] }] }),
+      'nope',
+    ],
+    [
+      'a link to a search',
+      dashboard({ tiles: [link('search', '$src')] }),
+      "source '$src'",
+    ],
+    [
+      'a link to a dashboard',
+      dashboard({ tiles: [link('dashboard', 'floors')] }),
+      "dashboard 'floors'",
+    ],
+    [
+      'a label filter over a log source',
+      dashboard({ filters: [{ ...LABEL_FILTER, source: 'oven-temps' }] }),
+      'not a kind of source the filter supports',
+    ],
+  ])('%s the team can’t satisfy is refused', (_, object, reason) => {
+    expect(packObjectProblem(object)).toBeNull();
+    expect(() => contentForTeam(object, REFS)).toThrow(reason);
   });
 });
 
@@ -83,6 +231,59 @@ describe('packObjectProblem', () => {
       'whereLanguage: Invalid enum value',
     ],
     ['a blank name', search({ name: ' ' }), 'name: String must contain'],
+    [
+      'a colour since renamed',
+      dashboard({ tiles: [withConfig({ color: 'chart-1' })] }),
+      null,
+    ],
+    [
+      'a gap above the first tile',
+      dashboard({ tiles: [{ ...tile, y: 2 }] }),
+      "tiles.0: tile 'one' has a gap above it",
+    ],
+    [
+      'a gap between tiles, though another column reaches down',
+      dashboard({
+        tiles: [
+          tile,
+          { ...tile, id: 'side', x: 12, h: 9 },
+          { ...tile, id: 'two', y: 9 },
+        ],
+      }),
+      "tiles.2: tile 'two' has a gap above it",
+    ],
+    [
+      'an overlap',
+      dashboard({ tiles: [tile, { ...tile, id: 'two', y: 3 }] }),
+      "tiles.0: tile 'one' overlaps another",
+    ],
+    [
+      'a tile off the grid',
+      dashboard({ tiles: [{ ...tile, x: 16 }] }),
+      "tiles.0: tile 'one' runs past column 24",
+    ],
+    [
+      'groups and tabs, each a grid of its own',
+      dashboard({
+        tiles: [
+          tile,
+          { ...tile, id: 'two', containerId: 'g', tabId: 'a' },
+          { ...tile, id: 'three', containerId: 'g', tabId: 'b' },
+        ],
+        containers: [
+          {
+            id: 'g',
+            title: 'Group',
+            collapsed: false,
+            tabs: [
+              { id: 'a', title: 'A' },
+              { id: 'b', title: 'B' },
+            ],
+          },
+        ],
+      }),
+      null,
+    ],
   ])('%s', (_, object, problem) => {
     const found = packObjectProblem(object);
 

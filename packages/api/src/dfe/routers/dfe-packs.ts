@@ -2,7 +2,7 @@
 //
 // This is a NEW file - it does not modify any upstream HyperDX files.
 
-import express from 'express';
+import express, { type RequestHandler } from 'express';
 import { z } from 'zod/v3';
 import { validateRequest } from 'zod-express-middleware';
 
@@ -36,6 +36,24 @@ const packSchema = z.object({
   ),
 });
 
+// MongoDB keeps the whole set in one document, which it limits to 16 MB.
+export const MAX_PACK_BYTES = 15_000_000;
+
+const boundPackBytes: RequestHandler = (req, res, next) => {
+  if (Buffer.byteLength(JSON.stringify(req.body ?? null)) > MAX_PACK_BYTES) {
+    return res.status(413).json({
+      error: `The pack is over ${MAX_PACK_BYTES} bytes, the most the console keeps for one.`,
+    });
+  }
+  return next();
+};
+
+/** The kind and name of each object that comes more than once. */
+function repeated(objects: { kind: string; name: string }[]): string[] {
+  const keys = objects.map(({ kind, name }) => `${kind} ${name}`);
+  return [...new Set(keys.filter((key, i) => keys.indexOf(key) !== i))];
+}
+
 /**
  * PUT /dfe/packs/:name
  *
@@ -44,12 +62,14 @@ const packSchema = z.object({
  * connection, is given the set when it is seeded.
  *
  * An object that could not be written is in `failed` on a 200, as the engine reads
- * a 5xx as a console that is down.
+ * a 5xx as a console that is down. A push that a later one overtook stops, and
+ * GET answers for the later one.
  *
  * Response: { name, failed: [{ team, kind, name, reason }] }
  */
 router.put(
   '/:name',
+  boundPackBytes,
   validateRequest({ params: paramsSchema, body: packSchema }),
   async (req, res, next) => {
     try {
@@ -59,6 +79,9 @@ router.put(
         const problem = packObjectProblem(object);
         return problem ? [`${object.kind} ${object.name}: ${problem}`] : [];
       });
+      problems.push(
+        ...repeated(objects).map(key => `${key}: in the pack more than once`),
+      );
       if (problems.length > 0) {
         return res.status(400).json({ error: problems.join('\n') });
       }

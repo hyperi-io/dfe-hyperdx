@@ -233,6 +233,20 @@ describe('the admin surface through the real app', () => {
   );
 
   it.each([
+    ['for 3,000 orgs lands', SERVICE, 3_000, 200],
+    ['past its own bound is refused', SERVICE, 50_001, 413],
+    ['from anyone else has the common bound', MEMBER, 3_000, 413],
+  ])('a pack %s', async (_, who, orgs, status) => {
+    const teams = Array.from({ length: orgs }, (__, i) => `dfe_org_${i}`);
+
+    const res = await as(who)
+      .put('/dfe/packs/bakery')
+      .send({ digest: 'd1', teams, objects: [] });
+
+    expect(res.status).toBe(status);
+  });
+
+  it.each([
     ['holds no data-plane identity', NO_STANDING],
     ['is in no group', NO_GROUP],
   ])('a session that %s is refused and provisions nothing', async (_, who) => {

@@ -420,6 +420,9 @@ expects undeclared static-filter keys to persist is skipped by name in
   and one a user deleted stays deleted. `DfePack` keeps the set for a team made
   later, which `ensureOrgConnection` gives it after the team's sources. A pack's
   dashboards aren't `provisioned`, which would stop a user editing them.
+  Each push and remove puts a run id on the pack, and an older run stops when it
+  finds a newer one there. A dashboard whose layout the console would tidy on
+  opening is refused, because that save would count as a user's edit.
   `routers/shipped-dashboards.ts` mounts the router, so **`api-app.ts`** is
   unchanged.
 - `packages/api/src/dfe/routers/query-export.ts` - export a saved search or SQL
@@ -1019,7 +1022,8 @@ Display and config:
 - `security/overrides.yaml`, `security/patches/`,
   `scripts/security-override.py`, `scripts/security-triage.py` - the generated
   temporary security layer. `packages/api/src/dfe/middleware/json-body-bound.ts`
-  is the guard patch 0004 mounts, and goes when that patch does.
+  is the guard patch 0004 mounts, and goes when that patch does. It gives the
+  engine's pack push a wider bound, as one push can't be split.
 - `.gitattributes` - ONE added line routing `yarn.lock` to
   `scripts/merge-lockfile.sh`
 - `packages/app/src/dfe/fonts.ts` + `dfe/fonts/` - the four UI fonts copied in

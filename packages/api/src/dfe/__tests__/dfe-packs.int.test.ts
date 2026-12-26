@@ -28,18 +28,25 @@ import {
 } from '@/controllers/savedSearch';
 import { getSources } from '@/controllers/sources';
 import { dropTestStore } from '@/dfe/__tests__/dropTestStore';
-import { listPacks, seedPacks } from '@/dfe/controllers/dfe-packs';
+import {
+  listPacks,
+  putPack,
+  removePack,
+  seedPacks,
+} from '@/dfe/controllers/dfe-packs';
 import { upsertEverywhere } from '@/dfe/controllers/dfe-sources';
+import type { PackObjectSpec } from '@/dfe/models/dfe-pack';
 import DfePackObject from '@/dfe/models/dfe-pack-object';
 import dfePacksRouter from '@/dfe/routers/dfe-packs';
 import Dashboard from '@/models/dashboard';
+import { Source } from '@/models/source';
 import Team from '@/models/team';
 
 const ACME = 'dfe_org_acme';
 const OTHER = 'dfe_org_other';
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '32mb' }));
 app.use((req, _res, next) => {
   req.dfeIsServicePrincipal = true;
   next();
@@ -61,13 +68,13 @@ const tile = (sql: string) => ({
   },
 });
 
-const dashboard = (name: string, sql = 'SELECT 1') => ({
+const dashboard = (name: string, sql = 'SELECT 1'): PackObjectSpec => ({
   kind: 'dashboard',
   name,
   spec: { name, tags: ['bakery'], tiles: [tile(sql)] },
 });
 
-const search = (name: string, where = 'cold') => ({
+const search = (name: string, where = 'cold'): PackObjectSpec => ({
   kind: 'search',
   name,
   spec: {
@@ -100,19 +107,19 @@ async function remove() {
 
 const oid = (id: string) => new mongoose.Types.ObjectId(id);
 
-async function connect(team: string) {
+async function connect(team: string, username: string) {
   await createConnection(team, {
     team: oid(team),
     name: 'own',
     host: 'http://ch:8123',
-    username: 'own',
+    username,
     password: 'pw',
   });
 }
 
 async function newTeam(name: string) {
   const id = String((await Team.create({ name }))._id);
-  await connect(id);
+  await connect(id, name);
   return id;
 }
 
@@ -275,7 +282,7 @@ describe('a pack on its teams', () => {
     expect(await push(SET, { teams: [ACME, 'dfe_org_bare'] })).toEqual([]);
     expect(await held(bare)).toEqual([]);
 
-    await connect(bare);
+    await connect(bare, 'dfe_org_bare');
     await addSource();
     await seedPacks(bare);
     expect(await held(bare)).toEqual(['cold', 'doors', 'ovens']);
@@ -319,10 +326,241 @@ describe('a pack on its teams', () => {
   });
 
   test('two pushes at once leave one of each object', async () => {
-    await Promise.all([push(SET), push(SET)]);
-    await push(SET);
+    expect(await Promise.all([push(SET), push(SET)])).toEqual([[], []]);
 
     expect(await held(acme)).toEqual(['cold', 'doors', 'ovens']);
+    expect((await listPacks())[0].applied).toBe(true);
+  });
+
+  test('a team keeps what the set dropped until it holds what replaces it', async () => {
+    await push([dashboard('ovens')]);
+    const early = {
+      ...search('early'),
+      spec: { ...search('early').spec, source: 'deliveries' },
+    };
+
+    expect(await push([early], { digest: 'd2' })).toHaveLength(1);
+
+    expect(await held(acme)).toEqual(['ovens']);
+  });
+
+  test('a team that cannot be read fails its objects and the next team goes on', async () => {
+    const find = jest.spyOn(Source, 'find').mockImplementationOnce(() => {
+      throw new Error('the store is away');
+    });
+
+    const failed = await push(SET, { teams: [ACME, OTHER] });
+    find.mockRestore();
+
+    expect(failed).toEqual(
+      SET.map(({ kind, name }) => ({
+        team: ACME,
+        kind,
+        name,
+        reason: 'the team could not be read',
+      })),
+    );
+    expect(await held(other)).toEqual(['cold', 'doors', 'ovens']);
+  });
+
+  test('a team on another ClickHouse user’s connection is given nothing', async () => {
+    const stale = String((await Team.create({ name: 'dfe_org_stale' }))._id);
+    await connect(stale, OTHER);
+    await addSource();
+
+    const failed = await push([dashboard('ovens')], {
+      teams: ['dfe_org_stale'],
+    });
+
+    expect(failed).toEqual([
+      {
+        team: 'dfe_org_stale',
+        kind: 'dashboard',
+        name: 'ovens',
+        reason:
+          'the team holds a connection that is not its own ClickHouse user',
+      },
+    ]);
+    expect(await held(stale)).toEqual([]);
+  });
+
+  test('a link between two of the pack’s dashboards opens the team’s copy', async () => {
+    const linked = (name: string, to: string) => {
+      const [one] = [tile('SELECT 1')];
+      const onClick = {
+        type: 'dashboard',
+        target: { mode: 'id', id: to },
+        whereLanguage: 'sql',
+      };
+      const config = { ...one.config, onClick };
+      return {
+        ...dashboard(name),
+        spec: { name, tags: [], tiles: [{ ...one, config }] },
+      };
+    };
+
+    // Each names the other, so no order of writing finds both already there.
+    const set = [linked('ovens', 'Doors'), linked('doors', 'ovens')];
+    expect(await push(set)).toEqual([]);
+
+    const ovens = await dashboardOf(acme, 'ovens');
+    const doors = await dashboardOf(acme, 'doors');
+    expect(ovens.tiles[0].config.onClick).toMatchObject({
+      target: { id: String(doors._id) },
+    });
+    expect(doors.tiles[0].config.onClick).toMatchObject({
+      target: { id: String(ovens._id) },
+    });
+  });
+
+  test.each([
+    [
+      'one name twice',
+      { objects: [dashboard('ovens'), dashboard('ovens', 'SELECT 2')] },
+      400,
+      'dashboard ovens: in the pack more than once',
+    ],
+    [
+      'more than MongoDB keeps in a document',
+      { objects: [search('cold', 'x'.repeat(15_000_000))] },
+      413,
+      'The pack is over 15000000 bytes',
+    ],
+  ])('%s is refused', async (_, body, status, error) => {
+    const res = await request(app)
+      .put('/dfe/packs/bakery')
+      .send({ digest: 'd1', teams: [ACME], ...body });
+
+    expect(res.status).toBe(status);
+    expect(res.body.error).toContain(error);
+    expect(await held(acme)).toEqual([]);
+  });
+
+  describe('something else at any point of a run', () => {
+    const FIRST = [dashboard('ovens'), dashboard('doors')];
+    const SECOND = [dashboard('ovens', 'SELECT 2'), dashboard('floors')];
+    const put = (digest: string, objects: PackObjectSpec[]) =>
+      putPack('bakery', { digest, teams: [ACME], objects });
+    const first = () => put('d1', FIRST);
+    const second = () => put('d2', SECOND);
+    const drop = () => removePack('bakery');
+
+    /** Run `work`, with `other` run whole before or after its nth query. */
+    async function interrupted(
+      work: () => Promise<unknown>,
+      other: () => Promise<unknown>,
+      at: number,
+    ) {
+      const exec = mongoose.Query.prototype.exec;
+      let steps = 0;
+      const step = async () => {
+        steps += 1;
+        if (steps === at) {
+          await other();
+        }
+      };
+      const spy = jest
+        .spyOn(mongoose.Query.prototype, 'exec')
+        .mockImplementation(async function (this: typeof exec.prototype) {
+          await step();
+          const answer = await exec.call(this);
+          await step();
+          return answer;
+        });
+      try {
+        await work();
+      } finally {
+        spy.mockRestore();
+      }
+      return steps >= at;
+    }
+
+    async function clear() {
+      await drop();
+      await Dashboard.deleteMany({});
+    }
+
+    test.each([
+      ['a push, then a newer push', null, first, second, ['floors', 'ovens']],
+      [
+        'an update, then the older set',
+        first,
+        second,
+        first,
+        ['doors', 'ovens'],
+      ],
+      ['a remove, then a push', first, drop, first, ['doors', 'ovens']],
+      ['a push, then a remove', null, first, drop, []],
+      ['an update, then a remove', first, second, drop, []],
+      ['a remove, then a remove', first, drop, drop, []],
+      [
+        'a seed, then a newer push',
+        first,
+        () => seedPacks(acme),
+        second,
+        ['floors', 'ovens'],
+      ],
+      ['a seed, then a remove', first, () => seedPacks(acme), drop, []],
+    ])(
+      '%s: the later one stands',
+      async (_, before, older, later, names) => {
+        // Its first query takes the pack, and only what comes after that is later.
+        for (let at = 2; ; at++) {
+          await before?.();
+          if (!(await interrupted(older, later, at))) {
+            break;
+          }
+          const state = {
+            at,
+            held: await held(acme),
+            sql: names.length > 0 ? await sqlOf(acme, 'ovens') : null,
+            applied: (await listPacks()).filter(p => p.applied).length,
+          };
+          expect(state).toEqual({
+            at,
+            held: names,
+            sql:
+              names.length === 0
+                ? null
+                : later === second
+                  ? 'SELECT 2'
+                  : 'SELECT 1',
+            applied: names.length > 0 ? 1 : 0,
+          });
+          await clear();
+        }
+      },
+      120_000,
+    );
+
+    test.each([
+      ['an update', second],
+      ['a remove', drop],
+    ])(
+      'an edit during %s is kept',
+      async (_, work) => {
+        for (let at = 1; ; at++) {
+          await first();
+          let edited: unknown = null;
+          const edit = async () => {
+            edited = await Dashboard.findOneAndUpdate(
+              { name: 'ovens' },
+              { $set: { name: 'our ovens' } },
+            );
+          };
+          if (!(await interrupted(work, edit, at))) {
+            break;
+          }
+          const names = await held(acme);
+          expect({ at, kept: names.includes('our ovens') }).toEqual({
+            at,
+            kept: edited !== null,
+          });
+          await clear();
+        }
+      },
+      120_000,
+    );
   });
 
   test('a set the console would refuse writes nothing', async () => {

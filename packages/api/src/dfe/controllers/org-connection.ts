@@ -27,6 +27,7 @@ import { createSource, getSources, updateSource } from '@/controllers/sources';
 import * as dfeConfig from '@/dfe/config';
 import { seedPacks } from '@/dfe/controllers/dfe-packs';
 import { seedDfeSources } from '@/dfe/controllers/dfe-sources';
+import { foreignUsers } from '@/dfe/controllers/team-identity';
 import { isDuplicateKey } from '@/dfe/models/duplicate-key';
 import {
   awaitTeamSeed,
@@ -539,9 +540,7 @@ export async function ensureOrgConnection(
     return 'unavailable';
   }
   if (held.length > 0) {
-    const foreign = held
-      .map(connection => connection.username)
-      .filter(username => username !== identity);
+    const foreign = foreignUsers(held, identity);
     if (foreign.length === 0) {
       const connectionId = String(held[0]._id);
       await waitForTeamSeed(teamId, connectionId);
@@ -571,7 +570,7 @@ export async function ensureOrgConnection(
     } else if (await waitForTeamSeed(teamId)) {
       const seeded = await getConnectionsByTeam(teamId);
       const own =
-        seeded.length > 0 && seeded.every(conn => conn.username === identity);
+        seeded.length > 0 && foreignUsers(seeded, identity).length === 0;
       outcome = own ? 'present' : 'unavailable';
     }
   } catch (err) {
