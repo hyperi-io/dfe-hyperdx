@@ -1,7 +1,11 @@
 /** DFE: how much text one chart may hold when a server renders it. */
 import { isBrowser } from '@/core/utils';
 import { dfeExpandTogether } from '@/dfe/expansionLimit';
-import { dfeHasTooManyMacros, TooManyMacrosError } from '@/dfe/macroLimit';
+import {
+  dfeHasTooManyMacros,
+  MAX_TEMPLATE_CHARS,
+  TooManyMacrosError,
+} from '@/dfe/macroLimit';
 import type { RawSqlChartConfig } from '@/types';
 import {
   type BuilderVariableFields,
@@ -40,8 +44,11 @@ const sum = (sizes: number[]) => sizes.reduce((total, size) => total + size, 0);
 
 function checkValues(templates: string[], variables: Variables = []): void {
   if (isBrowser || variables.length === 0) return;
-  if (templates.some(text => dfeHasTooManyMacros(text, VARIABLE_MACRO_NAMES)))
-    throw new TooManyMacrosError();
+  const skip = { onMalformed: 'skip' } as const;
+  for (const text of templates) {
+    if (dfeHasTooManyMacros(text, VARIABLE_MACRO_NAMES, skip))
+      throw new TooManyMacrosError(text);
+  }
   const sizes = new Map(
     variables.map(({ name, values }) => [
       name,
@@ -170,10 +177,12 @@ export function dfeSubstituteChartConfigVariables<
   return filled;
 }
 
-/** Throws for a raw SQL chart past its limit. ClickHouse limits the SQL itself. */
+/** Throws for a raw SQL chart past its limit, before anything reads its SQL. */
 export function dfeCheckRawSqlChart<
   T extends Pick<RawSqlChartConfig, 'sqlTemplate' | 'filters' | 'variables'>,
 >(config: T): T {
+  if (!isBrowser && config.sqlTemplate.length > MAX_TEMPLATE_CHARS)
+    throw new ChartTextTooLongError('The SQL is', MAX_TEMPLATE_CHARS);
   checkValues([config.sqlTemplate], config.variables);
   checkWhere(filterTexts(config.filters));
   return config;
