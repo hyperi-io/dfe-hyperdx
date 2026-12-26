@@ -78,10 +78,10 @@ describe('the text a template expands to', () => {
   it('has one limit for all the text of a chart', () => {
     const chart = (series: number) =>
       dfeSubstituteChartConfigVariables({
-        select: Array.from({ length: series }, () => ({
+        select: Array.from({ length: series }, (_, i) => ({
           aggFn: 'count' as const,
           valueExpression: '',
-          aggCondition: `${text(5000)}:"$v"`,
+          aggCondition: `${text(5000)}${i}:"$v"`,
           aggConditionLanguage: 'lucene' as const,
         })),
         variables: [{ name: 'v', values: Array(100).fill('1') }],

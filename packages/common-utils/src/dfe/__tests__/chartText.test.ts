@@ -1,3 +1,5 @@
+import lucene from '@hyperdx/lucene';
+
 import { ClickhouseClient } from '@/clickhouse/node';
 import { getMetadata } from '@/core/metadata';
 import {
@@ -68,6 +70,16 @@ const picked = (...values: string[]) => [
   { name: 'v', values, expression: 'a' },
 ];
 
+const lucene15 = (search: (i: number) => string) => ({
+  select: Array.from({ length: 15 }, (_, i) => ({
+    aggFn: 'count' as const,
+    valueExpression: '',
+    aggCondition: search(i),
+    aggConditionLanguage: 'lucene' as const,
+  })),
+  variables: ['v', 'v0', 'v1'].map(name => ({ ...picked('b')[0], name })),
+});
+
 describe('the text of a chart rendered on a server', () => {
   it.each<[string, ChartConfigWithOptDateRangeEx]>([
     ['a search', { ...base, where: condition(MAX) }],
@@ -94,6 +106,25 @@ describe('the text of a chart rendered on a server', () => {
       },
     ],
     ['an expression', { ...base, groupBy: 'a'.repeat(MAX) }],
+    [
+      'a search of many metrics, one value to a line',
+      {
+        ...base,
+        where: `a IN (${"\n        'b',".repeat(900)} 'c')`,
+        select: Array.from({ length: 25 }, () => twoMetrics('')[0]),
+      },
+    ],
+    [
+      'a search with long variable names',
+      {
+        ...base,
+        where: Array(400)
+          .fill(`a:"\${${'v'.repeat(64)}}"`)
+          .join(' OR '),
+        whereLanguage: 'lucene',
+        variables: [{ ...picked('b')[0], name: 'v'.repeat(64) }],
+      },
+    ],
     [
       'a variable',
       { ...base, where: 'a = $v', variables: picked('x'.repeat(MAX - 20)) },
@@ -218,9 +249,13 @@ describe('the text of a chart rendered on a server', () => {
         select: Array.from({ length: 17 }, () => twoMetrics('')[0]),
       },
     ],
-    ...['a'.repeat(MAX), [{ valueExpression: 'a'.repeat(MAX) }]].map(
-      (groupBy): [string, string, ChartConfigWithOptDateRangeEx] => [
-        `a group by (${typeof groupBy}) written into many metric series`,
+    ...Object.entries({
+      text: 'a'.repeat(MAX),
+      list: [{ valueExpression: 'a'.repeat(MAX) }],
+      alias: [{ valueExpression: 'a', alias: 'a'.repeat(MAX) }],
+    }).map(
+      ([kind, groupBy]): [string, string, ChartConfigWithOptDateRangeEx] => [
+        `a group by (${kind}) written into many metric series`,
         'The series in this chart are together too long',
         {
           ...base,
@@ -275,6 +310,83 @@ describe('the text of a chart rendered on a server', () => {
     const fill = () => dfeSubstituteChartConfigVariables(config);
     expect(fill).toThrow('The series in this chart are together too long');
     expect(charsRead(fill, 1000)).toBe(0);
+  });
+
+  it.each<[string, (text: string) => unknown]>([
+    [
+      'a search',
+      where =>
+        dfeSubstituteChartConfigVariables({
+          ...base,
+          where,
+          whereLanguage: 'lucene',
+          variables: picked('b'),
+        }),
+    ],
+    [
+      'the searches of a list',
+      text =>
+        dfeSubstituteChartConfigVariables({
+          ...base,
+          select: [text, `${text}c`].map(search => ({
+            valueExpression: search.slice(MAX / 2),
+            valueExpressionLanguage: 'lucene' as const,
+          })),
+          variables: picked('b'),
+        }),
+    ],
+    [
+      'a having',
+      having =>
+        dfeSubstituteChartConfigVariables({
+          ...base,
+          having,
+          havingLanguage: 'lucene',
+          variables: picked('b'),
+        }),
+    ],
+    [
+      'searches that differ in a variable name',
+      text =>
+        dfeSubstituteChartConfigVariables({
+          ...base,
+          ...lucene15(i => text.slice(MAX / 2).replaceAll('$v', `$v${i % 2}`)),
+        }),
+    ],
+    [
+      'text that is not quite a variable name',
+      text =>
+        dfeSubstituteChartConfigVariables({
+          ...base,
+          ...lucene15(() =>
+            text
+              .slice(-MAX / 4)
+              .replaceAll('"$v"', `"$v" $1${'x'.repeat(40)} \${1:x} \${v:x:x}`),
+          ),
+        }),
+    ],
+    [
+      'a search outside a chart',
+      search =>
+        dfeSubstituteSearchVariables(search, {
+          variables: picked('b'),
+          inputLanguage: 'lucene',
+        }),
+    ],
+  ])('is not parsed as Lucene past its limit: %s', (_name, fill) => {
+    const parse = jest.spyOn(lucene, 'parse');
+    expect(() => fill('a:"$v" OR '.repeat(MAX / 9 + 10))).toThrow('too long');
+    expect(parse).not.toHaveBeenCalled();
+    fill(`${' '.repeat(MAX / 2)}a:"$v"`);
+    expect(parse).toHaveBeenCalled();
+    parse.mockRestore();
+  });
+
+  it('reads a search once as Lucene, however many series share it', () => {
+    const parse = jest.spyOn(lucene, 'parse');
+    dfeSubstituteChartConfigVariables({ ...base, ...lucene15(() => 'a:"$v"') });
+    expect(parse).toHaveBeenCalledTimes(1);
+    parse.mockRestore();
   });
 
   it('takes a higher limit from its caller', async () => {

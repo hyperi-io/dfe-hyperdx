@@ -35,6 +35,15 @@ const base: Config = {
   whereLanguage: 'lucene',
   select: 'a',
 };
+const rawSql: ChartConfigWithOptDateRangeEx = {
+  configType: 'sql',
+  connection: 'c1',
+  source: 's1',
+  from: base.from,
+  implicitColumnExpression: 'Body',
+  sqlTemplate: 'SELECT 1 WHERE $__filters',
+  filters: [{ type: 'lucene', condition: 'error' }],
+};
 const max = (column: string, search: string, extra = {}) => ({
   aggFn: 'max' as const,
   valueExpression: column,
@@ -135,9 +144,29 @@ describe('the searches of one render', () => {
 
     getSetting.mockResolvedValue(`${chars}`);
     await expect(chart(5)).resolves.toHaveLength(chars);
-    await expect(chart(12)).rejects.toThrow('This search is too long');
+    await expect(chart(6)).rejects.toThrow('This search is too long');
+
     getSetting.mockResolvedValue('0');
+    await expect(chart(5)).resolves.toHaveLength(chars);
+    await expect(chart(30)).rejects.toThrow(
+      /^This search is too long.* and this console writes 1,048,576 at most\./,
+    );
   });
+
+  it.each([
+    ['SELECT 1', 0],
+    ['SELECT 1 WHERE $__filters', 1],
+  ])(
+    'are read for a raw SQL chart that writes them: %s',
+    async (sql, times) => {
+      await renderChartConfig(
+        { ...rawSql, sqlTemplate: sql },
+        metadata,
+        undefined,
+      );
+      expect(build).toHaveBeenCalledTimes(times);
+    },
+  );
 });
 
 describe('charts rendered together', () => {
@@ -172,15 +201,7 @@ describe('charts rendered together', () => {
     ],
     [
       'filter of a raw SQL chart',
-      {
-        configType: 'sql',
-        connection: 'c1',
-        source: 's1',
-        from: base.from,
-        implicitColumnExpression: 'Body',
-        sqlTemplate: 'SELECT 1 WHERE $__filters',
-        filters: [{ type: 'lucene', condition: 'error' }],
-      },
+      rawSql,
       () => jest.spyOn(SearchQueryBuilder.prototype, 'build'),
     ],
     [

@@ -36,6 +36,7 @@ import {
   dfeCheckRawSqlChart,
   dfeSubstituteChartConfigVariables,
 } from '@/dfe/chartText';
+import { dfeCheckFormulas, dfeFormulaOperands } from '@/dfe/formulaLimit';
 import {
   dfeCoerceJsonPaths,
   dfeCoerceOrderBy,
@@ -1247,7 +1248,10 @@ async function renderSelectListWithFormulas(
   // Bare operand expressions (no `AS "alias"` suffix) for embedding inside
   // compiled formulas; mirrors the alias-stripping in renderSeriesLimitCte.
   const operandExprs = await renderSelectList(
-    select.map(col => ({ ...col, alias: undefined })),
+    dfeFormulaOperands(select, formulas).map(col => ({
+      ...col,
+      alias: undefined,
+    })),
     chartConfig,
     metadata,
     { mergeRatio: false },
@@ -1263,6 +1267,7 @@ async function renderSelectListWithFormulas(
     }
     return operand;
   };
+  await dfeCheckFormulas(chartConfig, i => operandAt(i).sql, metadata);
 
   const columns: ChSql[] = [];
   if (chartConfig.showOperandSeries !== false) {
@@ -1802,8 +1807,12 @@ async function renderSeriesLimitCte(
   // same expression as ranking on select[0] alone. Aliases are stripped because
   // expressions are interpolated bare, and in ratio mode they land inside `divide(...)`
   // where a trailing `AS "alias"` is a syntax error.
+  // DFE: only the rank is rendered, so what `dfeRenderOnce` counts is written.
   const rankRendered = await renderSelectList(
-    chartConfig.select.map(col => ({ ...col, alias: undefined })),
+    (isRatioChartConfig(chartConfig.select, chartConfig)
+      ? chartConfig.select
+      : chartConfig.select.slice(0, 1)
+    ).map(col => ({ ...col, alias: undefined })),
     chartConfig,
     metadata,
     { mergeRatio: true },
@@ -2913,7 +2922,10 @@ export async function renderRawSqlChartConfig(
 ): Promise<ChSql> {
   const displayType = chartConfig.displayType ?? DisplayType.Table;
 
-  const filtersSQL = await renderFiltersToSql(chartConfig, metadata);
+  // DFE: filters that are written nowhere aren't rendered or counted.
+  const filtersSQL = chartConfig.sqlTemplate.includes('$__filters')
+    ? await renderFiltersToSql(chartConfig, metadata)
+    : undefined;
   const sqlWithMacrosReplaced = replaceMacros(chartConfig, filtersSQL);
 
   // eslint-disable-next-line security/detect-object-injection
@@ -3429,6 +3441,7 @@ async function renderMultiSeriesMetricChartConfig(
   // (group, bucket) key — a plain anyIf would default to 0.
   const valueExprFor = (splitIdx: number) =>
     `anyOrNullIf(\`${MULTI_SERIES_VALUE_ALIAS}\`, \`${MULTI_SERIES_IDX_ALIAS}\` = ${splitIdx})`;
+  await dfeCheckFormulas(chartConfig, valueExprFor, metadata);
 
   const projection: string[] = [];
   if (hasFormulas) {
