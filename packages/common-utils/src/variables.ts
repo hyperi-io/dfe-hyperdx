@@ -6,7 +6,11 @@ import {
   isQuoteEscapedByBackslash,
   splitAndTrimWithBracket,
 } from './core/utils';
-import { dfeCheckFieldValues, dfeLimitExpansion } from './dfe/expansionLimit';
+import {
+  dfeCheckFieldValues,
+  dfeLimitExpansion,
+  dfeOncePerText,
+} from './dfe/expansionLimit';
 import { dfeParseLucene, TooManyValuesError } from './dfe/longSearch';
 import {
   dfeBraceEnd,
@@ -1059,8 +1063,9 @@ export function substituteChartConfigVariables<
 
   const substituted = mapBuilderVariableTemplates(
     config,
-    (template, inputLanguage) =>
+    dfeOncePerText((template, inputLanguage) =>
       substituteVariables(template, { variables, inputLanguage }),
+    ),
   );
 
   return { ...substituted, variables: undefined };

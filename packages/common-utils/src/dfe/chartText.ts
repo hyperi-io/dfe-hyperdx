@@ -11,6 +11,7 @@ import {
   type BuilderVariableFields,
   getVariableReferences,
   mapBuilderVariableTemplates,
+  scanTemplateTokens,
   substituteChartConfigVariables,
   substituteVariables,
   VARIABLE_MACRO_NAMES,
@@ -116,10 +117,14 @@ function expressionsOf(config: BuilderVariableFields): string[] {
   return texts;
 }
 
-/** A reference to a variable. The name can be longer than the values. */
-const REFERENCE = /\$(?:\w+|\{[\w:]*\})/g;
-
-const withoutNames = (text = '') => text.replace(REFERENCE, '$');
+/** A Lucene search without its variable names, which can be longer than the values. */
+const withoutNames = (text = '') =>
+  scanTemplateTokens(text, VARIABLE_MACRO_NAMES, { onMalformed: 'skip' })
+    .map(token => {
+      if (token.kind === 'text') return token.text;
+      return token.kind === 'macro' ? token.raw : '$';
+    })
+    .join('');
 
 /**
  * Throws for a Lucene search that is past its limit whatever its variables hold.
@@ -131,11 +136,11 @@ function checkLucene(config: BuilderVariableFields, limit?: number): void {
   mapBuilderVariableTemplates(
     { ...config, having: undefined },
     (text, language) => {
-      if (language === 'lucene') searches.add(withoutNames(text));
+      if (language === 'lucene') searches.add(text);
       return text;
     },
   );
-  checkWhere([...searches], limit);
+  checkWhere([...searches].map(withoutNames), limit);
   if (
     havingLanguage === 'lucene' &&
     withoutNames(having).length > MAX_CHART_TEXT_CHARS

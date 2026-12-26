@@ -164,8 +164,8 @@ packages/common-utils/src/queryParser.ts
 # Three imports, the parse in the variable rewrite, one call and three checks: a
 # list too long to read is an error there, not a filter, dfe/macroLimit.ts limits
 # the macros in a template and finds the end of a variable in braces, and
-# dfe/expansionLimit.ts limits the text they write - see
-# docs/fork/what-we-changed.md.
+# dfe/expansionLimit.ts limits the text they write and fills in a shared search
+# once - see docs/fork/what-we-changed.md.
 packages/common-utils/src/variables.ts
 packages/otel-collector/CHANGELOG.md
 scripts/ci/ratchet-baseline.json

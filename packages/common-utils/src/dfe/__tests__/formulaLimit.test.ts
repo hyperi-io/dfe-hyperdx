@@ -78,9 +78,12 @@ describe('the formulas of a chart', () => {
     expect((await chart(2)).length).toBeLessThan(DEFAULT);
     await expect(chart(5)).rejects.toThrow('The formulas in this chart are');
 
-    // Held to the default where the server has no limit.
+    // The setting of a server with no limit.
     getSetting.mockResolvedValue('0');
-    await expect(chart(5)).rejects.toThrow('The formulas in this chart are');
+    expect((await chart(5)).length).toBeGreaterThan(DEFAULT);
+    await expect(chart(20)).rejects.toThrow(
+      /^The formulas in this chart are.* and this console writes 1,048,576 at most\./,
+    );
 
     getSetting.mockResolvedValue(`${100 * DEFAULT}`);
     const { length } = await chart(5);

@@ -70,6 +70,16 @@ const picked = (...values: string[]) => [
   { name: 'v', values, expression: 'a' },
 ];
 
+const lucene15 = (search: (i: number) => string) => ({
+  select: Array.from({ length: 15 }, (_, i) => ({
+    aggFn: 'count' as const,
+    valueExpression: '',
+    aggCondition: search(i),
+    aggConditionLanguage: 'lucene' as const,
+  })),
+  variables: ['v', 'v0', 'v1'].map(name => ({ ...picked('b')[0], name })),
+});
+
 describe('the text of a chart rendered on a server', () => {
   it.each<[string, ChartConfigWithOptDateRangeEx]>([
     ['a search', { ...base, where: condition(MAX) }],
@@ -336,6 +346,26 @@ describe('the text of a chart rendered on a server', () => {
         }),
     ],
     [
+      'searches that differ in a variable name',
+      text =>
+        dfeSubstituteChartConfigVariables({
+          ...base,
+          ...lucene15(i => text.slice(MAX / 2).replaceAll('$v', `$v${i % 2}`)),
+        }),
+    ],
+    [
+      'text that is not quite a variable name',
+      text =>
+        dfeSubstituteChartConfigVariables({
+          ...base,
+          ...lucene15(() =>
+            text
+              .slice(-MAX / 4)
+              .replaceAll('"$v"', `"$v" $1${'x'.repeat(40)} \${1:x} \${v:x:x}`),
+          ),
+        }),
+    ],
+    [
       'a search outside a chart',
       search =>
         dfeSubstituteSearchVariables(search, {
@@ -349,6 +379,13 @@ describe('the text of a chart rendered on a server', () => {
     expect(parse).not.toHaveBeenCalled();
     fill(`${' '.repeat(MAX / 2)}a:"$v"`);
     expect(parse).toHaveBeenCalled();
+    parse.mockRestore();
+  });
+
+  it('reads a search once as Lucene, however many series share it', () => {
+    const parse = jest.spyOn(lucene, 'parse');
+    dfeSubstituteChartConfigVariables({ ...base, ...lucene15(() => 'a:"$v"') });
+    expect(parse).toHaveBeenCalledTimes(1);
     parse.mockRestore();
   });
 

@@ -563,16 +563,19 @@ expects undeclared static-filter keys to persist is skipped by name in
   in a search counts as one character, since the SQL parser leaves it out. That
   is the text as it was written, before a search becomes SQL. `dfe/renderOnce.ts`
   adds up the SQL of the searches as they are rendered, and stops once ClickHouse
-  would not read it. The SQL of other expressions isn't counted.
+  would not read it. The SQL of other expressions isn't counted, nor are the
+  filters of a raw SQL chart that has no `$__filters`.
 
   The Lucene parser reads a search as its variables are filled in, so a search
-  that is too long without its variable names is rejected before that.
+  that is too long without its variable names is rejected before that. A search
+  that several series share is filled in once.
+  **`variables.ts` (catalogued)** keeps each answer while it fills in a chart.
 
   A formula writes a series out each time it refers to it, so
   `dfe/formulaLimit.ts` adds that and the names of the formulas to the same count
   before any formula is written. The count is held to the server's
-  `max_query_size`. Where the server has no limit or can't be read, the formulas
-  are held to 256 KiB. A series that no formula refers to is not rendered as one
+  `max_query_size`. Where that is 0 or can't be read, searches and formulas are
+  held to 1 MiB and the message says it is the console's own limit. A series that no formula refers to is not rendered as one
   of its operands, and a series limit renders only the value it ranks by, so all
   that is counted is written.
   **`core/renderChartConfig.ts` (catalogued)** calls it.

@@ -44,6 +44,21 @@ export function dfeExpandTogether<T>(expand: () => T): T {
   }
 }
 
+/** `expand`, which reads each text once however many series of a chart share it. */
+export function dfeOncePerText<Language extends string>(
+  expand: (text: string, language: Language) => string,
+): (text: string, language: Language) => string {
+  const expanded = new Map<string, string>();
+  return (text, language) => {
+    const key = `${language} ${text}`;
+    const known = expanded.get(key);
+    if (known !== undefined) return known;
+    const answer = expand(text, language);
+    expanded.set(key, answer);
+    return answer;
+  };
+}
+
 /** Counts a field written before each of its values, ahead of writing it. */
 export function dfeCheckFieldValues(field: string, values: string[]): void {
   const written = values.reduce(

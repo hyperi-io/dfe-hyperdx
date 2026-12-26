@@ -7,6 +7,7 @@
 import lucene from '@hyperdx/lucene';
 
 import { CountedText } from '@/dfe/countedText';
+import { MAX_EXPANDED_CHARS } from '@/dfe/expansionLimit';
 
 const VALUES_PER_PARSE = 500;
 
@@ -235,7 +236,7 @@ export function dfeParseLucene(query: string): lucene.AST {
 }
 
 /** ClickHouse's default `max_query_size`, in bytes. */
-export const DEFAULT_MAX_QUERY_SIZE = 256 * 1024;
+const DEFAULT_MAX_QUERY_SIZE = 256 * 1024;
 
 export type SettingReader = {
   getSetting(args: {
@@ -244,34 +245,38 @@ export type SettingReader = {
   }): Promise<string | undefined>;
 };
 
-/** The longest query the server reads, or undefined if it doesn't say. */
-export async function dfeMaxQuerySize(
-  metadata: SettingReader,
-  connectionId: string,
-): Promise<number | undefined> {
-  const limit = Number(
-    await metadata
-      .getSetting({ settingName: 'max_query_size', connectionId })
-      .catch(() => undefined),
-  );
-  return limit > 0 ? limit : undefined;
-}
+const SEARCH_TOO_LONG = {
+  problem: 'This search is too long. It makes',
+  advice: 'Search for fewer values at once.',
+};
 
 /**
- * Refuse filters of `chars` characters that ClickHouse would not read, before
- * the rest of the query is built from them, which takes seconds for thousands
- * of terms.
+ * Refuses text that writes `chars` characters of a query, where ClickHouse would
+ * not read that many. The rest of the query is built from it next, which takes
+ * seconds for thousands of terms.
  */
 export async function dfeCheckFilterLength(
   chars: number,
   metadata: SettingReader,
   connectionId: string,
+  { problem, advice } = SEARCH_TOO_LONG,
 ): Promise<void> {
   if (chars <= DEFAULT_MAX_QUERY_SIZE) return;
-  const limit = await dfeMaxQuerySize(metadata, connectionId);
-  // An unreadable setting leaves the answer to ClickHouse.
-  if (limit === undefined || chars <= limit) return;
+  const setting = Number(
+    await metadata
+      .getSetting({ settingName: 'max_query_size', connectionId })
+      .catch(() => undefined),
+  );
+  // The setting is 0 on a server with no limit, and may be unreadable.
+  const isServers = setting > 0;
+  const limit = isServers ? setting : MAX_EXPANDED_CHARS;
+  if (chars <= limit) return;
+  const most = limit.toLocaleString('en');
   throw new Error(
-    `This search is too long. It makes a query of ${chars.toLocaleString('en')} characters and ClickHouse reads ${limit.toLocaleString('en')} at most (max_query_size). Search for fewer values at once.`,
+    `${problem} a query of ${chars.toLocaleString('en')} characters and ${
+      isServers
+        ? `ClickHouse reads ${most} at most (max_query_size)`
+        : `this console writes ${most} at most`
+    }. ${advice}`,
   );
 }

@@ -1,11 +1,7 @@
 /** DFE: how much SQL the formulas of one chart may write. */
 import { compileFormulaAst, validateFormula } from '@/core/formula';
 import type { BoundedSqlParser } from '@/dfe/boundedSqlParser';
-import {
-  DEFAULT_MAX_QUERY_SIZE,
-  dfeMaxQuerySize,
-  type SettingReader,
-} from '@/dfe/longSearch';
+import { dfeCheckFilterLength, type SettingReader } from '@/dfe/longSearch';
 import { dfeCountWritten } from '@/dfe/renderOnce';
 import type { MetricFormula, SelectList } from '@/types';
 
@@ -68,14 +64,11 @@ export async function dfeCheckFormulas(
     chars += operators.length + name.length;
   }
 
+  if (chars === 0) return;
+
   const written = dfeCountWritten(sqlParser ?? chart, chars);
-  if (written <= DEFAULT_MAX_QUERY_SIZE) return;
-  const limit = await dfeMaxQuerySize(metadata, connection);
-  // Nothing else limits the formulas themselves, so they always have a limit.
-  const size = limit === undefined ? chars : written;
-  const most = limit ?? DEFAULT_MAX_QUERY_SIZE;
-  if (size <= most) return;
-  throw new Error(
-    `The formulas in this chart are too long. They make a query of ${size.toLocaleString('en')} characters and ClickHouse reads ${most.toLocaleString('en')} at most (max_query_size). Use fewer formulas, or shorter ones.`,
-  );
+  await dfeCheckFilterLength(written, metadata, connection, {
+    problem: 'The formulas in this chart are too long. They make',
+    advice: 'Use fewer formulas, or shorter ones.',
+  });
 }

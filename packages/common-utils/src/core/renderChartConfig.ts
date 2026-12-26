@@ -2922,7 +2922,10 @@ export async function renderRawSqlChartConfig(
 ): Promise<ChSql> {
   const displayType = chartConfig.displayType ?? DisplayType.Table;
 
-  const filtersSQL = await renderFiltersToSql(chartConfig, metadata);
+  // DFE: filters that are written nowhere aren't rendered or counted.
+  const filtersSQL = chartConfig.sqlTemplate.includes('$__filters')
+    ? await renderFiltersToSql(chartConfig, metadata)
+    : undefined;
   const sqlWithMacrosReplaced = replaceMacros(chartConfig, filtersSQL);
 
   // eslint-disable-next-line security/detect-object-injection
