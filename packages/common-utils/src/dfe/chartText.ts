@@ -1,6 +1,11 @@
 /** DFE: how much text one chart may hold when a server renders it. */
 import { isBrowser } from '@/core/utils';
-import { dfeHasTooManyMacros, TooManyMacrosError } from '@/dfe/macroLimit';
+import { dfeExpandTogether } from '@/dfe/expansionLimit';
+import {
+  dfeHasTooManyMacros,
+  MAX_TEMPLATE_CHARS,
+  TooManyMacrosError,
+} from '@/dfe/macroLimit';
 import type { RawSqlChartConfig } from '@/types';
 import {
   type BuilderVariableFields,
@@ -8,6 +13,7 @@ import {
   mapBuilderVariableTemplates,
   substituteChartConfigVariables,
   substituteVariables,
+  VARIABLE_MACRO_NAMES,
   type VariableContext,
 } from '@/variables';
 
@@ -16,6 +22,8 @@ export const MAX_CHART_TEXT_CHARS = 16 * 1024;
 
 // Values past this are not written in, as the result could never fit.
 const MAX_VALUE_CHARS = 1024 * 1024;
+/** The quotes and the separator around one value. */
+const VALUE_QUOTES = 6;
 
 type Variables = VariableContext['variables'];
 type Filters = RawSqlChartConfig['filters'];
@@ -33,11 +41,15 @@ const sum = (sizes: number[]) => sizes.reduce((total, size) => total + size, 0);
 
 function checkValues(templates: string[], variables: Variables = []): void {
   if (isBrowser || variables.length === 0) return;
-  if (templates.some(dfeHasTooManyMacros)) throw new TooManyMacrosError();
+  const skip = { onMalformed: 'skip' } as const;
+  for (const text of templates) {
+    if (dfeHasTooManyMacros(text, VARIABLE_MACRO_NAMES, skip))
+      throw new TooManyMacrosError(text);
+  }
   const sizes = new Map(
     variables.map(({ name, values }) => [
       name,
-      sum(values.map(value => value.length)),
+      sum(values.map(value => value.length + VALUE_QUOTES)),
     ]),
   );
   const references = templates.flatMap(text => getVariableReferences(text));
@@ -94,7 +106,9 @@ export function dfeSubstituteChartConfigVariables<
   if (isBrowser) return substituteChartConfigVariables(config);
   checkValues(expressionsOf(config), config.variables);
 
-  const filled = substituteChartConfigVariables(config);
+  const filled = dfeExpandTogether(() =>
+    substituteChartConfigVariables(config),
+  );
   const { select, where, whereLanguage, filters = [] } = filled;
   const items = typeof select === 'string' ? [] : select;
   // The search and the filters are rendered for each table the chart reads.
@@ -135,10 +149,12 @@ export function dfeSubstituteChartConfigVariables<
   return filled;
 }
 
-/** Throws for a raw SQL chart past its limit. ClickHouse limits the SQL itself. */
+/** Throws for a raw SQL chart past its limit, before anything reads its SQL. */
 export function dfeCheckRawSqlChart<
   T extends Pick<RawSqlChartConfig, 'sqlTemplate' | 'filters' | 'variables'>,
 >(config: T): T {
+  if (!isBrowser && config.sqlTemplate.length > MAX_TEMPLATE_CHARS)
+    throw new ChartTextTooLongError('The SQL is', MAX_TEMPLATE_CHARS);
   checkValues([config.sqlTemplate], config.variables);
   checkWhere(filterTexts(config.filters));
   return config;
@@ -150,7 +166,7 @@ export function dfeSubstituteSearchVariables(
   context: VariableContext,
 ): string {
   checkValues([search], context.variables);
-  const filled = substituteVariables(search, context);
+  const filled = dfeExpandTogether(() => substituteVariables(search, context));
   checkWhere([filled]);
   return filled;
 }
