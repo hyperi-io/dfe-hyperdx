@@ -252,10 +252,11 @@ upstream's editor suite alone.
 is embedded-only, so a human uses it for search, saved searches, dashboards and
 charts - nothing else. `requireServicePrincipal` 403s any non-service principal
 on the admin surfaces wired in `api-app.ts` (`/webhooks`, `/alerts`, `/iac`,
-`/me/accessKey`, `/dfe/sources`, the external `/api/v2`, and `/mcp`), and
+`/me/accessKey`, `/dfe/sources`, the external `/api/v2`, and `/mcp`) and on
+`/dfe/packs`, which its own router guards, and
 `allowReadElseServicePrincipal` lets a member's `GET` and `HEAD` alone through on
 `/connections` and `/sources`. The service token reaches `/team`, `/sources`,
-`/connections` and `/dfe/sources` alone, so `/webhooks`, `/alerts`, `/iac`,
+`/connections`, `/dfe/sources` and `/dfe/packs` alone, so `/webhooks`, `/alerts`, `/iac`,
 `/me/accessKey`, `/api/v2` and `/mcp` answer no caller.
 `blockClickhouseProxyTest` closes the connection-tester sub-route while leaving
 the query proxy open. Both are a no-op when `DFE_AUTH_MODE` is unset, so
@@ -408,6 +409,19 @@ expects undeclared static-filter keys to persist is skipped by name in
   team's own connection, and record it in the `DfeSource` manifest so a team
   created later is seeded with it too. The fork writes only names the manifest
   claims, so the seeded set above is never replaced or deleted by a deploy.
+- `packages/api/src/dfe/routers/dfe-packs.ts` +
+  `packages/api/src/dfe/controllers/dfe-packs.ts` -
+  `PUT`/`DELETE`/`GET /dfe/packs`, engine-only: the dashboards and saved
+  searches of an installed pack. A push names the pack's teams and its whole
+  set, with sources by name, which `controllers/pack-content.ts` resolves per
+  team. `DfePackObject` records each object the pack wrote and a hash of what
+  it wrote, because upstream's models have no field to tag one with. An object
+  a user edited hashes differently, so an update and a remove leave it alone,
+  and one a user deleted stays deleted. `DfePack` keeps the set for a team made
+  later, which `ensureOrgConnection` gives it after the team's sources. A pack's
+  dashboards aren't `provisioned`, which would stop a user editing them.
+  `routers/shipped-dashboards.ts` mounts the router, so **`api-app.ts`** is
+  unchanged.
 - `packages/api/src/dfe/routers/query-export.ts` - export a saved search or SQL
   to a DFE rule
 - `packages/app/src/dfe/components/CreateRuleFromSearch/` - the button that

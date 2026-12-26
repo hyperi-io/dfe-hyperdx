@@ -222,8 +222,8 @@ registration or invite step in DFE mode.
 
 A token whose `sub` is `svc:dfe-engine` and whose audience includes
 `dfe-hyperdx` is the engine's service identity. It signs in as an internal
-principal on the default team, and reaches `/team`, `/sources`, `/connections`
-and `/dfe/sources` only. Anywhere else it gets 403.
+principal on the default team, and reaches `/team`, `/sources`, `/connections`,
+`/dfe/sources` and `/dfe/packs` only. Anywhere else it gets 403.
 
 ---
 

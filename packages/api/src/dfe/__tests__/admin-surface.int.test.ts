@@ -201,6 +201,9 @@ describe('the admin surface through the real app', () => {
     ['post', '/mcp'],
     ['post', '/clickhouse-proxy/test'],
     ['get', '/dfe/sources'],
+    ['get', '/dfe/packs'],
+    ['put', '/dfe/packs/bakery'],
+    ['delete', '/dfe/packs/bakery'],
   ] as const)('a member cannot %s %s', async (method, path) => {
     const res = await send(MEMBER, method, path).send({});
 
@@ -220,11 +223,14 @@ describe('the admin surface through the real app', () => {
     expect(await Source.countDocuments({})).toBe(sources);
   });
 
-  it('the engine service identity reaches the team surface', async () => {
-    const members = await as(SERVICE).get('/team/members');
+  it.each(['/team/members', '/dfe/sources', '/dfe/packs'])(
+    'the engine service identity reaches %s',
+    async path => {
+      const res = await as(SERVICE).get(path);
 
-    expect(members.status).toBe(200);
-  });
+      expect(res.status).toBe(200);
+    },
+  );
 
   it.each([
     ['holds no data-plane identity', NO_STANDING],

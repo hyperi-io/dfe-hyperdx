@@ -25,6 +25,7 @@ import {
 } from '@/controllers/connection';
 import { createSource, getSources, updateSource } from '@/controllers/sources';
 import * as dfeConfig from '@/dfe/config';
+import { seedPacks } from '@/dfe/controllers/dfe-packs';
 import { seedDfeSources } from '@/dfe/controllers/dfe-sources';
 import { isDuplicateKey } from '@/dfe/models/duplicate-key';
 import {
@@ -348,10 +349,11 @@ function seedSourceSpecs(
 }
 
 /**
- * Put every seed source and every registered DFE source on the team, over
- * `connectionId`. A seed source the team is missing is created, and one left on
- * another connection - a connection deleted and seeded again - is repointed.
- * Throws when any write fails, so the caller does not record the team as done.
+ * Put every seed source, every registered DFE source and every pack that is for
+ * the team on it, over `connectionId`. A seed source the team is missing is
+ * created, and one left on another connection - a connection deleted and seeded
+ * again - is repointed. Throws when a source write fails, so the caller does not
+ * record the team as done.
  *
  * @returns whether a seed source was written.
  */
@@ -395,6 +397,8 @@ async function reconcileTeamSources(
   if (failed.length > 0) {
     throw new Error(`registered sources not seeded: ${failed.join(', ')}`);
   }
+  // After the sources, which a pack's dashboards read.
+  await seedPacks(teamId);
   return wrote;
 }
 

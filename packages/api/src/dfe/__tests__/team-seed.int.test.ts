@@ -21,10 +21,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import mongoose from 'mongoose';
 
 import * as config from '@/config';
+import { getSavedSearches } from '@/controllers/savedSearch';
 import { getSources } from '@/controllers/sources';
 import { dropTestStore } from '@/dfe/__tests__/dropTestStore';
 import { seedFields } from '@/dfe/__tests__/engineMaterial';
 import { sendNextTwice } from '@/dfe/__tests__/sendTwice';
+import { putPack } from '@/dfe/controllers/dfe-packs';
 import { upsertEverywhere } from '@/dfe/controllers/dfe-sources';
 import {
   clearTeamSeedCache,
@@ -75,12 +77,29 @@ describe('the team seed claim against a real store', () => {
     await dropTestStore();
   });
 
-  test('every first-login request on a new team answers only once the registered sources are on it', async () => {
+  test('every first-login request on a new team answers only once the registered sources and packs are on it', async () => {
     // Registered before the team exists, so only the team's seed can put it there.
     await upsertEverywhere('filebeat', {
       kind: 'log',
       from: { databaseName: 'dfe', tableName: 'filebeat' },
       timestampValueExpression: '_timestamp',
+    });
+    await putPack('bakery', {
+      digest: 'd1',
+      teams: [ORG],
+      objects: [
+        {
+          kind: 'search',
+          name: 'cold',
+          spec: {
+            name: 'cold',
+            select: '',
+            source: 'filebeat',
+            where: 'cold',
+            whereLanguage: 'lucene',
+          },
+        },
+      ],
     });
     const team = String((await Team.create({ name: ORG }))._id);
     (global.fetch as jest.Mock).mockImplementation(async () => {
@@ -92,7 +111,12 @@ describe('the team seed claim against a real store', () => {
       [1, 2, 3].map(async () => {
         const outcome = await ensureOrgConnection('tok', team, ORG);
         const sources = await getSources(team);
-        return { outcome, names: sources.map(s => s.name).sort() };
+        const searches = await getSavedSearches(team);
+        return {
+          outcome,
+          names: sources.map(s => s.name).sort(),
+          searches: searches.map(s => s.name),
+        };
       }),
     );
 
@@ -101,8 +125,9 @@ describe('the team seed claim against a real store', () => {
       'present',
       'seeded',
     ]);
-    for (const { names } of seen) {
+    for (const { names, searches } of seen) {
       expect(names).toEqual(['filebeat', 'hunts', 'main']);
+      expect(searches).toEqual(['cold']);
     }
   });
 
