@@ -420,9 +420,13 @@ expects undeclared static-filter keys to persist is skipped by name in
   and one a user deleted stays deleted. `DfePack` keeps the set for a team made
   later, which `ensureOrgConnection` gives it after the team's sources. A pack's
   dashboards aren't `provisioned`, which would stop a user editing them.
-  Each push and remove puts a run id on the pack, and an older run stops when it
-  finds a newer one there. A dashboard whose layout the console would tidy on
-  opening is refused, because that save would count as a user's edit.
+  One run at a time writes a pack, under a lease on its `DfePack` document that
+  `controllers/pack-hold.ts` takes by the store's clock. Before each write it
+  checks that the lease outlasts the driver's two sends. A push or remove that
+  finds the pack held answers 409, and a team's seed marks the pack `pending`, so
+  the engine's next pass sends it again. The next holder finishes what a run that
+  died left. A dashboard whose layout the console would tidy on opening is
+  refused, because that save would count as a user's edit.
   `routers/shipped-dashboards.ts` mounts the router, so **`api-app.ts`** is
   unchanged.
 - `packages/api/src/dfe/routers/query-export.ts` - export a saved search or SQL

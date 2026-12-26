@@ -10,6 +10,7 @@ jest.mock('@/dfe/config', () => ({
 }));
 
 import express from 'express';
+import { isEqual } from 'lodash';
 import mongoose from 'mongoose';
 import request from 'supertest';
 
@@ -35,15 +36,31 @@ import {
   seedPacks,
 } from '@/dfe/controllers/dfe-packs';
 import { upsertEverywhere } from '@/dfe/controllers/dfe-sources';
-import type { PackObjectSpec } from '@/dfe/models/dfe-pack';
+import DfePack, { type PackObjectSpec } from '@/dfe/models/dfe-pack';
 import DfePackObject from '@/dfe/models/dfe-pack-object';
 import dfePacksRouter from '@/dfe/routers/dfe-packs';
+import Alert from '@/models/alert';
 import Dashboard from '@/models/dashboard';
+import { SavedSearch } from '@/models/savedSearch';
 import { Source } from '@/models/source';
 import Team from '@/models/team';
 
+// These tests lose races on purpose, and a retry would pass a race that was lost.
+jest.retryTimes(0);
+
 const ACME = 'dfe_org_acme';
 const OTHER = 'dfe_org_other';
+const LATE = 'dfe_org_late';
+
+// Every write the store is sent.
+const WRITES = [
+  'insertOne',
+  'updateOne',
+  'findOneAndUpdate',
+  'findOneAndDelete',
+  'deleteOne',
+  'deleteMany',
+] as const;
 
 const app = express();
 app.use(express.json({ limit: '32mb' }));
@@ -247,8 +264,20 @@ describe('a pack on its teams', () => {
       where: 'very hot',
     });
 
+    const watch = async (name: string) =>
+      Alert.collection.insertOne({
+        team: oid(acme),
+        source: 'saved_search',
+        savedSearch: oid(
+          String((await getSavedSearches(acme)).find(s => s.name === name)?.id),
+        ),
+      });
+    await watch('cold');
+    const { insertedId: kept } = await watch('hot');
+
     expect(await remove()).toEqual([]);
 
+    expect(await Alert.distinct('_id')).toEqual([kept]);
     expect(await held(acme)).toEqual(['hot', 'mine', 'our doors', 'ovens']);
     expect(await listPacks()).toEqual([]);
     expect(await DfePackObject.countDocuments({})).toBe(0);
@@ -265,8 +294,8 @@ describe('a pack on its teams', () => {
   });
 
   test('a team made after the push is seeded, and only with the packs for it', async () => {
-    await push(SET, { teams: [ACME, 'dfe_org_late'] });
-    const late = await newTeam('dfe_org_late');
+    await push(SET, { teams: [ACME, LATE] });
+    const late = await newTeam(LATE);
     await addSource();
 
     await seedPacks(late);
@@ -315,23 +344,6 @@ describe('a pack on its teams', () => {
     expect((await listPacks())[0].applied).toBe(true);
   });
 
-  test('a push that stopped right after a write is finished by the next one', async () => {
-    await push(SET);
-    await DfePackObject.updateMany({}, { $unset: { made: '' } });
-
-    await push([dashboard('ovens', 'SELECT 2')], { digest: 'd2' });
-
-    expect(await held(acme)).toEqual(['ovens']);
-    expect(await sqlOf(acme, 'ovens')).toBe('SELECT 2');
-  });
-
-  test('two pushes at once leave one of each object', async () => {
-    expect(await Promise.all([push(SET), push(SET)])).toEqual([[], []]);
-
-    expect(await held(acme)).toEqual(['cold', 'doors', 'ovens']);
-    expect((await listPacks())[0].applied).toBe(true);
-  });
-
   test('a team keeps what the set dropped until it holds what replaces it', async () => {
     await push([dashboard('ovens')]);
     const early = {
@@ -357,7 +369,7 @@ describe('a pack on its teams', () => {
         team: ACME,
         kind,
         name,
-        reason: 'the team could not be read',
+        reason: 'the write failed',
       })),
     );
     expect(await held(other)).toEqual(['cold', 'doors', 'ovens']);
@@ -384,9 +396,9 @@ describe('a pack on its teams', () => {
     expect(await held(stale)).toEqual([]);
   });
 
-  test('a link between two of the pack’s dashboards opens the team’s copy', async () => {
-    const linked = (name: string, to: string) => {
-      const [one] = [tile('SELECT 1')];
+  describe('a link between two of the pack’s dashboards', () => {
+    const linked = (name: string, to: string, sql?: string) => {
+      const one = tile(sql ?? 'SELECT 1');
       const onClick = {
         type: 'dashboard',
         target: { mode: 'id', id: to },
@@ -398,20 +410,74 @@ describe('a pack on its teams', () => {
         spec: { name, tags: [], tiles: [{ ...one, config }] },
       };
     };
+    const linkOf = async (name: string) =>
+      (await dashboardOf(acme, name)).tiles[0].config.onClick;
 
-    // Each names the other, so no order of writing finds both already there.
-    const set = [linked('ovens', 'Doors'), linked('doors', 'ovens')];
-    expect(await push(set)).toEqual([]);
+    test('opens the team’s copy', async () => {
+      // Each names the other, so no order of writing finds both already there.
+      const set = [linked('ovens', 'Doors'), linked('doors', 'ovens')];
+      expect(await push(set)).toEqual([]);
 
-    const ovens = await dashboardOf(acme, 'ovens');
-    const doors = await dashboardOf(acme, 'doors');
-    expect(ovens.tiles[0].config.onClick).toMatchObject({
-      target: { id: String(doors._id) },
+      const ovens = await dashboardOf(acme, 'ovens');
+      const doors = await dashboardOf(acme, 'doors');
+      expect(await linkOf('ovens')).toMatchObject({
+        target: { id: String(doors._id) },
+      });
+      expect(await linkOf('doors')).toMatchObject({
+        target: { id: String(ovens._id) },
+      });
     });
-    expect(doors.tiles[0].config.onClick).toMatchObject({
-      target: { id: String(ovens._id) },
+
+    test('opens the team’s own once a user deletes the copy, and else is reported', async () => {
+      await push([linked('ovens', 'doors'), dashboard('doors')]);
+      const { _id } = await dashboardOf(acme, 'doors');
+      await deleteDashboard(String(_id), oid(acme));
+      const next = [linked('ovens', 'doors', 'SELECT 2'), dashboard('doors')];
+
+      expect(await push(next, { digest: 'd2' })).toMatchObject([
+        {
+          name: 'ovens',
+          reason: "the team does not hold the dashboard 'doors'",
+        },
+      ]);
+
+      const own = { name: 'doors', tiles: [], tags: [] };
+      const { _id: ownId } = await createDashboard(oid(acme), own);
+      expect(await push(next, { digest: 'd2' })).toEqual([]);
+      expect(await linkOf('ovens')).toMatchObject({
+        target: { id: String(ownId) },
+      });
     });
   });
+
+  test('a pack another run holds is busy, and left as it is', async () => {
+    await push(SET);
+    await DfePack.updateOne(
+      {},
+      {
+        $set: {
+          holder: new mongoose.Types.ObjectId(),
+          heldUntil: new Date(Date.now() + 60_000),
+        },
+      },
+    );
+    const before = await DfePack.find({}).lean();
+
+    const answers = [
+      await request(app)
+        .put('/dfe/packs/bakery')
+        .send({ digest: 'd2', teams: [], objects: [] }),
+      await request(app).delete('/dfe/packs/bakery'),
+    ];
+
+    expect(answers.map(({ status }) => status)).toEqual([409, 409]);
+    expect(answers[0].body.error).toContain('busy');
+    expect(await DfePack.find({}).lean()).toEqual(before);
+    expect(await held(acme)).toEqual(['cold', 'doors', 'ovens']);
+  });
+
+  const { kind, name, spec } = search('cold');
+  const big = { kind, name, spec: { ...spec, pad: Array(1_400_000).fill(1) } };
 
   test.each([
     [
@@ -421,10 +487,10 @@ describe('a pack on its teams', () => {
       'dashboard ovens: in the pack more than once',
     ],
     [
-      'more than MongoDB keeps in a document',
-      { objects: [search('cold', 'x'.repeat(15_000_000))] },
+      'more than MongoDB keeps in a document, though its JSON is a fifth of that,',
+      { objects: [dashboard('ovens'), big] },
       413,
-      'The pack is over 15000000 bytes',
+      'The largest object is search cold, at ',
     ],
   ])('%s is refused', async (_, body, status, error) => {
     const res = await request(app)
@@ -436,129 +502,319 @@ describe('a pack on its teams', () => {
     expect(await held(acme)).toEqual([]);
   });
 
-  describe('something else at any point of a run', () => {
-    const FIRST = [dashboard('ovens'), dashboard('doors')];
-    const SECOND = [dashboard('ovens', 'SELECT 2'), dashboard('floors')];
+  describe('at each write of a run', () => {
+    const FIRST = [dashboard('ovens'), dashboard('doors'), search('cold')];
+    const SECOND = [
+      dashboard('ovens', 'SELECT 2'),
+      dashboard('floors'),
+      search('cold', 'colder'),
+    ];
     const put = (digest: string, objects: PackObjectSpec[]) =>
-      putPack('bakery', { digest, teams: [ACME], objects });
+      putPack('bakery', { digest, teams: [ACME, LATE], objects });
     const first = () => put('d1', FIRST);
     const second = () => put('d2', SECOND);
     const drop = () => removePack('bakery');
-
-    /** Run `work`, with `other` run whole before or after its nth query. */
-    async function interrupted(
-      work: () => Promise<unknown>,
-      other: () => Promise<unknown>,
-      at: number,
-    ) {
-      const exec = mongoose.Query.prototype.exec;
-      let steps = 0;
-      const step = async () => {
-        steps += 1;
-        if (steps === at) {
-          await other();
-        }
-      };
-      const spy = jest
-        .spyOn(mongoose.Query.prototype, 'exec')
-        .mockImplementation(async function (this: typeof exec.prototype) {
-          await step();
-          const answer = await exec.call(this);
-          await step();
-          return answer;
-        });
-      try {
-        await work();
-      } finally {
-        spy.mockRestore();
+    const seed = () => seedPacks(acme);
+    /** Pushed before the team was there. */
+    const unseeded = async () => {
+      await first();
+      for (const { collection } of [DfePackObject, Dashboard, SavedSearch]) {
+        await collection.deleteMany({});
       }
-      return steps >= at;
-    }
+    };
 
-    async function clear() {
-      await drop();
-      await Dashboard.deleteMany({});
-    }
+    type Send = () => Promise<unknown>;
 
-    test.each([
-      ['a push, then a newer push', null, first, second, ['floors', 'ovens']],
-      [
-        'an update, then the older set',
-        first,
-        second,
-        first,
-        ['doors', 'ovens'],
-      ],
-      ['a remove, then a push', first, drop, first, ['doors', 'ovens']],
-      ['a push, then a remove', null, first, drop, []],
-      ['an update, then a remove', first, second, drop, []],
-      ['a remove, then a remove', first, drop, drop, []],
-      [
-        'a seed, then a newer push',
-        first,
-        () => seedPacks(acme),
-        second,
-        ['floors', 'ovens'],
-      ],
-      ['a seed, then a remove', first, () => seedPacks(acme), drop, []],
-    ])(
-      '%s: the later one stands',
-      async (_, before, older, later, names) => {
-        // Its first query takes the pack, and only what comes after that is later.
-        for (let at = 2; ; at++) {
-          await before?.();
-          if (!(await interrupted(older, later, at))) {
-            break;
+    /** Do `work`, handing its nth write and those after it to `act`. */
+    async function fromWrite(
+      at: number,
+      work: Send,
+      act: (send: Send, nth: boolean) => Promise<unknown>,
+    ) {
+      const { prototype } = mongoose.mongo.Collection;
+      let writes = 0;
+      const spies = WRITES.map(method => {
+        // eslint-disable-next-line security/detect-object-injection
+        const original = prototype[method];
+        return jest.spyOn(prototype, method).mockImplementation(function (
+          this: unknown,
+          ...args: unknown[]
+        ) {
+          const done = args.at(-1);
+          const called = typeof done === 'function';
+          const given = called ? args.slice(0, -1) : args;
+          const send = async () => Reflect.apply(original, this, given);
+          writes += 1;
+          const sent = writes < at ? send() : act(send, writes === at);
+          if (!called) {
+            return sent;
           }
-          const state = {
-            at,
-            held: await held(acme),
-            sql: names.length > 0 ? await sqlOf(acme, 'ovens') : null,
-            applied: (await listPacks()).filter(p => p.applied).length,
-          };
-          expect(state).toEqual({
-            at,
-            held: names,
-            sql:
-              names.length === 0
-                ? null
-                : later === second
-                  ? 'SELECT 2'
-                  : 'SELECT 1',
-            applied: names.length > 0 ? 1 : 0,
-          });
-          await clear();
+          sent.then(
+            answer => done(null, answer),
+            err => done(err),
+          );
+        });
+      });
+      try {
+        const answer = await work().catch(() => 'threw');
+        return { answer, reached: writes >= at };
+      } finally {
+        spies.forEach(spy => spy.mockRestore());
+      }
+    }
+
+    /** What the engine's next pass does for a wanted push or remove. */
+    async function pass(wanted: Send) {
+      await DfePack.updateMany({}, { $set: { heldUntil: new Date(0) } });
+      expect(await wanted()).toEqual([]);
+    }
+
+    async function state() {
+      const objects = [
+        ...(await Dashboard.find({}).lean()),
+        ...(await SavedSearch.find({}).lean()),
+      ];
+      const records = await DfePackObject.find({}).lean();
+      const ids = (held: unknown[]) => held.map(String).sort();
+      return {
+        held: await held(acme),
+        updated: JSON.stringify(objects).includes('SELECT 2'),
+        // An object with no record is one that no later pass would find.
+        recorded: isEqual(
+          ids(objects.map(({ _id }) => _id)),
+          ids(records.map(({ object }) => object)),
+        ),
+        applied: (await listPacks()).map(({ applied }) => applied),
+      };
+    }
+
+    const NOTHING = { held: [], updated: false, recorded: true, applied: [] };
+    const AFTER = new Map<Send, Awaited<ReturnType<typeof state>>>([
+      [
+        first,
+        {
+          held: ['cold', 'doors', 'ovens'],
+          updated: false,
+          recorded: true,
+          applied: [true],
+        },
+      ],
+      [
+        second,
+        {
+          held: ['cold', 'floors', 'ovens'],
+          updated: true,
+          recorded: true,
+          applied: [true],
+        },
+      ],
+      [drop, NOTHING],
+    ]);
+
+    const RUNS: [string, Send | null, Send][] = [
+      ['a first push', null, first],
+      ['an update', first, second],
+      ['a remove', first, drop],
+      ['a seed', unseeded, seed],
+    ];
+
+    const NEXT: [string, Send][] = [
+      ['the first set', first],
+      ['the second set', second],
+      ['a remove', drop],
+    ];
+
+    /** Do `check` for each write of the run, on a pack put back each time. */
+    async function each(
+      before: Send | null,
+      check: (at: number) => Promise<boolean>,
+    ) {
+      for (let at = 1; ; at++) {
+        await before?.();
+        if (!(await check(at))) {
+          expect(at).toBeGreaterThan(2);
+          return;
         }
+        await unseeded();
+        await DfePack.deleteMany({});
+      }
+    }
+
+    test.each(RUNS)(
+      '%s that stalls holds off a second run, which the next pass does',
+      async (_, before, run) => {
+        const later = run === second ? drop : second;
+        let busy = 0;
+        await each(before, async at => {
+          let found: unknown;
+          let left: unknown;
+          const { reached } = await fromWrite(at, run, async (send, nth) => {
+            if (nth) {
+              found = await state();
+              if ((await later()) === null) {
+                left = await state();
+                busy += 1;
+              }
+            }
+            return send();
+          });
+          expect({ at, left }).toEqual({ at, left: left && found });
+          await pass(later);
+          expect({ at, ...(await state()) }).toEqual({
+            at,
+            ...AFTER.get(later),
+          });
+          return reached;
+        });
+        expect(busy).toBeGreaterThan(5);
       },
       120_000,
     );
 
-    test.each([
-      ['an update', second],
-      ['a remove', drop],
-    ])(
-      'an edit during %s is kept',
-      async (_, work) => {
-        for (let at = 1; ; at++) {
-          await first();
-          let edited: unknown = null;
-          const edit = async () => {
-            edited = await Dashboard.findOneAndUpdate(
-              { name: 'ovens' },
-              { $set: { name: 'our ovens' } },
-            );
-          };
-          if (!(await interrupted(work, edit, at))) {
-            break;
-          }
-          const names = await held(acme);
-          expect({ at, kept: names.includes('our ovens') }).toEqual({
-            at,
-            kept: edited !== null,
+    test.each(
+      RUNS.flatMap(([name, before, run]) =>
+        NEXT.flatMap(([then, next]) =>
+          [false, true].map(
+            landed => [name, landed, then, next, before, run] as const,
+          ),
+        ),
+      ),
+    )(
+      '%s killed, its write landed %s, is put right by %s',
+      (_, landed, _then, next, before, run) =>
+        each(before, async at => {
+          const { reached } = await fromWrite(at, run, async (send, nth) => {
+            if (nth && landed) {
+              await send();
+            }
+            throw new Error('killed');
           });
-          await clear();
-        }
-      },
+          await pass(next);
+          expect({ at, ...(await state()) }).toEqual({
+            at,
+            ...AFTER.get(next),
+          });
+          return reached;
+        }),
+      120_000,
+    );
+
+    test.each(RUNS)(
+      '%s with a write sent twice ends as it would have',
+      (_, before, run) =>
+        each(before, async at => {
+          const { answer, reached } = await fromWrite(
+            at,
+            run,
+            async (send, nth) => {
+              if (nth) {
+                await send();
+              }
+              return send();
+            },
+          );
+          expect(answer).toEqual(run === seed ? undefined : []);
+          const { applied, ...found } = await state();
+          const { applied: all, ...after } =
+            AFTER.get(run === seed ? first : run) ?? NOTHING;
+          expect({ at, ...found }).toEqual({ at, ...after });
+          // A seed can't tell its own first send from an unfinished push's mark.
+          expect(run === seed || isEqual(applied, all)).toBe(true);
+          return reached;
+        }),
+      120_000,
+    );
+
+    test.each(RUNS.slice(0, 2))(
+      'a team made during %s has the set after the next pass',
+      (_, before, run) =>
+        each(before, async at => {
+          let late = '';
+          const { reached } = await fromWrite(at, run, async (send, nth) => {
+            if (nth) {
+              late = await newTeam(LATE);
+              await addSource();
+              await seedPacks(late);
+            }
+            return send();
+          });
+          if (late) {
+            if (!(await listPacks()).every(({ applied }) => applied)) {
+              await pass(run);
+            }
+            const names = AFTER.get(run)?.held;
+            expect({ at, late: await held(late) }).toEqual({ at, late: names });
+            await Team.deleteOne({ _id: late });
+          }
+          return reached;
+        }),
+      120_000,
+    );
+
+    const edit = () =>
+      Dashboard.findOneAndUpdate(
+        { name: 'ovens' },
+        { $set: { name: 'our ovens' } },
+      );
+    const erase = () => Dashboard.findOneAndDelete({ name: 'ovens' });
+
+    test.each([
+      ['an edit', edit, 'an update', second, ['our ovens']],
+      ['an edit', edit, 'a remove', drop, ['our ovens']],
+      ['a delete', erase, 'an update', second, []],
+    ])(
+      '%s by a user during %s is kept',
+      (_what, change, _during, run, kept) =>
+        each(first, async at => {
+          let changed = false;
+          const { reached } = await fromWrite(at, run, async (send, nth) => {
+            if (nth) {
+              changed = (await change()) !== null;
+            }
+            return send();
+          });
+          const names = await held(acme);
+          expect({ at, kept: names.filter(n => /oven/.test(n)) }).toEqual({
+            at,
+            kept: changed
+              ? kept
+              : (AFTER.get(run)?.held ?? []).filter(n => n === 'ovens'),
+          });
+          return reached;
+        }),
+      120_000,
+    );
+
+    test.each([
+      ['goes on where no other run took the pack', false],
+      ['stops where another took it', true],
+    ])(
+      'a run paused past its lease %s',
+      (_, taken) =>
+        each(first, async at => {
+          const now = performance.now.bind(performance);
+          let skew = 0;
+          const clock = jest
+            .spyOn(performance, 'now')
+            .mockImplementation(() => now() + skew);
+          const { reached } = await fromWrite(at, second, async (send, nth) => {
+            const answer = await send();
+            if (nth) {
+              skew = 86_400_000;
+              if (taken) {
+                await pass(drop);
+              }
+            }
+            return answer;
+          });
+          clock.mockRestore();
+          const wanted = taken && reached ? drop : second;
+          expect({ at, ...(await state()) }).toEqual({
+            at,
+            ...AFTER.get(wanted),
+          });
+          return reached;
+        }),
       120_000,
     );
   });
@@ -572,18 +828,6 @@ describe('a pack on its teams', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('dashboard bad: tiles: Required');
-    expect(await held(acme)).toEqual([]);
-    expect(await listPacks()).toEqual([]);
-  });
-
-  test('what a seed left after a remove is listed for another remove', async () => {
-    await push(SET);
-    await mongoose.connection.collection('dfepacks').deleteMany({});
-
-    expect(await listPacks()).toEqual([
-      { name: 'bakery', digest: '', applied: false },
-    ]);
-    await remove();
     expect(await held(acme)).toEqual([]);
     expect(await listPacks()).toEqual([]);
   });

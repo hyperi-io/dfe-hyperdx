@@ -10,6 +10,8 @@
 
 import mongoose, { Schema } from 'mongoose';
 
+import type { ObjectId } from '@/models';
+
 export const PACK_OBJECT_KINDS = ['dashboard', 'search'] as const;
 
 export type PackObjectKind = (typeof PACK_OBJECT_KINDS)[number];
@@ -27,10 +29,11 @@ export interface IDfePack {
   digest: string;
   teams: string[];
   objects: PackObjectSpec[];
-  // The push or remove the pack is on. An older one that finds another here stops.
-  run: string;
-  // Set until every listed team that exists holds the set.
-  pending?: boolean;
+  // The run writing the pack's objects, and when its lease ends by the store's clock.
+  holder?: ObjectId;
+  heldUntil?: Date;
+  // The last run to leave a listed team without the set, which alone clears this.
+  pending?: ObjectId;
   // Set while a remove takes it off the teams, and kept until every copy is dealt with.
   deleting?: boolean;
 }
@@ -43,8 +46,9 @@ export default mongoose.model<IDfePack>(
       digest: { type: String, required: true },
       teams: { type: [String], default: [] },
       objects: { type: Schema.Types.Mixed, required: true },
-      run: { type: String, required: true },
-      pending: { type: Boolean },
+      holder: { type: Schema.Types.ObjectId },
+      heldUntil: { type: Date },
+      pending: { type: Schema.Types.ObjectId },
       deleting: { type: Boolean },
     },
     { timestamps: true },

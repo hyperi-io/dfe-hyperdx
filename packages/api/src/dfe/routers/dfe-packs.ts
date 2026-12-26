@@ -2,14 +2,15 @@
 //
 // This is a NEW file - it does not modify any upstream HyperDX files.
 
-import express, { type RequestHandler } from 'express';
+import express from 'express';
+import { BSON } from 'mongodb';
 import { z } from 'zod/v3';
 import { validateRequest } from 'zod-express-middleware';
 
 import { listPacks, putPack, removePack } from '@/dfe/controllers/dfe-packs';
 import { packObjectProblem } from '@/dfe/controllers/pack-content';
 import { requireServicePrincipal } from '@/dfe/middleware/admin-lockdown';
-import { PACK_OBJECT_KINDS } from '@/dfe/models/dfe-pack';
+import { PACK_OBJECT_KINDS, type PackObjectSpec } from '@/dfe/models/dfe-pack';
 import logger from '@/utils/logger';
 
 const router = express.Router();
@@ -37,16 +38,24 @@ const packSchema = z.object({
 });
 
 // MongoDB keeps the whole set in one document, which it limits to 16 MB.
-export const MAX_PACK_BYTES = 15_000_000;
+const MAX_PACK_BYTES = 15_000_000;
 
-const boundPackBytes: RequestHandler = (req, res, next) => {
-  if (Buffer.byteLength(JSON.stringify(req.body ?? null)) > MAX_PACK_BYTES) {
-    return res.status(413).json({
-      error: `The pack is over ${MAX_PACK_BYTES} bytes, the most the console keeps for one.`,
-    });
+/** Why MongoDB would not keep the pack, which names the object to cut, or null. */
+function sizeProblem(objects: PackObjectSpec[], teams: string[]) {
+  const bytes = BSON.calculateObjectSize({ objects, teams });
+  if (bytes <= MAX_PACK_BYTES) {
+    return null;
   }
-  return next();
-};
+  const [largest] = objects
+    .map(object => ({ ...object, bytes: BSON.calculateObjectSize(object) }))
+    .sort((a, b) => b.bytes - a.bytes);
+  const most = largest
+    ? ` The largest object is ${largest.kind} ${largest.name}, at ${largest.bytes}.`
+    : '';
+  return `The pack takes ${bytes} bytes to store, over the ${MAX_PACK_BYTES} the console keeps for one.${most}`;
+}
+
+const BUSY = { error: 'busy: another run is writing the pack' };
 
 /** The kind and name of each object that comes more than once. */
 function repeated(objects: { kind: string; name: string }[]): string[] {
@@ -62,19 +71,22 @@ function repeated(objects: { kind: string; name: string }[]): string[] {
  * connection, is given the set when it is seeded.
  *
  * An object that could not be written is in `failed` on a 200, as the engine reads
- * a 5xx as a console that is down. A push that a later one overtook stops, and
- * GET answers for the later one.
+ * a 5xx as a console that is down. A 409 is another run writing the pack, and the
+ * engine sends this one again on its next pass.
  *
  * Response: { name, failed: [{ team, kind, name, reason }] }
  */
 router.put(
   '/:name',
-  boundPackBytes,
   validateRequest({ params: paramsSchema, body: packSchema }),
   async (req, res, next) => {
     try {
       const { name } = req.params;
       const { digest, teams, objects } = req.body;
+      const tooBig = sizeProblem(objects, teams);
+      if (tooBig) {
+        return res.status(413).json({ error: tooBig });
+      }
       const problems = objects.flatMap(object => {
         const problem = packObjectProblem(object);
         return problem ? [`${object.kind} ${object.name}: ${problem}`] : [];
@@ -86,6 +98,9 @@ router.put(
         return res.status(400).json({ error: problems.join('\n') });
       }
       const failed = await putPack(name, { digest, teams, objects });
+      if (!failed) {
+        return res.status(409).json(BUSY);
+      }
       logger.info(
         { pack: name, teams: teams.length, failed: failed.length },
         'DFE: pack written',
@@ -113,6 +128,9 @@ router.delete(
     try {
       const { name } = req.params;
       const failed = await removePack(name);
+      if (!failed) {
+        return res.status(409).json(BUSY);
+      }
       logger.info({ pack: name, failed: failed.length }, 'DFE: pack removed');
       return res.json({ name, failed });
     } catch (err) {

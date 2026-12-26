@@ -2,8 +2,7 @@
 //
 // This is a NEW file - it does not modify any upstream HyperDX files.
 
-import { randomUUID } from 'crypto';
-import mongoose from 'mongoose';
+import mongoose, { type UpdateQuery } from 'mongoose';
 
 import {
   deleteDashboardAlerts,
@@ -18,6 +17,7 @@ import {
   type TeamRefs,
   UnresolvedRefError,
 } from '@/dfe/controllers/pack-content';
+import { LostPackError, PackHold } from '@/dfe/controllers/pack-hold';
 import { foreignUsers } from '@/dfe/controllers/team-identity';
 import DfePack, {
   type IDfePack,
@@ -55,8 +55,7 @@ interface Stored {
 
 interface ObjectStore {
   read(team: string, id: string): Promise<Stored | null>;
-  /** Null when another run made it first. */
-  create(team: string, id: string, content: Content): Promise<Stored | null>;
+  create(team: string, id: string, content: Content): Promise<unknown>;
   /** Replace what was read. Null when it has changed since. */
   replace(
     team: string,
@@ -69,15 +68,16 @@ interface ObjectStore {
   clearAlerts(team: string, id: string): Promise<unknown>;
 }
 
-async function unlessTaken<T>(insert: Promise<T>): Promise<T | null> {
+/** Wait for an insert, whose id only its own first send can have taken. */
+async function inserted(insert: Promise<unknown>): Promise<true> {
   try {
-    return await insert;
+    await insert;
   } catch (err) {
-    if (isDuplicateKey(err)) {
-      return null;
+    if (!isDuplicateKey(err)) {
+      throw err;
     }
-    throw err;
   }
+  return true;
 }
 
 const DASHBOARDS: ObjectStore = {
@@ -85,12 +85,8 @@ const DASHBOARDS: ObjectStore = {
     const doc = await Dashboard.findOne({ _id: id, team }).lean();
     return doc && { content: { ...doc }, updatedAt: doc.updatedAt };
   },
-  create: async (team, id, content) => {
-    const doc = await unlessTaken(
-      Dashboard.create({ ...content, _id: id, team }),
-    );
-    return doc && { content, updatedAt: doc.updatedAt };
-  },
+  create: (team, id, content) =>
+    inserted(Dashboard.create({ ...content, _id: id, team })),
   replace: async (team, id, { updatedAt }, content) =>
     Dashboard.findOneAndUpdate({ _id: id, team, updatedAt }, { $set: content }),
   remove: async (team, id, { updatedAt }) =>
@@ -104,12 +100,8 @@ const SEARCHES: ObjectStore = {
     const doc = await SavedSearch.findOne({ _id: id, team }).lean();
     return doc && { content: { ...doc }, updatedAt: doc.updatedAt };
   },
-  create: async (team, id, content) => {
-    const doc = await unlessTaken(
-      SavedSearch.create({ ...content, _id: id, team }),
-    );
-    return doc && { content, updatedAt: doc.updatedAt };
-  },
+  create: (team, id, content) =>
+    inserted(SavedSearch.create({ ...content, _id: id, team })),
   replace: async (team, id, { updatedAt }, content) =>
     SavedSearch.findOneAndUpdate(
       { _id: id, team, updatedAt },
@@ -123,64 +115,26 @@ const SEARCHES: ObjectStore = {
 const storeOf = (kind: PackObjectKind) =>
   kind === 'dashboard' ? DASHBOARDS : SEARCHES;
 
-/** One push or remove of a pack. A seed works under the last push's. */
-interface Run {
-  pack: string;
-  id: string;
-}
-
-class OvertakenError extends Error {}
-
-/** Throw OvertakenError once a later push or remove has the pack. */
-async function checkRun({ pack, id }: Run): Promise<void> {
-  if (!(await DfePack.exists({ name: { $eq: pack }, run: { $eq: id } }))) {
-    throw new OvertakenError(`a later run has the pack ${pack}`);
-  }
-}
-
-/** Do a run's work, stopping quietly where a later run takes the pack. */
-async function untilOvertaken(
-  { pack }: Run,
-  work: () => Promise<PackFailure[]>,
-): Promise<PackFailure[]> {
-  try {
-    return await work();
-  } catch (err) {
-    if (err instanceof OvertakenError) {
-      logger.info({ pack }, 'DFE: pack run stopped, as a later one has it');
-      return [];
-    }
-    throw err;
-  }
-}
-
 /** The pack's record of one object on one team, which holds the object's id. */
 const recordOf = (
-  { pack }: Run,
+  hold: PackHold,
   team: PackTeam,
   { kind, name }: Pick<PackObjectSpec, 'kind' | 'name'>,
 ) =>
-  retryUpsertRace(async () =>
+  hold.write(async () =>
     DfePackObject.findOneAndUpdate(
-      { pack: { $eq: pack }, team: team.id, kind, name: { $eq: name } },
+      { pack: { $eq: hold.pack }, team: team.id, kind, name: { $eq: name } },
       { $setOnInsert: { object: new mongoose.Types.ObjectId() } },
       { upsert: true, new: true },
     ),
   );
 
-// How often an object is read again when something else changes it meanwhile.
+// How often an object is read again when a user changes it meanwhile.
 const TRIES = 5;
 
-/**
- * Put one object on one team, unless a user has edited or deleted it.
- *
- * A run records the write or delete it is about to do before it last checks that
- * the pack is still its own, so a later run sees one that may yet land. It then
- * writes the object even if the content is right, because every write and delete
- * is conditional on `updatedAt` and the older one's then misses.
- */
+/** Put one object on one team, unless a user has edited or deleted it. */
 async function writeObject(
-  run: Run,
+  hold: PackHold,
   team: PackTeam,
   object: PackObjectSpec,
   refs: TeamRefs,
@@ -189,48 +143,35 @@ async function writeObject(
   const store = storeOf(kind);
   const content = contentForTeam(object, refs);
   const hash = contentHash(kind, content);
+  const { _id, object: ref, hashes, made } = await recordOf(hold, team, object);
+  const id = String(ref);
+  const record = (update: UpdateQuery<IDfePackObject>) =>
+    hold.write(async () => DfePackObject.updateOne({ _id }, update));
   for (let tries = 0; tries < TRIES; tries++) {
-    await checkRun(run);
-    const owned = await recordOf(run, team, object);
-    const { _id } = owned;
-    const id = String(owned.object);
     const stored = await store.read(team.id, id);
-    if (!stored && owned.made) {
+    if (!stored && made) {
       return;
     }
-    if (stored) {
-      const held = contentHash(kind, stored.content);
-      if (held === hash && owned.made && owned.hashes.join() === hash) {
-        return;
-      }
-      if (held !== hash && !owned.hashes.includes(held)) {
-        await DfePackObject.updateOne({ _id }, { $set: { made: true } });
-        return;
+    const held = stored && contentHash(kind, stored.content);
+    const current = held === hash;
+    if (held && !current && !hashes.includes(held)) {
+      await record({ $set: { made: true } });
+      return;
+    }
+    if (!current) {
+      // Recorded first, so what a run that dies leaves is known as the pack's.
+      await record({ $addToSet: { hashes: hash } });
+      const landed = await hold.write(() =>
+        stored
+          ? store.replace(team.id, id, stored, content)
+          : store.create(team.id, id, content),
+      );
+      if (!landed) {
+        continue;
       }
     }
-    await DfePackObject.updateOne(
-      { _id },
-      {
-        $addToSet: { hashes: hash },
-        $set: { run: run.id, ...(stored && { made: true }) },
-      },
-    );
-    await checkRun(run);
-    const made = stored ? null : await store.create(team.id, id, content);
-    if (
-      !made &&
-      !(stored && (await store.replace(team.id, id, stored, content)))
-    ) {
-      continue;
-    }
-    const { matchedCount } = await DfePackObject.updateOne(
-      { _id, run: run.id },
-      { $set: { hashes: [hash], made: true }, $unset: { run: '' } },
-    );
-    if (made && matchedCount === 0) {
-      // A later run took the record. A remove may have looked before this object
-      // was there, and a push makes its own.
-      await store.remove(team.id, id, made);
+    if (!made || hashes.join() !== hash) {
+      await record({ $set: { hashes: [hash], made: true } });
     }
     return;
   }
@@ -238,61 +179,56 @@ async function writeObject(
 }
 
 /** End the pack's hold on one object, deleting it unless a user has edited it. */
-async function dropObject(run: Run, _id: IDfePackObject['_id']): Promise<void> {
+async function dropObject(
+  hold: PackHold,
+  { _id, kind, hashes, object, team: teamId }: IDfePackObject,
+): Promise<void> {
+  const team = String(teamId);
+  const id = String(object);
+  const store = storeOf(kind);
   for (let tries = 0; tries < TRIES; tries++) {
-    await checkRun(run);
-    const owned = await DfePackObject.findById(_id).lean();
-    if (!owned) {
-      return;
-    }
-    const team = String(owned.team);
-    const id = String(owned.object);
-    const store = storeOf(owned.kind);
     const stored = await store.read(team, id);
-    const ours =
-      stored !== null &&
-      owned.hashes.includes(contentHash(owned.kind, stored.content));
-    await DfePackObject.updateOne(
-      { _id },
-      // Not `made` once it may be deleted, so a later push makes it again.
-      { $set: { run: run.id }, ...(ours && { $unset: { made: '' } }) },
-    );
-    await checkRun(run);
-    if (ours && !(await store.remove(team, id, stored))) {
+    if (stored && hashes.includes(contentHash(kind, stored.content))) {
+      // So that `made` on an object that has gone means a user deleted it.
+      await hold.write(async () =>
+        DfePackObject.updateOne({ _id }, { $unset: { made: '' } }),
+      );
+      await hold.write(() => store.remove(team, id, stored));
       continue;
     }
-    if (ours || !stored) {
-      await store.clearAlerts(team, id);
+    if (!stored) {
+      await hold.write(() => store.clearAlerts(team, id));
     }
-    const { deletedCount } = await DfePackObject.deleteOne({
-      _id,
-      run: run.id,
-    });
-    if (deletedCount > 0) {
-      return;
-    }
+    await hold.write(async () => DfePackObject.deleteOne({ _id }));
+    return;
   }
   throw new Error('it kept changing while the pack was taken off');
 }
 
-/** Run one object's change, and answer why it failed where it did. */
-async function failureOf(
-  pack: string,
-  object: Omit<PackFailure, 'reason'>,
-  change: () => Promise<void>,
+/** Change each object, going on past one that fails, and answer why it did. */
+async function changeEach<T extends Pick<PackObjectSpec, 'kind' | 'name'>>(
+  { pack }: PackHold,
+  objects: T[],
+  teamOf: (object: T) => string,
+  change: (object: T) => Promise<void>,
 ): Promise<PackFailure[]> {
-  try {
-    await change();
-    return [];
-  } catch (err) {
-    if (err instanceof OvertakenError) {
-      throw err;
+  const failures: PackFailure[] = [];
+  for (const object of objects) {
+    try {
+      await change(object);
+    } catch (err) {
+      if (err instanceof LostPackError) {
+        throw err;
+      }
+      const { kind, name } = object;
+      const failed = { team: teamOf(object), kind, name };
+      logger.warn({ err, pack, ...failed }, 'DFE: pack object not changed');
+      const reason =
+        err instanceof UnresolvedRefError ? err.message : 'the write failed';
+      failures.push({ ...failed, reason });
     }
-    logger.warn({ err, pack, ...object }, 'DFE: pack object not changed');
-    const reason =
-      err instanceof UnresolvedRefError ? err.message : 'the write failed';
-    return [{ ...object, reason }];
   }
+  return failures;
 }
 
 /**
@@ -301,7 +237,7 @@ async function failureOf(
  * Throws UnresolvedRefError when a connection is another ClickHouse user's.
  */
 async function refsOf(
-  run: Run,
+  hold: PackHold,
   objects: PackObjectSpec[],
   team: PackTeam,
 ): Promise<TeamRefs | null> {
@@ -319,13 +255,17 @@ async function refsOf(
   }
   const dashboards: TeamRefs['dashboards'] = [];
   if (objects.some(({ spec }) => linksToDashboard(spec))) {
-    await checkRun(run);
-    for (const object of objects.filter(({ kind }) => kind === 'dashboard')) {
-      const { object: id } = await recordOf(run, team, object);
-      dashboards.push({ id: String(id), name: String(object.spec.name) });
-    }
     const held = await Dashboard.find({ team: team.id }).select('name').lean();
-    dashboards.push(...held.map(d => ({ id: String(d._id), name: d.name })));
+    const there = held.map(d => ({ id: String(d._id), name: d.name }));
+    for (const object of objects.filter(({ kind }) => kind === 'dashboard')) {
+      const record = await recordOf(hold, team, object);
+      const id = String(record.object);
+      // One a user deleted gives way to the team's own of that name.
+      if (!record.made || there.some(d => d.id === id)) {
+        dashboards.push({ id, name: String(object.spec.name) });
+      }
+    }
+    dashboards.push(...there);
   }
   return {
     sources: sources.map(({ _id, name, kind, connection }) => ({
@@ -339,99 +279,69 @@ async function refsOf(
   };
 }
 
-async function writeObjects(
-  run: Run,
-  objects: PackObjectSpec[],
-  team: PackTeam,
-  refs: TeamRefs,
-): Promise<PackFailure[]> {
-  const failures: PackFailure[] = [];
-  for (const object of objects) {
-    const { kind, name } = object;
-    failures.push(
-      ...(await failureOf(run.pack, { team: team.name, kind, name }, () =>
-        writeObject(run, team, object, refs),
-      )),
-    );
-  }
-  return failures;
-}
-
 /** Put the pack's set on one team. One with no connection is given it by its seed. */
 async function writeTeam(
-  run: Run,
+  hold: PackHold,
   objects: PackObjectSpec[],
   team: PackTeam,
 ): Promise<PackFailure[]> {
-  let refs: TeamRefs | null;
-  try {
-    refs = await refsOf(run, objects, team);
-  } catch (err) {
-    if (err instanceof OvertakenError) {
-      throw err;
-    }
-    logger.warn(
-      { err, pack: run.pack, team: team.name },
-      'DFE: pack not put on a team',
-    );
-    const reason =
-      err instanceof UnresolvedRefError
-        ? err.message
-        : 'the team could not be read';
-    return objects.map(({ kind, name }) => ({
-      team: team.name,
-      kind,
-      name,
-      reason,
-    }));
-  }
-  return refs ? writeObjects(run, objects, team, refs) : [];
+  let resolved: Promise<TeamRefs | null> | undefined;
+  return changeEach(
+    hold,
+    objects,
+    () => team.name,
+    async object => {
+      resolved ??= refsOf(hold, objects, team);
+      const refs = await resolved;
+      if (refs) {
+        await writeObject(hold, team, object, refs);
+      }
+    },
+  );
 }
 
-async function dropObjects(
-  run: Run,
-  owned: IDfePackObject[],
-): Promise<PackFailure[]> {
-  const failures: PackFailure[] = [];
-  for (const object of owned) {
-    const { kind, name } = object;
-    const team = String(object.team);
-    failures.push(
-      ...(await failureOf(run.pack, { team, kind, name }, () =>
-        dropObject(run, object._id),
-      )),
-    );
-  }
-  return failures;
-}
+const dropObjects = (hold: PackHold, owned: IDfePackObject[]) =>
+  changeEach(
+    hold,
+    owned,
+    ({ team }) => String(team),
+    object => dropObject(hold, object),
+  );
+
+/** Clear the mark this run left on the pack, unless a later one has replaced it. */
+const settle = async ({ pack, id }: PackHold) =>
+  DfePack.updateOne(
+    { name: { $eq: pack }, pending: id },
+    { $unset: { pending: '' } },
+  );
 
 /**
  * Bring every team the pack is for to the set pushed, and take the set off every
- * team it is no longer for. Repeating a push changes nothing.
+ * team it is no longer for. Repeating a push changes nothing. Null while another
+ * run has the pack.
  */
 export async function putPack(
   name: string,
-  { digest, teams, objects }: Pick<IDfePack, 'digest' | 'teams' | 'objects'>,
-): Promise<PackFailure[]> {
-  const run: Run = { pack: name, id: randomUUID() };
-  // Kept first, so a team made meanwhile is given the set by its own seed.
+  set: Pick<IDfePack, 'digest' | 'teams' | 'objects'>,
+): Promise<PackFailure[] | null> {
+  const hold = new PackHold(name);
+  const mark = { ...set, pending: hold.id };
+  // The lease is taken on the pack's own document, so there has to be one.
   await retryUpsertRace(async () =>
-    DfePack.findOneAndUpdate(
+    DfePack.updateOne(
       { name: { $eq: name } },
-      {
-        $set: { name, digest, teams, objects, run: run.id, pending: true },
-        $unset: { deleting: '' },
-      },
-      { upsert: true },
+      { $setOnInsert: mark },
+      { upsert: true, timestamps: false },
     ),
   );
-  return untilOvertaken(run, async () => {
+  const taking = { $set: mark, $unset: { deleting: '' } };
+  return hold.during(taking, async ({ teams, objects }) => {
     const failures: PackFailure[] = [];
     const kept = new Set<string>();
     const unfinished = new Set<string>();
     for (const team of await Team.find({ name: { $in: teams } })) {
       const id = String(team._id);
-      const failed = await writeTeam(run, objects, { id, name: team.name });
+      const failed = await writeTeam(hold, objects, { id, name: team.name });
       failures.push(...failed);
       if (failed.length > 0) {
         unfinished.add(id);
@@ -447,88 +357,72 @@ export async function putPack(
       const key = `${id}/${object.kind}/${object.name}`;
       return !unfinished.has(id) && !kept.has(key);
     });
-    failures.push(...(await dropObjects(run, left)));
+    failures.push(...(await dropObjects(hold, left)));
     if (failures.length === 0) {
-      await DfePack.updateOne(
-        { name: { $eq: name }, run: run.id },
-        { $unset: { pending: '' } },
-      );
-    }
-    return failures;
-  });
-}
-
-/** Take a pack's set off every team, leaving each object a user has edited. */
-export async function removePack(name: string): Promise<PackFailure[]> {
-  const run: Run = { pack: name, id: randomUUID() };
-  // Made where it is missing, so objects left with no pack come off the same way.
-  await retryUpsertRace(async () =>
-    DfePack.findOneAndUpdate(
-      { name: { $eq: name } },
-      {
-        $set: { name, run: run.id, deleting: true },
-        $setOnInsert: { digest: '', teams: [], objects: [] },
-      },
-      { upsert: true },
-    ),
-  );
-  return untilOvertaken(run, async () => {
-    const owned = await DfePackObject.find({ pack: { $eq: name } }).lean();
-    const failures = await dropObjects(run, owned);
-    if (failures.length === 0) {
-      await DfePack.deleteOne({ name: { $eq: name }, run: run.id });
+      await hold.write(() => settle(hold));
     }
     return failures;
   });
 }
 
 /**
- * Every pack with something here, and whether its teams hold what was last
- * pushed. One a team's seed wrote during its remove is listed as not applied.
+ * Take a pack's set off every team, leaving each object a user has edited. Null
+ * while another run has the pack.
  */
+export async function removePack(name: string): Promise<PackFailure[] | null> {
+  if (!(await DfePack.exists({ name: { $eq: name } }))) {
+    return [];
+  }
+  const hold = new PackHold(name);
+  return hold.during({ $set: { deleting: true } }, async () => {
+    const owned = await DfePackObject.find({ pack: { $eq: name } }).lean();
+    const failures = await dropObjects(hold, owned);
+    if (failures.length === 0) {
+      await hold.write(async () => DfePack.deleteOne({ name: { $eq: name } }));
+    }
+    return failures;
+  });
+}
+
+/** Every pack here, and whether its teams hold what was last pushed. */
 export async function listPacks(): Promise<
   { name: string; digest: string; applied: boolean }[]
 > {
   const packs = await DfePack.find({}).select('-objects').lean();
-  const listed = packs.map(({ name, digest, pending, deleting }) => ({
+  return packs.map(({ name, digest, pending, deleting }) => ({
     name,
     digest,
     applied: !pending && !deleting,
   }));
-  const known = new Set(packs.map(({ name }) => name));
-  const owners = (await DfePackObject.distinct('pack')).map(String);
-  const stray = owners
-    .filter(name => !known.has(name))
-    .map(name => ({ name, digest: '', applied: false }));
-  return [...listed, ...stray];
 }
 
 /**
  * Give a team that now has its connection and sources every pack that is for it.
  *
- * It works under the run of the push it read. So it stops when a later one takes
- * the pack, which reaches this team itself, and never stops a push to the others.
- *
- * An object that does not go on marks the pack for the engine to push again. It
- * never fails the seed, which would keep the team's users out of the console.
+ * It waits for no other run, as the team's users are waiting on it. Its mark on a
+ * pack has the engine push again where another run has the pack or an object does
+ * not go on.
  */
 export async function seedPacks(teamId: string): Promise<void> {
   const team = await Team.findById(teamId);
   if (!team) {
     return;
   }
-  const packs = await DfePack.find({
-    teams: team.name,
-    deleting: { $ne: true },
-  });
-  const target = { id: teamId, name: team.name };
-  for (const { name, objects, run: id } of packs) {
-    const run: Run = { pack: name, id };
-    const failed = await untilOvertaken(run, () =>
-      writeTeam(run, objects, target),
+  const mine = { teams: team.name, deleting: { $ne: true } };
+  for (const { name } of await DfePack.find(mine).select('name').lean()) {
+    const hold = new PackHold(name);
+    const before = await DfePack.findOneAndUpdate(
+      { name, ...mine },
+      { $set: { pending: hold.id } },
+    ).lean();
+    const failed = await hold.during({}, async pack =>
+      pack.teams.includes(team.name) && !pack.deleting
+        ? writeTeam(hold, pack.objects, { id: teamId, name: team.name })
+        : [],
     );
-    if (failed.length > 0) {
-      await DfePack.updateOne({ name, run: id }, { $set: { pending: true } });
+    // A mark already there was an unfinished run's, for the engine to clear.
+    if (failed?.length === 0 && before && !before.pending) {
+      await settle(hold);
     }
   }
 }

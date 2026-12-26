@@ -22,8 +22,6 @@ export interface IDfePackObject {
   // A hash of the content the pack last wrote there, and of one being written now.
   // Any other content is a user's edit.
   hashes: string[];
-  // The run writing or dropping it, which alone settles or deletes the record.
-  run?: string;
   // Set once the object was there, so one that has gone was deleted by a user.
   made?: boolean;
 }
@@ -36,7 +34,6 @@ const schema = new Schema<IDfePackObject>(
     name: { type: String, required: true },
     object: { type: Schema.Types.ObjectId, required: true },
     hashes: { type: [String], default: [] },
-    run: { type: String },
     made: { type: Boolean },
   },
   { timestamps: true },

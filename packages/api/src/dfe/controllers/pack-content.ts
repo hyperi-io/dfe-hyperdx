@@ -11,13 +11,13 @@ import {
 import { isAdhocFilter } from '@hyperdx/common-utils/dist/filters';
 import { parseVariableReference } from '@hyperdx/common-utils/dist/referenceVariables';
 import {
+  addDuplicateTileIdIssues,
   DashboardFilter,
   DashboardWithoutId,
   DashboardWithoutIdSchema,
   resolveChartPaletteToken,
   SavedSearchSchema,
   SourceKind,
-  Tile,
   walkRawDashboardTileColors,
 } from '@hyperdx/common-utils/dist/types';
 import { createHash } from 'crypto';
@@ -84,30 +84,32 @@ function addLayoutIssues(
   ctx: z.RefinementCtx,
 ) {
   // Each group is a grid of its own, and each tab where a group has several.
-  const gridOf = ({ containerId, tabId }: Tile) => {
-    const group = containers.find(({ id }) => id === containerId);
-    const tab = (group?.tabs?.length ?? 0) >= 2 ? tabId : undefined;
-    return JSON.stringify([group?.id, tab]);
-  };
-  tiles.forEach((tile, i) => {
-    const inColumn = tiles.filter(
-      other =>
-        other !== tile &&
-        gridOf(other) === gridOf(tile) &&
-        overlaps(tile.x, tile.w, other.x, other.w),
+  const placed = tiles.map(tile => {
+    const group = containers.find(({ id }) => id === tile.containerId);
+    const tab = (group?.tabs?.length ?? 0) >= 2 ? tile.tabId : undefined;
+    return { ...tile, grid: JSON.stringify([group?.id, tab]) };
+  });
+  placed.forEach(({ id, x, y, w, h, grid }, i) => {
+    const inColumn = placed.filter(
+      (other, j) =>
+        j !== i && other.grid === grid && overlaps(x, w, other.x, other.w),
     );
     let problem: string | undefined;
-    if (tile.x + tile.w > GRID_COLUMNS) {
+    if (![x, y, w, h].every(Number.isInteger) || Math.min(x, y) < 0) {
+      problem = 'is not on a whole row and column';
+    } else if (Math.min(w, h) < 1) {
+      problem = 'has no size';
+    } else if (x + w > GRID_COLUMNS) {
       problem = `runs past column ${GRID_COLUMNS}`;
-    } else if (inColumn.some(o => overlaps(tile.y, tile.h, o.y, o.h))) {
+    } else if (inColumn.some(o => overlaps(y, h, o.y, o.h))) {
       problem = 'overlaps another';
-    } else if (tile.y > 0 && !inColumn.some(o => o.y + o.h === tile.y)) {
+    } else if (y > 0 && !inColumn.some(o => o.y + o.h === y)) {
       problem = 'has a gap above it';
     }
     if (problem) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: `tile '${tile.id}' ${problem}, so opening the dashboard would move it`,
+        message: `tile '${id}' ${problem}, so opening the dashboard would move it`,
         path: ['tiles', i],
       });
     }
@@ -120,8 +122,14 @@ const dashboardSchema = DashboardWithoutIdSchema.superRefine((data, ctx) => {
   validateDashboardFilterModes(filters, ctx);
   validateDashboardFilterOptionUniqueness(filters, ctx);
   validateDashboardVariableReferences(data.tiles, filters, ctx);
-  addLayoutIssues(data, ctx);
 });
+
+// What only the pack can put right, so it is asked once and not per team.
+const packDashboardSchema = DashboardWithoutIdSchema.extend({
+  tiles: DashboardWithoutIdSchema.shape.tiles.superRefine(
+    addDuplicateTileIdIssues,
+  ),
+}).superRefine(addLayoutIssues);
 
 const searchSchema = SavedSearchSchema.omit({ id: true, alerts: true }).extend({
   name: z.string().trim().min(1),
@@ -185,7 +193,7 @@ export function packObjectProblem({
 }: Pick<PackObjectSpec, 'kind' | 'spec'>): string | null {
   try {
     if (kind === 'dashboard') {
-      parseDashboard(spec, 'any');
+      packDashboardSchema.parse(parseDashboard(spec, 'any'));
     } else {
       parseSearch(spec);
     }
@@ -201,13 +209,15 @@ export function packObjectProblem({
   }
 }
 
-/** Whether the dashboard links to another, whose id the team has to supply. */
+/** Whether the dashboard links to another by name, whose id the team supplies. */
 export function linksToDashboard(spec: Record<string, unknown>): boolean {
   return records(spec.tiles).some(
     ({ config }) =>
       isRecord(config) &&
       isRecord(config.onClick) &&
-      config.onClick.type === 'dashboard',
+      config.onClick.type === 'dashboard' &&
+      isRecord(config.onClick.target) &&
+      config.onClick.target.mode === 'id',
   );
 }
 

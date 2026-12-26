@@ -263,6 +263,25 @@ describe('packObjectProblem', () => {
       "tiles.0: tile 'one' runs past column 24",
     ],
     [
+      'one tile id twice',
+      dashboard({ tiles: [tile, { ...tile, x: 12 }] }),
+      'tiles.1.id: Duplicate tile ID: one',
+    ],
+    ...[{ x: -1 }, { y: -1 }, { x: 0.5 }, { w: 1.5 }].map(
+      (at): [string, ReturnType<typeof dashboard>, string] => [
+        `a tile at ${JSON.stringify(at)}`,
+        dashboard({ tiles: [{ ...tile, ...at }] }),
+        "tiles.0: tile 'one' is not on a whole row and column",
+      ],
+    ),
+    ...[{ w: 0 }, { h: 0 }, { w: -1 }].map(
+      (size): [string, ReturnType<typeof dashboard>, string] => [
+        `a tile of ${JSON.stringify(size)}`,
+        dashboard({ tiles: [{ ...tile, ...size }] }),
+        "tiles.0: tile 'one' has no size",
+      ],
+    ),
+    [
       'groups and tabs, each a grid of its own',
       dashboard({
         tiles: [
