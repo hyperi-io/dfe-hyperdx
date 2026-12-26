@@ -135,7 +135,7 @@ describe('the searches of one render', () => {
 
     getSetting.mockResolvedValue(`${chars}`);
     await expect(chart(5)).resolves.toHaveLength(chars);
-    await expect(chart(12)).rejects.toThrow('This search is too long');
+    await expect(chart(6)).rejects.toThrow('This search is too long');
     getSetting.mockResolvedValue('0');
   });
 });
