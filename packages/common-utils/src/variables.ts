@@ -8,7 +8,11 @@ import {
 } from './core/utils';
 import { dfeCheckFieldValues, dfeLimitExpansion } from './dfe/expansionLimit';
 import { dfeParseLucene, TooManyValuesError } from './dfe/longSearch';
-import { dfeHasTooManyMacros, TooManyMacrosError } from './dfe/macroLimit';
+import {
+  dfeBraceEnd,
+  dfeHasTooManyMacros,
+  TooManyMacrosError,
+} from './dfe/macroLimit';
 import {
   MacroExpansionError,
   MalformedMacroArgsError,
@@ -248,8 +252,10 @@ export function scanTemplateTokens(
   } = {},
 ): TemplateToken[] {
   // DFE: a limit on the work of expanding a template.
-  if (dfeHasTooManyMacros(input, macroNames, skipSqlComments)) {
-    if (onMalformed === 'throw') throw new TooManyMacrosError();
+  if (
+    dfeHasTooManyMacros(input, macroNames, { onMalformed, skipSqlComments })
+  ) {
+    if (onMalformed === 'throw') throw new TooManyMacrosError(input);
     return [{ kind: 'text', text: input }];
   }
 
@@ -354,7 +360,7 @@ export function scanTemplateTokens(
 
     // Attempt to match a braced `${var}` or `${var:format}` reference
     if (input.charAt(i + 1) === '{') {
-      const closeIndex = input.indexOf('}', i + 2); // no escaping because variable names can't contain `}` or `\`
+      const closeIndex = dfeBraceEnd(input, i + 2); // no escaping because variable names can't contain `}` or `\`
       const match =
         closeIndex > 0
           ? input.slice(i + 2, closeIndex).match(BRACED_REFERENCE_REGEX)

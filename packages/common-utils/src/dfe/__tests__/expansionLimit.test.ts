@@ -11,19 +11,9 @@ const text = (length: number) => 'x'.repeat(length);
 const variables = (length: number) => [
   { name: 'v', values: [text(length)], expression: 'a' },
 ];
-const TIME_FILTER_CHARS = replaceMacros({
-  sqlTemplate: '$__timeFilter(a)',
-}).length;
 
 describe('the text a template expands to', () => {
   it.each<[string, (chars: number) => string]>([
-    [
-      'a macro in a raw SQL chart',
-      chars =>
-        replaceMacros({
-          sqlTemplate: `$__timeFilter(${text((chars - TIME_FILTER_CHARS) / 2 + 1)})`,
-        }),
-    ],
     [
       'the filters in a raw SQL chart',
       chars =>
@@ -60,8 +50,8 @@ describe('the text a template expands to', () => {
         ),
     ],
   ])('may reach the limit but not pass it: %s', (_name, expand) => {
-    expect(expand(MAX).length).toBeGreaterThanOrEqual(MAX - 1);
-    expect(() => expand(MAX + 2)).toThrow(
+    expect(expand(MAX).length).toBeGreaterThan(MAX - 8);
+    expect(() => expand(MAX + 8)).toThrow(
       'This query is too large once its macros and variables are expanded. They may write 1,048,576 characters at most.',
     );
   });

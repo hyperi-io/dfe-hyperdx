@@ -373,7 +373,7 @@ export function getSourceTableMacroArgCounts(sqlTemplate: string): number[] {
 
 function findMacros(input: string, name: MacroName): MacroMatch[] {
   // DFE: none of these will be expanded.
-  if (dfeHasTooManyMacros(input, [name], false)) return [];
+  if (dfeHasTooManyMacros(input, [name], { skipSqlComments: false })) return [];
   // eslint-disable-next-line security/detect-non-literal-regexp
   const pattern = new RegExp(`\\$__${name}\\b`, 'g');
   const matches: MacroMatch[] = [];
