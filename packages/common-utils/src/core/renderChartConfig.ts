@@ -2854,7 +2854,7 @@ async function renderFiltersToSql(
           filter.condition.trim() &&
           hasSourceTable
         ) {
-          const condition = await renderWhereExpressionStr({
+          const condition = await dfeRenderOnce(renderWhereExpressionStr, {
             condition: filter.condition,
             from: chartConfig.from!,
             language: filter.type,

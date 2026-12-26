@@ -237,7 +237,7 @@ export function dfeParseLucene(query: string): lucene.AST {
 /** ClickHouse's default `max_query_size`, in bytes. */
 const DEFAULT_MAX_QUERY_SIZE = 256 * 1024;
 
-type SettingReader = {
+export type SettingReader = {
   getSetting(args: {
     settingName: string;
     connectionId: string;
@@ -245,23 +245,24 @@ type SettingReader = {
 };
 
 /**
- * Refuse a filter ClickHouse would not read, before the rest of the query is
- * built from it, which takes seconds for thousands of terms.
+ * Refuse filters of `chars` characters that ClickHouse would not read, before
+ * the rest of the query is built from them, which takes seconds for thousands
+ * of terms.
  */
 export async function dfeCheckFilterLength(
-  sql: string,
+  chars: number,
   metadata: SettingReader,
   connectionId: string,
 ): Promise<void> {
-  if (sql.length <= DEFAULT_MAX_QUERY_SIZE) return;
+  if (chars <= DEFAULT_MAX_QUERY_SIZE) return;
   const limit = Number(
     await metadata
       .getSetting({ settingName: 'max_query_size', connectionId })
       .catch(() => undefined),
   );
   // An unreadable setting leaves the answer to ClickHouse.
-  if (!(limit > 0) || sql.length <= limit) return;
+  if (!(limit > 0) || chars <= limit) return;
   throw new Error(
-    `This search is too long. It makes a query of ${sql.length.toLocaleString('en')} characters and ClickHouse reads ${limit.toLocaleString('en')} at most (max_query_size). Search for fewer values at once.`,
+    `This search is too long. It makes a query of ${chars.toLocaleString('en')} characters and ClickHouse reads ${limit.toLocaleString('en')} at most (max_query_size). Search for fewer values at once.`,
   );
 }

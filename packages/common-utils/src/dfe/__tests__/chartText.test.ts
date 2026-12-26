@@ -4,6 +4,7 @@ import {
   type ChartConfigWithOptDateRangeEx,
   renderChartConfig,
 } from '@/core/renderChartConfig';
+import { charsRead } from '@/dfe/__tests__/charsRead';
 import {
   dfeSubstituteChartConfigVariables,
   dfeSubstituteSearchVariables,
@@ -217,6 +218,17 @@ describe('the text of a chart rendered on a server', () => {
         select: Array.from({ length: 17 }, () => twoMetrics('')[0]),
       },
     ],
+    ...['a'.repeat(MAX), [{ valueExpression: 'a'.repeat(MAX) }]].map(
+      (groupBy): [string, string, ChartConfigWithOptDateRangeEx] => [
+        `a group by (${typeof groupBy}) written into many metric series`,
+        'The series in this chart are together too long',
+        {
+          ...base,
+          groupBy,
+          select: Array.from({ length: 17 }, () => twoMetrics('')[0]),
+        },
+      ],
+    ),
     [
       'a metric name',
       expression,
@@ -250,6 +262,19 @@ describe('the text of a chart rendered on a server', () => {
     await expect(render({ ...config, variables })).rejects.toThrow(
       'The variable values in this chart are too long',
     );
+  });
+
+  it('is not read where it is far too long', () => {
+    const config = {
+      ...base,
+      select: Array.from({ length: 100 }, () => ({
+        valueExpression: '$v '.repeat(1000),
+      })),
+      variables: picked('b'),
+    };
+    const fill = () => dfeSubstituteChartConfigVariables(config);
+    expect(fill).toThrow('The series in this chart are together too long');
+    expect(charsRead(fill, 1000)).toBe(0);
   });
 
   it('takes a higher limit from its caller', async () => {

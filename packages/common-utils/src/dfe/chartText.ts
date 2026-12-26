@@ -25,9 +25,6 @@ const MAX_VALUE_CHARS = 1024 * 1024;
 /** The quotes and the separator around one value. */
 const VALUE_QUOTES = 6;
 
-/** What every series writes out together, ClickHouse's default `max_query_size`. */
-const MAX_WRITTEN_CHARS = 256 * 1024;
-
 type Variables = VariableContext['variables'];
 type Filters = RawSqlChartConfig['filters'];
 
@@ -41,6 +38,7 @@ export class ChartTextTooLongError extends Error {
 }
 
 const sum = (sizes: number[]) => sizes.reduce((total, size) => total + size, 0);
+const charsOf = (texts: string[]) => sum(texts.map(text => text.length));
 
 function checkValues(templates: string[], variables: Variables = []): void {
   if (isBrowser || variables.length === 0) return;
@@ -62,7 +60,7 @@ function checkValues(templates: string[], variables: Variables = []): void {
 
 function checkWhere(texts: string[], limit?: number): void {
   if (isBrowser) return;
-  if (sum(texts.map(text => text.length)) > (limit ?? MAX_CHART_TEXT_CHARS))
+  if (charsOf(texts) > (limit ?? MAX_CHART_TEXT_CHARS))
     throw new ChartTextTooLongError(
       'The searches and filters in this chart are together',
       limit,
@@ -118,6 +116,41 @@ function expressionsOf(config: BuilderVariableFields): string[] {
   return texts;
 }
 
+type Series = BuilderVariableFields & { filters?: Filters };
+
+const seriesOf = ({ select }: Series) =>
+  typeof select === 'string' ? [] : select;
+
+/**
+ * Throws once the text of a chart is longer than ClickHouse reads by default,
+ * with what each series writes again counted for each of them.
+ */
+function checkWritten(config: Series): void {
+  const { select, having, orderBy, filters } = config;
+  const items = seriesOf(config);
+  // Each series of a metric chart is a query with the search, the filters and
+  // the group by in it.
+  const queries = items.some(item => item.metricType) ? items.length : 1;
+  const inEachQuery = [
+    ...expressionsOf({
+      ...config,
+      select: '',
+      having: undefined,
+      orderBy: undefined,
+    }),
+    ...filterTexts(filters),
+  ];
+  const once = [
+    ...expressionsOf({ select, having, orderBy }),
+    ...items.map(({ metricName }) => metricName ?? ''),
+  ];
+  if (charsOf(inEachQuery) * queries + charsOf(once) > MAX_TEMPLATE_CHARS)
+    throw new ChartTextTooLongError(
+      'The series in this chart are together',
+      MAX_TEMPLATE_CHARS,
+    );
+}
+
 /** `substituteChartConfigVariables`, which throws for a chart past its limit. */
 export function dfeSubstituteChartConfigVariables<
   T extends BuilderVariableFields & {
@@ -126,13 +159,15 @@ export function dfeSubstituteChartConfigVariables<
   },
 >(config: T, maxWhereChars?: number): T {
   if (isBrowser) return substituteChartConfigVariables(config);
+  // Checked before anything reads the text, and again with its values in it.
+  checkWritten(config);
   checkValues(expressionsOf(config), config.variables);
 
   const filled = dfeExpandTogether(() =>
     substituteChartConfigVariables(config),
   );
-  const { select, where, whereLanguage, groupBy, filters = [] } = filled;
-  const items = typeof select === 'string' ? [] : select;
+  const { where, whereLanguage, groupBy, filters = [] } = filled;
+  const items = seriesOf(filled);
   const groups = typeof groupBy === 'object' ? groupBy : [];
   const picked = filters.filter(filter => filter.type === 'sql_ast');
   const ofEachTable: Search[] = [
@@ -154,19 +189,7 @@ export function dfeSubstituteChartConfigVariables<
     ...columnSearches(items),
   ];
   checkWhere([...searchTexts(searches), ...filterTexts(picked)], maxWhereChars);
-
-  // Each series of a metric chart is a query with the search and filters in it.
-  const queries = metricTypes.some(Boolean) ? items.length : 1;
-  const written =
-    sum(ofEachTable.map(({ text = '' }) => text.length)) * queries +
-    sum(filterTexts(picked).map(text => text.length)) * queries +
-    sum(items.map(item => (item.aggCondition ?? '').length)) +
-    sum(items.map(item => (item.valueExpression ?? '').length));
-  if (written > MAX_WRITTEN_CHARS)
-    throw new ChartTextTooLongError(
-      'The series in this chart are together',
-      MAX_WRITTEN_CHARS,
-    );
+  checkWritten(filled);
 
   const others = [
     ...expressionsOf({ ...filled, where: undefined }),
