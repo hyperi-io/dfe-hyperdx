@@ -2,7 +2,7 @@
 //
 // This is a NEW file - it does not modify any upstream HyperDX files.
 
-import mongoose, { type UpdateQuery } from 'mongoose';
+import mongoose from 'mongoose';
 
 import {
   deleteDashboardAlerts,
@@ -136,6 +136,12 @@ const recordOf = (
     ),
   );
 
+/** A pack's record as it was read, so a late second send finds nothing to change. */
+const asRead = (_id: IDfePackObject['_id'], hashes: string[]) => ({
+  _id,
+  hashes: { $eq: hashes },
+});
+
 // How often an object is read again when a user changes it meanwhile.
 const TRIES = 5;
 
@@ -152,10 +158,17 @@ async function writeObject(
   const hash = contentHash(kind, content);
   const { _id, object: ref, hashes, made } = await recordOf(hold, team, object);
   const id = String(ref);
-  const record = (update: UpdateQuery<IDfePackObject>) =>
-    hold.write(async () =>
-      DfePackObject.updateOne({ _id }, update, WRITE_LIMITS),
+  let known = [...hashes];
+  const record = async (changed: Pick<IDfePackObject, 'hashes' | 'made'>) => {
+    await hold.write(async () =>
+      DfePackObject.updateOne(
+        asRead(_id, known),
+        { $set: changed },
+        WRITE_LIMITS,
+      ),
     );
+    known = changed.hashes;
+  };
   for (let tries = 0; tries < TRIES; tries++) {
     const stored = await store.read(team.id, id);
     if (!stored && made) {
@@ -164,12 +177,12 @@ async function writeObject(
     const held = stored && contentHash(kind, stored.content);
     const current = held === hash;
     if (held && !current && !hashes.includes(held)) {
-      await record({ $set: { made: true } });
+      await record({ hashes: known, made: true });
       return;
     }
     if (!current) {
       // Recorded first, so what a run that dies leaves is known as the pack's.
-      await record({ $addToSet: { hashes: hash } });
+      await record({ hashes: [...new Set([...known, hash])] });
       const landed = await hold.write(() =>
         stored
           ? store.replace(team.id, id, stored, content)
@@ -180,7 +193,7 @@ async function writeObject(
       }
     }
     if (!made || hashes.join() !== hash) {
-      await record({ $set: { hashes: [hash], made: true } });
+      await record({ hashes: [hash], made: true });
     }
     return;
   }
@@ -201,7 +214,7 @@ async function dropObject(
       // So that `made` on an object that has gone means a user deleted it.
       await hold.write(async () =>
         DfePackObject.updateOne(
-          { _id },
+          asRead(_id, hashes),
           { $unset: { made: '' } },
           WRITE_LIMITS,
         ),
@@ -339,10 +352,16 @@ const settle = async ({ pack, id }: PackHold) =>
   );
 
 // Without them two upserts of one key can each insert it.
-const ensureUniqueKeys = indexOnce(
+const uniqueKeys = indexOnce(
   () => Promise.all([DfePack.createIndexes(), DfePackObject.createIndexes()]),
   'one document per pack and per pack object',
 );
+
+async function ensureUniqueKeys(): Promise<void> {
+  if (!(await uniqueKeys())) {
+    throw new Error('no pack is written without its unique indexes');
+  }
+}
 
 /**
  * Bring every team the pack is for to the set pushed, and take the set off every

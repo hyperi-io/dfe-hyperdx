@@ -423,8 +423,9 @@ expects undeclared static-filter keys to persist is skipped by name in
   One run at a time writes a pack, under a lease on its `DfePack` document that
   `controllers/pack-hold.ts` takes by the store's clock. Before each write it
   checks that the lease outlasts the client's own time limits on two sends, and a
-  run that can't extend its lease stops. A write the store makes later than that
-  can still undo part of a newer push, which the engine's next push puts right. A
+  run that can't extend its lease stops. After a failed write the lease is left to
+  run out, because the store may still make that write. A write that the store makes
+  even later can leave an object with no record, which is then the team's own. A
   push or remove that finds the pack held answers 409, and a team's seed marks the
   pack `pending`, so the engine's next pass sends it again. The next holder
   finishes what a run that died left. A dashboard whose layout the console would tidy on opening is

@@ -363,9 +363,14 @@ describe('a pack on its teams', () => {
 
   test.each([
     [
-      'answered with an error lets the pack go',
-      () => new mongoose.mongo.MongoServerError({ message: 'no', code: 50 }),
+      'that never reached the store lets the pack go',
+      () => new mongoose.Error('no'),
       200,
+    ],
+    [
+      'answered with an error keeps it held',
+      () => new mongoose.mongo.MongoServerError({ message: 'no', code: 50 }),
+      409,
     ],
     [
       'left unanswered keeps it held',
@@ -386,6 +391,55 @@ describe('a pack on its teams', () => {
       .send({ digest: 'd1', teams: [ACME], objects: [dashboard('ovens')] });
 
     expect(again.status).toBe(status);
+  });
+
+  test('a record sent again after a later push leaves the object to the pack', async () => {
+    const updateOne = DfePackObject.updateOne.bind(DfePackObject);
+    const again: (() => Promise<unknown>)[] = [];
+    const sent = jest.spyOn(DfePackObject, 'updateOne');
+    sent.mockImplementation((...args) => {
+      again.push(async () => updateOne(...args));
+      return updateOne(...args);
+    });
+    await push([dashboard('ovens')]);
+    sent.mockRestore();
+    await push([dashboard('ovens', 'SELECT 2')], { digest: 'd2' });
+
+    for (const send of again) {
+      await send();
+    }
+    await push([dashboard('ovens', 'SELECT 3')], { digest: 'd3' });
+
+    expect(again.length).toBeGreaterThan(0);
+    expect(await sqlOf(acme, 'ovens')).toBe('SELECT 3');
+  });
+
+  test('a run whose lease ends as it is renewed writes no more', async () => {
+    await push([dashboard('ovens')]);
+    const now = performance.now.bind(performance);
+    let skew = 0;
+    const clock = jest
+      .spyOn(performance, 'now')
+      .mockImplementation(() => now() + skew);
+    const renew = DfePack.findOneAndUpdate.bind(DfePack);
+    const renewed = jest.spyOn(DfePack, 'findOneAndUpdate');
+    renewed.mockImplementation((...args) => {
+      skew += 86_400_000;
+      return renew(...args);
+    });
+
+    const res = await request(app)
+      .put('/dfe/packs/bakery')
+      .send({
+        digest: 'd2',
+        teams: [ACME],
+        objects: [dashboard('ovens', 'SELECT 2')],
+      });
+    renewed.mockRestore();
+    clock.mockRestore();
+
+    expect(res.status).toBe(409);
+    expect(await sqlOf(acme, 'ovens')).toBe('SELECT 1');
   });
 
   test('a source the team lacks fails that object alone, and a later push puts it on', async () => {
@@ -619,32 +673,34 @@ describe('a pack on its teams', () => {
       const spies = WRITES.map(method => {
         // eslint-disable-next-line security/detect-object-injection
         const original = prototype[method];
-        return jest.spyOn(prototype, method).mockImplementation(function (
-          this: { collectionName: string },
-          ...args: unknown[]
-        ) {
-          const limited = args.some(
-            arg =>
-              typeof arg === 'object' && arg !== null && 'maxTimeMS' in arg,
-          );
-          // Upstream's own delete of alerts has no limit.
-          if (!limited && this.collectionName !== 'alerts') {
-            unlimited.push(`${this.collectionName}.${method}`);
-          }
-          const done = args.at(-1);
-          const called = typeof done === 'function';
-          const given = called ? args.slice(0, -1) : args;
-          const send = async () => Reflect.apply(original, this, given);
-          writes += 1;
-          const sent = writes < at ? send() : act(send, writes === at);
-          if (!called) {
-            return sent;
-          }
-          sent.then(
-            answer => done(null, answer),
-            err => done(err),
-          );
-        });
+        return jest
+          .spyOn(prototype, method)
+          .mockImplementation(function (
+            this: { collectionName: string },
+            ...args: unknown[]
+          ) {
+            const limited = args.some(
+              arg =>
+                typeof arg === 'object' && arg !== null && 'maxTimeMS' in arg,
+            );
+            // Upstream's own delete of alerts has no limit.
+            if (!limited && this.collectionName !== 'alerts') {
+              unlimited.push(`${this.collectionName}.${method}`);
+            }
+            const done = args.at(-1);
+            const called = typeof done === 'function';
+            const given = called ? args.slice(0, -1) : args;
+            const send = async () => Reflect.apply(original, this, given);
+            writes += 1;
+            const sent = writes < at ? send() : act(send, writes === at);
+            if (!called) {
+              return sent;
+            }
+            sent.then(
+              answer => done(null, answer),
+              err => done(err),
+            );
+          });
       });
       try {
         const answer = await work().catch(() => 'threw');
@@ -917,7 +973,7 @@ describe('a pack on its teams', () => {
             return answer;
           });
           clock.mockRestore();
-          let wanted = reached ? (taken ?? second) : second;
+          let wanted = reached ? taken ?? second : second;
           if (wanted === third) {
             // The first write is before it takes the pack, so there it runs after.
             wanted = at === 1 ? second : first;

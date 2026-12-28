@@ -37,19 +37,19 @@ describe('indexOnce', () => {
     expect(build).toHaveBeenCalledTimes(1);
   });
 
-  test('a failed build is logged, resolves, and is tried again next call', async () => {
+  test('a failed build is logged, answers false, and is tried again next call', async () => {
     const build = jest
       .fn()
       .mockRejectedValueOnce(new Error('index build failed'))
       .mockResolvedValueOnce('built');
     const ensure = indexOnce(build, 'test index');
 
-    await expect(ensure()).resolves.toBeUndefined();
+    await expect(ensure()).resolves.toBe(false);
     expect(logger.warn).toHaveBeenCalledWith(
       expect.objectContaining({ err: expect.any(Error) }),
       'DFE: failed to ensure test index',
     );
-    await ensure();
+    await expect(ensure()).resolves.toBe(true);
 
     expect(build).toHaveBeenCalledTimes(2);
   });

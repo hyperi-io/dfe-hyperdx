@@ -5,6 +5,7 @@
 import mongoose, { type FilterQuery, type UpdateQuery } from 'mongoose';
 
 import DfePack, { type IDfePack } from '@/dfe/models/dfe-pack';
+import { SOCKET_TIMEOUT_MS, WAIT_QUEUE_TIMEOUT_MS } from '@/dfe/mongo-failover';
 import logger from '@/utils/logger';
 
 /** What each write to a pack is sent with. */
@@ -12,12 +13,16 @@ export const WRITE_LIMITS = { maxTimeMS: 10_000 };
 
 /**
  * The most that one write takes by the client's own limits: two sends, each with a
- * server and a connection to wait for, and the store's time on the last.
+ * server and a connection to wait for, and the store's time on the last. A limit of 0
+ * in MONGO_URI is none at all, so the engine's own is counted.
  */
 function writeMs(): number {
   const { serverSelectionTimeoutMS, waitQueueTimeoutMS, socketTimeoutMS } =
     mongoose.connection.getClient().options;
-  const send = serverSelectionTimeoutMS + waitQueueTimeoutMS + socketTimeoutMS;
+  const send =
+    serverSelectionTimeoutMS +
+    (waitQueueTimeoutMS || WAIT_QUEUE_TIMEOUT_MS) +
+    (socketTimeoutMS || SOCKET_TIMEOUT_MS);
   return 2 * send + WRITE_LIMITS.maxTimeMS;
 }
 
@@ -28,10 +33,8 @@ async function storeTime(): Promise<number> {
   return Number(localTime);
 }
 
-/** Whether the store gave no answer to a write, which it may still make. */
-const isUnanswered = (err: unknown) =>
-  err instanceof mongoose.mongo.MongoError &&
-  !(err instanceof mongoose.mongo.MongoServerError);
+/** Whether a failed write may still land: one the store answered can be the driver's second send. */
+const mayStillLand = (err: unknown) => err instanceof mongoose.mongo.MongoError;
 
 /** Thrown before a write by a run that no longer has the pack. */
 export class LostPackError extends Error {}
@@ -41,7 +44,7 @@ export class PackHold {
   readonly id = new mongoose.Types.ObjectId();
   // On this process's steady clock, read before the store's and so never late.
   private until = -Infinity;
-  private unanswered = false;
+  private unsettled = false;
 
   constructor(readonly pack: string) {}
 
@@ -81,13 +84,17 @@ export class PackHold {
 
   /** Send one write, with time left on the lease for it to be sent twice. */
   async write<T>(send: () => Promise<T>): Promise<T> {
-    if (this.until - performance.now() <= writeMs()) {
+    const isShort = () => this.until - performance.now() <= writeMs();
+    if (isShort()) {
       await this.renew();
+      if (isShort()) {
+        throw new LostPackError(`the pack ${this.pack} took too long to renew`);
+      }
     }
     try {
       return await send();
     } catch (err) {
-      this.unanswered ||= isUnanswered(err);
+      this.unsettled ||= mayStillLand(err);
       throw err;
     }
   }
@@ -125,9 +132,9 @@ export class PackHold {
     }
   }
 
+  /** Let the pack go, unless a failed write may still land and the lease has to outlast it. */
   private async release(): Promise<void> {
-    // A write with no answer may still land, so the lease is left to run out.
-    if (this.unanswered) {
+    if (this.unsettled) {
       return;
     }
     try {
