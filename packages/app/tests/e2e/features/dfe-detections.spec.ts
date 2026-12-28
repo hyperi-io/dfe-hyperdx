@@ -4,6 +4,7 @@
  * has to be restored or ClickHouse rejects the query.
  */
 import {
+  DFE_DETECTION_HOST,
   DFE_DETECTION_RULE,
   DFE_DETECTION_SOURCE_NAME,
 } from '../dfe-json-seed';
@@ -36,6 +37,18 @@ test.describe(
       await expect(error).toHaveCount(0);
       await expect(panel.container).toContainText(DFE_DETECTION_RULE);
       await expect(panel.container).toContainText('5000');
+    });
+
+    test('shows a record that arrived late, with its host', async ({
+      page,
+    }) => {
+      const searchPage = new SearchPage(page);
+      await searchPage.goto();
+      await searchPage.timePicker.selectRelativeTime('Last 1 hour');
+      await searchPage.selectSource(DFE_DETECTION_SOURCE_NAME);
+      await expect(
+        searchPage.table.getRows().filter({ hasText: DFE_DETECTION_HOST }),
+      ).toBeVisible({ timeout: QUERY_TIMEOUT });
     });
   },
 );

@@ -426,7 +426,7 @@ describe('ensureOrgConnection', () => {
         '_timestamp_load,severity,rule_name,toString(_json.host.name) AS host,_timestamp,',
       ),
     ).toBe(true);
-    // The time range reads when a detection was found, so a late event shows.
+    // The time range reads when a record arrived, so a late one shows.
     expect(hunts?.[1].timestampValueExpression).toBe('_timestamp_load');
     expect(select.endsWith(',rule_id,_json')).toBe(true);
     expect(select).not.toContain('_org_id');

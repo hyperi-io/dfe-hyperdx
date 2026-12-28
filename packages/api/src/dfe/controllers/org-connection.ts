@@ -192,9 +192,11 @@ function huntsSource(connectionId: string, m: OrgConnection) {
     kind: 'log',
     connection: connectionId,
     from: { databaseName: m.database, tableName: m.tables['data.detection'] },
-    // When the hunt found it. An event that arrives late is a detection now, not at its own time.
+    // When the matched record arrived, which hunts read by. By its own time a late one falls outside the range.
     timestampValueExpression: '_timestamp_load',
     displayedTimestampValueExpression: '_timestamp_load',
+    // Records loaded together share a time, and a page needs one order.
+    orderByExpression: '_timestamp_load DESC, _uuid',
     implicitColumnExpression: 'rule_name',
     bodyExpression: '_json',
     // Detection payload only -- drop the _org_id/_source header plumbing, keep
