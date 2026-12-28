@@ -252,10 +252,11 @@ upstream's editor suite alone.
 is embedded-only, so a human uses it for search, saved searches, dashboards and
 charts - nothing else. `requireServicePrincipal` 403s any non-service principal
 on the admin surfaces wired in `api-app.ts` (`/webhooks`, `/alerts`, `/iac`,
-`/me/accessKey`, `/dfe/sources`, the external `/api/v2`, and `/mcp`), and
+`/me/accessKey`, `/dfe/sources`, the external `/api/v2`, and `/mcp`) and on
+`/dfe/packs`, which its own router guards, and
 `allowReadElseServicePrincipal` lets a member's `GET` and `HEAD` alone through on
 `/connections` and `/sources`. The service token reaches `/team`, `/sources`,
-`/connections` and `/dfe/sources` alone, so `/webhooks`, `/alerts`, `/iac`,
+`/connections`, `/dfe/sources` and `/dfe/packs` alone, so `/webhooks`, `/alerts`, `/iac`,
 `/me/accessKey`, `/api/v2` and `/mcp` answer no caller.
 `blockClickhouseProxyTest` closes the connection-tester sub-route while leaving
 the query proxy open. Both are a no-op when `DFE_AUTH_MODE` is unset, so
@@ -408,6 +409,29 @@ expects undeclared static-filter keys to persist is skipped by name in
   team's own connection, and record it in the `DfeSource` manifest so a team
   created later is seeded with it too. The fork writes only names the manifest
   claims, so the seeded set above is never replaced or deleted by a deploy.
+- `packages/api/src/dfe/routers/dfe-packs.ts` +
+  `packages/api/src/dfe/controllers/dfe-packs.ts` -
+  `PUT`/`DELETE`/`GET /dfe/packs`, engine-only: the dashboards and saved
+  searches of an installed pack. A push names the pack's teams and its whole
+  set, with sources by name, which `controllers/pack-content.ts` resolves per
+  team. `DfePackObject` records each object the pack wrote and a hash of what
+  it wrote, because upstream's models have no field to tag one with. An object
+  a user edited hashes differently, so an update and a remove leave it alone,
+  and one a user deleted stays deleted. `DfePack` keeps the set for a team made
+  later, which `ensureOrgConnection` gives it after the team's sources. A pack's
+  dashboards aren't `provisioned`, which would stop a user editing them.
+  One run at a time writes a pack, under a lease on its `DfePack` document that
+  `controllers/pack-hold.ts` takes by the store's clock. Before each write it
+  checks that the lease outlasts the client's own time limits on two sends, and a
+  run that can't extend its lease stops. After a failed write the lease is left to
+  run out, because the store may still make that write. A write that the store makes
+  even later can leave an object with no record, which is then the team's own. A
+  push or remove that finds the pack held answers 409, and a team's seed marks the
+  pack `pending`, so the engine's next pass sends it again. The next holder
+  finishes what a run that died left. A dashboard whose layout the console would tidy on opening is
+  refused, because that save would count as a user's edit.
+  `routers/shipped-dashboards.ts` mounts the router, so **`api-app.ts`** is
+  unchanged.
 - `packages/api/src/dfe/routers/query-export.ts` - export a saved search or SQL
   to a DFE rule
 - `packages/app/src/dfe/components/CreateRuleFromSearch/` - the button that
@@ -761,8 +785,8 @@ expects undeclared static-filter keys to persist is skipped by name in
 
 - **Alerting is closed, not removed.** HyperDX's alert checker still starts
   with the image and evaluates nothing in DFE mode. `/alerts` and `/webhooks`
-  refuse every human session, the engine's service token reaches team, source
-  and connection routes alone, and the embed sends `/alerts` back to `/search`.
+  refuse every human session, the engine's service token reaches team, source,
+  connection and pack routes alone, and the embed sends `/alerts` back to `/search`.
   Detection is the DFE rules engine's job. Rationale:
   [../decisions/0002-alerting-disabled-for-dfe-rules.md](../decisions/0002-alerting-disabled-for-dfe-rules.md).
 - `packages/api/src/dfe/middleware/provisioned-lockdown.ts` - 403 on PATCH and
@@ -1005,7 +1029,8 @@ Display and config:
 - `security/overrides.yaml`, `security/patches/`,
   `scripts/security-override.py`, `scripts/security-triage.py` - the generated
   temporary security layer. `packages/api/src/dfe/middleware/json-body-bound.ts`
-  is the guard patch 0004 mounts, and goes when that patch does.
+  is the guard patch 0004 mounts, and goes when that patch does. It gives the
+  engine's pack push a wider bound, as one push can't be split.
 - `.gitattributes` - ONE added line routing `yarn.lock` to
   `scripts/merge-lockfile.sh`
 - `packages/app/src/dfe/fonts.ts` + `dfe/fonts/` - the four UI fonts copied in

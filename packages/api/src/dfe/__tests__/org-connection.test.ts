@@ -48,6 +48,10 @@ jest.mock('@/tasks/provisionDashboards', () => ({
   syncDashboards: jest.fn(),
 }));
 
+jest.mock('@/dfe/controllers/dfe-packs', () => ({
+  seedPacks: jest.fn(),
+}));
+
 jest.mock('@/dfe/controllers/dfe-sources', () => ({
   seedDfeSources: jest.fn(),
 }));

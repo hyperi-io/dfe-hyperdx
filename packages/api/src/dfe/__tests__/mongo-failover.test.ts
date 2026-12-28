@@ -268,9 +268,14 @@ describe('a primary failover', () => {
   });
 
   test.each([
-    ['gives writes 10 s on the socket by default', '', 10_000],
-    ['takes the timeout MONGO_URI names', '?socketTimeoutMS=3000', 3000],
-  ])('%s', async (_case, query, expected) => {
+    ['gives writes 10 s on the socket by default', '', 10_000, 30_000],
+    [
+      'takes the timeouts MONGO_URI names',
+      '?socketTimeoutMS=3000&waitQueueTimeoutMS=4000',
+      3000,
+      4000,
+    ],
+  ])('%s', async (_case, query, expected, queue) => {
     const base = mongo.uri;
     mongo.uri = `${base}${query}`;
     await mongoose.disconnect();
@@ -279,6 +284,7 @@ describe('a primary failover', () => {
 
     const { options } = mongoose.connection.getClient();
     expect(options.socketTimeoutMS).toBe(expected);
+    expect(options.waitQueueTimeoutMS).toBe(queue);
   });
 
   test('the session store follows mongoose to the client a reconnect opens', async () => {

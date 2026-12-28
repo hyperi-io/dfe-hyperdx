@@ -201,6 +201,9 @@ describe('the admin surface through the real app', () => {
     ['post', '/mcp'],
     ['post', '/clickhouse-proxy/test'],
     ['get', '/dfe/sources'],
+    ['get', '/dfe/packs'],
+    ['put', '/dfe/packs/bakery'],
+    ['delete', '/dfe/packs/bakery'],
   ] as const)('a member cannot %s %s', async (method, path) => {
     const res = await send(MEMBER, method, path).send({});
 
@@ -220,10 +223,27 @@ describe('the admin surface through the real app', () => {
     expect(await Source.countDocuments({})).toBe(sources);
   });
 
-  it('the engine service identity reaches the team surface', async () => {
-    const members = await as(SERVICE).get('/team/members');
+  it.each(['/team/members', '/dfe/sources', '/dfe/packs'])(
+    'the engine service identity reaches %s',
+    async path => {
+      const res = await as(SERVICE).get(path);
 
-    expect(members.status).toBe(200);
+      expect(res.status).toBe(200);
+    },
+  );
+
+  it.each([
+    ['for 3,000 orgs lands', SERVICE, 3_000, 200],
+    ['past its own bound is refused', SERVICE, 50_001, 413],
+    ['from anyone else has the common bound', MEMBER, 3_000, 413],
+  ])('a pack %s', async (_, who, orgs, status) => {
+    const teams = Array.from({ length: orgs }, (__, i) => `dfe_org_${i}`);
+
+    const res = await as(who)
+      .put('/dfe/packs/bakery')
+      .send({ digest: 'd1', teams, objects: [] });
+
+    expect(res.status).toBe(status);
   });
 
   it.each([
