@@ -673,34 +673,32 @@ describe('a pack on its teams', () => {
       const spies = WRITES.map(method => {
         // eslint-disable-next-line security/detect-object-injection
         const original = prototype[method];
-        return jest
-          .spyOn(prototype, method)
-          .mockImplementation(function (
-            this: { collectionName: string },
-            ...args: unknown[]
-          ) {
-            const limited = args.some(
-              arg =>
-                typeof arg === 'object' && arg !== null && 'maxTimeMS' in arg,
-            );
-            // Upstream's own delete of alerts has no limit.
-            if (!limited && this.collectionName !== 'alerts') {
-              unlimited.push(`${this.collectionName}.${method}`);
-            }
-            const done = args.at(-1);
-            const called = typeof done === 'function';
-            const given = called ? args.slice(0, -1) : args;
-            const send = async () => Reflect.apply(original, this, given);
-            writes += 1;
-            const sent = writes < at ? send() : act(send, writes === at);
-            if (!called) {
-              return sent;
-            }
-            sent.then(
-              answer => done(null, answer),
-              err => done(err),
-            );
-          });
+        return jest.spyOn(prototype, method).mockImplementation(function (
+          this: { collectionName: string },
+          ...args: unknown[]
+        ) {
+          const limited = args.some(
+            arg =>
+              typeof arg === 'object' && arg !== null && 'maxTimeMS' in arg,
+          );
+          // Upstream's own delete of alerts has no limit.
+          if (!limited && this.collectionName !== 'alerts') {
+            unlimited.push(`${this.collectionName}.${method}`);
+          }
+          const done = args.at(-1);
+          const called = typeof done === 'function';
+          const given = called ? args.slice(0, -1) : args;
+          const send = async () => Reflect.apply(original, this, given);
+          writes += 1;
+          const sent = writes < at ? send() : act(send, writes === at);
+          if (!called) {
+            return sent;
+          }
+          sent.then(
+            answer => done(null, answer),
+            err => done(err),
+          );
+        });
       });
       try {
         const answer = await work().catch(() => 'threw');
@@ -973,7 +971,7 @@ describe('a pack on its teams', () => {
             return answer;
           });
           clock.mockRestore();
-          let wanted = reached ? taken ?? second : second;
+          let wanted = reached ? (taken ?? second) : second;
           if (wanted === third) {
             // The first write is before it takes the pack, so there it runs after.
             wanted = at === 1 ? second : first;
