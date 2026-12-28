@@ -122,6 +122,7 @@ export function dfeJsonSourceBody(connectionId: string) {
 export const DFE_DETECTION_TABLE = 'dfe_detection_e2e';
 export const DFE_DETECTION_SOURCE_NAME = 'DFE Detections';
 export const DFE_DETECTION_RULE = 'e2e-capped-rule';
+export const DFE_DETECTION_HOST = 'late-host.example.com';
 
 // A copy of HUNT_MATCH_COLUMN in packages/api/src/dfe/controllers/org-connection.ts, whose `@/` imports do not resolve here.
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
@@ -135,22 +136,34 @@ export async function seedDfeDetections(seedRef = Date.now()): Promise<void> {
   await query(`
     CREATE OR REPLACE TABLE ${E2E_CLICKHOUSE_DATABASE}.${DFE_DETECTION_TABLE}
     (
-      _timestamp   DateTime64(3, 'UTC'),
-      rule_name    String,
-      matched_uuid UUID,
-      _json        JSON
+      _timestamp      DateTime64(3, 'UTC'),
+      _timestamp_load DateTime64(3, 'UTC'),
+      _uuid           UUID DEFAULT generateUUIDv7(),
+      severity        String DEFAULT 'high',
+      hunt_name       String DEFAULT 'e2e-hunt',
+      source_table    String DEFAULT 'main',
+      rule_id         String DEFAULT 'e2e-capped-rule',
+      rule_name       String,
+      matched_uuid    UUID,
+      _json           JSON
     )
     ENGINE = MergeTree
     ORDER BY _timestamp
   `);
 
+  const at = (minutes: number) =>
+    `fromUnixTimestamp64Milli(${Math.round(seedRef - minutes * 60_000)})`;
   const rows = Array.from(
     { length: 5 },
     (_, i) =>
-      `(fromUnixTimestamp64Milli(${Math.round(seedRef - (i + 1) * 60_000)}), '${DFE_DETECTION_RULE}', '${NIL_UUID}', '${JSON.stringify({ written: 100 + i, matched: 5000 + i })}')`,
+      `(${at(i + 1)}, ${at(i + 1)}, '${DFE_DETECTION_RULE}', '${NIL_UUID}', '${JSON.stringify({ written: 100 + i, matched: 5000 + i })}')`,
+  );
+  // Two days old when it arrived.
+  rows.push(
+    `(${at(2 * 24 * 60)}, ${at(2)}, '${DFE_DETECTION_RULE}', generateUUIDv7(), '${JSON.stringify({ host: { name: DFE_DETECTION_HOST } })}')`,
   );
   await query(
-    `INSERT INTO ${E2E_CLICKHOUSE_DATABASE}.${DFE_DETECTION_TABLE} (_timestamp, rule_name, matched_uuid, _json) VALUES ${rows.join(', ')}`,
+    `INSERT INTO ${E2E_CLICKHOUSE_DATABASE}.${DFE_DETECTION_TABLE} (_timestamp, _timestamp_load, rule_name, matched_uuid, _json) VALUES ${rows.join(', ')}`,
   );
 }
 
@@ -164,10 +177,13 @@ export function dfeDetectionSourceBody(connectionId: string) {
       databaseName: E2E_CLICKHOUSE_DATABASE,
       tableName: DFE_DETECTION_TABLE,
     },
-    timestampValueExpression: '_timestamp',
-    displayedTimestampValueExpression: '_timestamp',
+    timestampValueExpression: '_timestamp_load',
+    displayedTimestampValueExpression: '_timestamp_load',
+    orderByExpression: '_timestamp_load DESC, _uuid',
     implicitColumnExpression: 'rule_name',
     bodyExpression: '_json',
-    defaultTableSelectExpression: `_timestamp,rule_name,${HUNT_MATCH_COLUMN},_json`,
+    defaultTableSelectExpression:
+      '_timestamp_load,severity,rule_name,toString(_json.host.name) AS host,' +
+      `_timestamp,hunt_name,source_table,${HUNT_MATCH_COLUMN},rule_id,_json`,
   };
 }

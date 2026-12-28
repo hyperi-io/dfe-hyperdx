@@ -192,14 +192,18 @@ function huntsSource(connectionId: string, m: OrgConnection) {
     kind: 'log',
     connection: connectionId,
     from: { databaseName: m.database, tableName: m.tables['data.detection'] },
-    timestampValueExpression: '_timestamp',
-    displayedTimestampValueExpression: '_timestamp',
+    // When the matched record arrived, which hunts read by. By its own time a late one falls outside the range.
+    timestampValueExpression: '_timestamp_load',
+    displayedTimestampValueExpression: '_timestamp_load',
+    // Records loaded together share a time, and a page needs one order.
+    orderByExpression: '_timestamp_load DESC, _uuid',
     implicitColumnExpression: 'rule_name',
     bodyExpression: '_json',
     // Detection payload only -- drop the _org_id/_source header plumbing, keep
     // the analyst-facing match columns plus the structured `_json`.
     defaultTableSelectExpression:
-      '_timestamp,severity,hunt_name,rule_name,source_table,' +
+      '_timestamp_load,severity,rule_name,toString(_json.host.name) AS host,' +
+      '_timestamp,hunt_name,source_table,' +
       `${HUNT_MATCH_COLUMN},rule_id,_json`,
   };
 }
