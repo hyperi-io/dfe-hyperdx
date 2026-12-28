@@ -423,9 +423,11 @@ describe('ensureOrgConnection', () => {
     const select = hunts?.[1].defaultTableSelectExpression as string;
     expect(
       select.startsWith(
-        '_timestamp,severity,hunt_name,rule_name,source_table,',
+        '_timestamp_load,severity,rule_name,toString(_json.host.name) AS host,_timestamp,',
       ),
     ).toBe(true);
+    // The time range reads when a detection was found, so a late event shows.
+    expect(hunts?.[1].timestampValueExpression).toBe('_timestamp_load');
     expect(select.endsWith(',rule_id,_json')).toBe(true);
     expect(select).not.toContain('_org_id');
     // The cap's summary row renders as its counts, a match as its UUID.

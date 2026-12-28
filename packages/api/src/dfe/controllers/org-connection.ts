@@ -192,14 +192,16 @@ function huntsSource(connectionId: string, m: OrgConnection) {
     kind: 'log',
     connection: connectionId,
     from: { databaseName: m.database, tableName: m.tables['data.detection'] },
-    timestampValueExpression: '_timestamp',
-    displayedTimestampValueExpression: '_timestamp',
+    // When the hunt found it. An event that arrives late is a detection now, not at its own time.
+    timestampValueExpression: '_timestamp_load',
+    displayedTimestampValueExpression: '_timestamp_load',
     implicitColumnExpression: 'rule_name',
     bodyExpression: '_json',
     // Detection payload only -- drop the _org_id/_source header plumbing, keep
     // the analyst-facing match columns plus the structured `_json`.
     defaultTableSelectExpression:
-      '_timestamp,severity,hunt_name,rule_name,source_table,' +
+      '_timestamp_load,severity,rule_name,toString(_json.host.name) AS host,' +
+      '_timestamp,hunt_name,source_table,' +
       `${HUNT_MATCH_COLUMN},rule_id,_json`,
   };
 }
