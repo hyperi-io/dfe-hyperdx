@@ -335,6 +335,8 @@ done
 function layOutImage(concurrently = RUN_APP): string {
   const image = file('image');
   const write = (name: string, text: string) => {
+    // Joins the test's own temporary folder with fixed file names.
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
     const target = path.join(image, name);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, text, { mode: 0o755 });

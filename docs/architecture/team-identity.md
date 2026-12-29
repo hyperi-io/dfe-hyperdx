@@ -207,13 +207,9 @@ arrows let the request in without a connection._ Up:
   arriving first on an org team cannot seed it with the platform reader.
 - The `dfe_one_connection_per_team` unique index on `connections.team` makes a
   seed racing on another replica fail with a duplicate key, which reads as
-  `present`. The dfe layer creates it in `oidc-proxy` mode alone, because
+  `present`. The DFE layer creates it in `oidc-proxy` mode alone, because
   `header-dev` and upstream seed several `DEFAULT_CONNECTIONS` onto one team.
-- A team, its connection, a source or a source manifest entry is written only
-  once its unique index is built. A failed build logs a warning. The next
-  request tries a team's index again, and the next source `PUT` tries its own. A
-  team's seed waits 30 seconds before it tries the connection or source index
-  again.
+- A team is created only once its unique index is built. In `oidc-proxy` mode the same holds for its connection, its sources and their manifest entries. A failed build logs a warning. The next request tries a team's index again and the next source `PUT` tries its own. A team's seed waits 30 seconds before it tries the connection or source index again.
 - A team holding no connection is seeded whatever happened before, so a failed
   first seed or a connection since deleted is restored.
 - `dfe/models/team-seed.ts` holds one claim per team, atomic across replicas. A
@@ -222,10 +218,7 @@ arrows let the request in without a connection._ Up:
   when it ends, and every other request on the team waits for that mark, at most
   until the claim lapses, so none answers for a team holding its connection but
   not yet its sources.
-- Packs that can't be given to a team leave it seeded, with its shipped
-  dashboards. If the pack pass itself fails, a request after the next 30 seconds
-  runs it again. A refused object, or a pack another run holds, waits for the
-  engine's next push.
+- Packs that can't be given to a team leave it seeded with its shipped dashboards. If the pack pass itself fails, a request after the next 30 seconds runs it again. A rejected object waits for the engine's next push. So does a pack another run holds.
 - The `dfe_one_source_name_per_team` index is started once Mongo connects. On
   DocumentDB a unique index on a non-empty collection builds in the background,
   and a first seed that started the build would wait on it.

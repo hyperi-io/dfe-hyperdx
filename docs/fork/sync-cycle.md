@@ -280,10 +280,10 @@ code, so the file references names nothing imports, or declares parameters
 nobody passes.
 
 2.33.0 did exactly this to `OnboardingModal.tsx` - our import block, upstream's
-body, seven type errors. It survived six green workflow runs, because the gate
-built common-utils and ran jest, and jest transpiles rather than typechecks.
-`yarn lint` is oxlint on our files and doesn't typecheck either, so the
-workflow's gate runs `yarn typecheck` as well.
+body, seven type errors. It survived six green workflow runs because the gate
+built common-utils and ran jest, which transpiles rather than typechecks.
+`yarn lint` is oxlint on our files and doesn't typecheck either. The workflow's
+gate runs `yarn typecheck` as well.
 
 The general form is worth keeping in mind, because it bit twice in one week: a
 gate that does not exercise the thing it claims to cover reports success from an
@@ -619,8 +619,9 @@ why it has to stay accurate.
 
 ## `Build All-in-One Image` on a sync PR
 
-It is upstream's workflow, and a sync touches the paths that wake it. It builds
-the whole Node app and the Go collector into one image on a large runner, after
+It is upstream's workflow and a sync touches the paths that wake it. It builds
+upstream's `all-in-one-auth` and `all-in-one-noauth` images (the Node app, the
+Go collector, ClickHouse and MongoDB) on a large runner after
 `scripts/ci/free-disk-space.sh 40`. A runner that can't offer 40 GB fails at that
 step, naming the number. Our deltas to the workflow are in
 [what-we-changed.md](what-we-changed.md#build-ci-and-tooling).

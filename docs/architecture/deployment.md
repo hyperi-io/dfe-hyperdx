@@ -1,6 +1,6 @@
 # Deployment
 
-**The document store is DocumentDB, and the Mongo libraries do not know.**
+**The document store is DocumentDB, reached through the standard Mongo libraries.**
 Mongoose, `connect-mongo`, `passport-local-mongoose` and `migrate-mongo` run
 unchanged: `MONGO_URI` points at the DocumentDB gateway. The API adds a
 [connection reset after a failover](../fork/what-we-changed.md#data-layer-documentdb).
@@ -118,9 +118,7 @@ not from literals in the compose file.
 
 ## TLS
 
-The app and the API serve plain HTTP until both `HYPERDX_TLS_CERT_PATH` and
-`HYPERDX_TLS_KEY_PATH` are set, and one without the other stops the start.
-`HYPERDX_TLS_PROFILE` is `cnsa2` (default) or `cnsa2-strict`.
+The app and the API serve plain HTTP until both `HYPERDX_TLS_CERT_PATH` and `HYPERDX_TLS_KEY_PATH` are set. Setting only one stops startup. `HYPERDX_TLS_PROFILE` is `cnsa2` (default) or `cnsa2-strict`.
 
 | Listener | With TLS on |
 | --- | --- |
@@ -129,10 +127,7 @@ The app and the API serve plain HTTP until both `HYPERDX_TLS_CERT_PATH` and
 | API loopback on `127.0.0.1:8001` | plain HTTP, for the app's proxy and health check |
 | OpAMP on 4320 | plain HTTP |
 
-A probe of `/livez`, `/readyz`, `/health` or `/ready` on 8000, or `/api/health`
-on 8080, has to speak HTTPS. `HYPERDX_API_LOOPBACK_PORT` moves the loopback
-port. The profiles, the certificate reload and the files are in
-[what-we-changed.md](../fork/what-we-changed.md#tls-listener).
+A probe of `/livez`, `/readyz`, `/health` or `/ready` on 8000 (or `/api/health` on 8080) has to speak HTTPS. `HYPERDX_API_LOOPBACK_PORT` moves the loopback port. The profiles, the certificate reload and the files are in [what-we-changed.md](../fork/what-we-changed.md#tls-listener).
 
 ---
 
@@ -243,6 +238,6 @@ it locally.
 In the DFE platform the console frames the app and the API verifies the engine's
 token, see [oidc-authentication.md](oidc-authentication.md). The DFE pipeline
 writes the telemetry, so no collector of HyperDX's runs there. Alerting is the
-engine's: `/alerts` and `/webhooks` are closed to people, and HyperDX's alert
+engine's: `/alerts` and `/webhooks` are closed to people and HyperDX's alert
 checker evaluates nothing
 ([ADR 0002](../decisions/0002-alerting-disabled-for-dfe-rules.md)).

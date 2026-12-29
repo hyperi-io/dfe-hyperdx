@@ -128,11 +128,8 @@ export function CreateRuleFromSearch({
   // and a search is checked only once the session is known to be writable.
   const readOnly = useDfeReadOnlyAnswer();
   const writeActionProps = readOnly ? { display: 'none' as const } : {};
-  // The engine is asked before Create is pressed. A refusal turns the button
-  // off and is explained on hover and focus, and in full when it is clicked.
-  // A search that would save with warnings lists them on the first click and is
-  // created from the list. Nothing shows until the user acts, because a
-  // time-only search is the ordinary state of the page.
+  // Nothing shows until the user acts, because a time-only search, which the
+  // engine rejects, is the ordinary state of the page.
   const check = useRuleCheck(
     chartConfig,
     savedSearchName,

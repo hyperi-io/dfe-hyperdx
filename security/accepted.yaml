@@ -37,8 +37,8 @@ accepted:
   - rule: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
     path: packages/api/src/dfe/__tests__/dfe-packs.test.ts
     reason: >-
-      Test-only. Joins our own source folder with the names readdir gives for it.
-      No user input reaches it.
+      Test-only. Joins our own source folder with the names readdir gives for
+      it. No user input reaches it.
 
   - rule: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
     path: packages/api/src/dfe/__tests__/tls.test.ts

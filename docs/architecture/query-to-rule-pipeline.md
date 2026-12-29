@@ -39,7 +39,7 @@ config:
 ---
 sequenceDiagram
   accTitle: L4 Detail -- Search to rule
-  accDescr: The analyst refines a search. The UI asks the API to export it, and the API reads column metadata from ClickHouse and returns the rendered SQL. The UI posts the raw SQL to create-rule, the API forwards it to the engine as the caller, and the engine's answer comes back to the UI.
+  accDescr: The analyst refines a search. The UI asks the API to export it. The API reads column metadata from ClickHouse and returns the rendered SQL. The UI posts the raw SQL to validate-rule and on a click to create-rule. The API forwards each to the engine as the caller and the engine's answer comes back to the UI.
   participant User as Analyst
   participant App as HyperDX UI
   participant API as HyperDX API
@@ -50,6 +50,10 @@ sequenceDiagram
   App->>API: POST /dfe/export-sql
   API->>CH: fetch column metadata
   API-->>App: rawSql, config, source
+  App->>API: POST /dfe/validate-rule with rawSql
+  API->>Engine: POST /api/v1/rules/from-hyperdx/validate
+  Engine-->>API: check result, or 422
+  API-->>App: engine status and body
   App->>API: POST /dfe/create-rule with rawSql
   API->>Engine: POST /api/v1/rules/from-hyperdx
   Engine-->>API: rule id, or 422
@@ -60,7 +64,7 @@ _Figure 1. L4 Detail -- Search to rule. Each reply is drawn back to the caller._
 Up: [L3 Components -- HyperDX API](backend.md#structure).
 
 The UI then opens the created rule in the DFE console, says it is waiting for
-review, or shows why it was refused.
+review or shows why it was rejected.
 
 ---
 
@@ -76,7 +80,7 @@ plus optional `startTime` / `endTime` in milliseconds.
 
 | Field    | What it is                                            |
 | -------- | ----------------------------------------------------- |
-| `rawSql` | executable SQL, with no alias in its condition        |
+| `rawSql` | executable SQL, with no `dfe_text_<column>` alias     |
 | `config` | the original chart config, for structured consumption |
 | `source` | `{ name, kind, from, connection }`                    |
 
@@ -104,9 +108,9 @@ as `ingest-edge` where upstream inlines it bare.
 posts the `rawSql` to `/dfe/create-rule`, and opens the created rule at
 `DFE_UI_BASE_URL/rules/<id>`. A 422 shows the engine's reason, a 403 says the
 user may not create rules. A session with no engine token, or one whose token
-the engine rejects, is answered as a 502 carrying `engineStatus: 401`, so the
-app does not redirect to a login, and the page says the engine did not accept
-the session.
+the engine rejects, is answered as a 502 carrying `engineStatus: 401`. The app
+doesn't redirect to a login and the page says the engine didn't accept the
+session.
 
 The engine previews the volume of a rule it creates, so the create call waits
 `DFE_ENGINE_CREATE_TIMEOUT_MS`, longer than that preview may run. Past it the
@@ -114,20 +118,23 @@ route answers 504. After any create that gets no answer or a server error, that
 502 aside, the page says the rule may have been created and links Rules.
 
 Where the deployment sends rules to review, the engine marks its answer with
-`X-DFE-Review-Required`, and with `X-DFE-PR-Url` when it opened a pull request.
-The route passes them on as `review_required` and `pr_url`, without an address
-that isn't http or https. Such a rule has no page until the review is merged, so
-the UI opens none, and a notice names the rule and links the pull request. Any
-warning in the answer that the button had not listed shows in a notice too. One
-rule notice shows at a time, and it stays until it is closed.
+`X-DFE-Review-Required` and adds `X-DFE-PR-Url` when it opened a pull request.
+The route passes them on as `review_required` and `pr_url`. It drops an address
+that isn't http or https. A held rule has no page until the review is merged, so
+the UI opens none. A notice names the rule and links the review request. Without
+an address it asks the user to contact a DFE administrator.
+
+Any warning in the answer that the button hadn't listed shows in a notice too.
+One rule notice shows at a time. It stays until it is closed, a later rule's
+notice replaces it or a clean create from the same search takes it down.
 
 A search with nothing in it turns the button off without asking the engine. For
 any other, the button first posts the same `rawSql` to `/dfe/validate-rule`,
 which forwards it to the engine route that writes nothing,
-`POST /api/v1/rules/from-hyperdx/validate`. A 422 turns the button off and says
-why, and any other failure, a 404 or 405 included, leaves it on. The next
-search is checked again. A read-only session gets no button and no check. With
-warnings, a click lists them and a second button creates the rule.
+`POST /api/v1/rules/from-hyperdx/validate`. A 422 whose body has a `code` turns
+the button off and says why. Any other failure (a 404 or 405 included) leaves it
+on. The next search is checked again. A read-only session gets no button and no
+check. With warnings, a click lists them and a second button creates the rule.
 
 It holds plain `useState`, not react-query's `useMutation`, because upstream's
 tests render `DBSearchPage` behind a PARTIAL `@tanstack/react-query` mock.
@@ -153,10 +160,10 @@ The mistakes a change here tends to make, and what to do instead:
 
 ## What the routes reject
 
-- `/dfe/export-sql` answers 413 to a body over 16,384 characters of serialized
-  JSON. A Lucene search of up to 24,576 characters, counted the same
-  way, is left out of that total. A Lucene search that the parser can't read
-  gets 400 and the parser's message.
+- `/dfe/export-sql` answers 413 when the body is over 16,384 characters of
+  serialized JSON, not counting a top-level Lucene search of up to 24,576
+  characters. A Lucene search that the parser can't read gets 400 and the
+  parser's message.
 - `/dfe/create-rule` and `/dfe/validate-rule` take a request with an `Origin`
-  that names the host it was sent to, or with an `X-Requested-With` header, and
+  that names the host it was sent to or with an `X-Requested-With` header. They
   reject any other. The `Origin` scheme is not compared.

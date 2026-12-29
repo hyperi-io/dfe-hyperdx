@@ -159,10 +159,7 @@ docker compose --env-file .env --env-file .env.dfe \
   -f docker-compose.yml -f docker-compose.dfe.yml up -d
 ```
 
-`docker-compose.dfe.yml` overrides the `app` service's image and `MONGO_URI`.
-Name both env files: `.env.dfe` holds the DocumentDB login, and without it
-compose starts DocumentDB with a blank user and password. It also holds
-`DFE_HYPERDX_VERSION`, the fork release to run, which has no default.
+`docker-compose.dfe.yml` overrides the `app` service's image and `MONGO_URI`. Name both env files. `.env.dfe` supplies the DocumentDB login and `DFE_HYPERDX_VERSION`, the fork release to run. Set the version there or in the shell: it has no default and compose stops without it.
 
 DocumentDB serves the MongoDB wire protocol:
 
