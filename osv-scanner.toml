@@ -186,11 +186,19 @@ id = "GHSA-25mm-r35j-6hgm"
 reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
 
 [[IgnoredVulns]]
+id = "GHSA-2h56-6pjq-xv8m"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
 id = "GHSA-3wwj-8j6r-q339"
 reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
 
 [[IgnoredVulns]]
 id = "GHSA-4pf9-5fpx-xmr6"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-5vw7-xqq4-x9hg"
 reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
 
 [[IgnoredVulns]]
@@ -210,11 +218,19 @@ id = "GHSA-98v3-7xjr-fg83"
 reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
 
 [[IgnoredVulns]]
+id = "GHSA-9pfw-68pj-348w"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
 id = "GHSA-ffhw-4r4q-5cwv"
 reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
 
 [[IgnoredVulns]]
 id = "GHSA-gvrf-jx37-rjv5"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-hjrx-998g-jwmr"
 reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
 
 [[IgnoredVulns]]
