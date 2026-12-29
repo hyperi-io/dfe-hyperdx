@@ -66,7 +66,7 @@ describe('docker-compose.dfe.yml - the container settings', () => {
     'NEXT_PUBLIC_DFE_SHOW_SOURCE_ADD',
     'NEXT_PUBLIC_DFE_UI_BASE_URL',
   ])('passes %s through from the host', name => {
-    expect(compose).toMatch(new RegExp(`^ {6}${name}:$`, 'm'));
+    expect(compose.split('\n')).toContain(`      ${name}:`);
   });
 });
 
