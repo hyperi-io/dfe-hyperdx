@@ -9,7 +9,8 @@
 - A dashboard saved by anyone but the engine keeps no tile alert
   (`dfe/middleware/engine-alerts.ts`), and neither does a pack dashboard
   (`dfe/controllers/pack-content.ts`).
-- The image starts no alert checker (`docker/hyperdx/entry.prod.sh`).
+- The image starts no alert checker (`docker/hyperdx/entry.prod.sh`), and the
+  task returns early (`packages/api/src/tasks/checkAlerts/index.ts`).
 - The console sends a visit to `/alerts` back to `/search`
   (`packages/app/src/dfe/embedFeatures.ts`).
 

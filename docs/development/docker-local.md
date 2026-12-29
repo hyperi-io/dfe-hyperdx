@@ -1,15 +1,7 @@
 # DFE HyperDX - local docker, capped
 
-**Status: the caps layer does not load.** `docker-compose.caps.yml` still caps
-two services the move to DocumentDB removed, `postgres` among them, so compose
-rejects every command below that names it
-(`service "postgres" has neither an image nor a build context specified`). Until
-those blocks go, run the dev command without the caps files, since DocumentDB
-has no cap either way. The container command stays blocked: without the caps
-layer it starts ClickHouse and the collector uncapped.
-
 How to run the fork locally with hard memory caps on ClickHouse and the
-collectors. DocumentDB and the app stay uncapped. Both modes source the base
+collectors and DocumentDB. The app stays uncapped. Both modes source the base
 compose and the DFE override, and the caps layer goes last. The difference is
 whether the app runs locally (dev, hot reload) or in a container.
 
@@ -22,6 +14,7 @@ bring the infra up yourself and run the app separately:
 ```sh
 docker compose --env-file .env.dfe \
   -f docker-compose.dev.yml -f docker-compose.dfe.dev.yml \
+  -f docker-compose.caps.yml -f docker-compose.caps.dev.yml \
   up -d documentdb
 
 dotenvx run -f .env.dfe -f .env -- yarn app:dev:dfe
@@ -30,7 +23,7 @@ dotenvx run -f .env.dfe -f .env -- yarn app:dev:dfe
 App: <http://localhost:8080>, API: <http://localhost:8000>. It needs `.env.dfe`
 (dev credentials, gitignored, copied from `.env.dfe.example`).
 
-To run the app in a container, the closest to k8s, once the caps file loads:
+To run the app in a container, the closest to k8s:
 
 ```sh
 docker compose --env-file .env --env-file .env.dfe \
@@ -50,12 +43,12 @@ Layer `docker-compose.caps.yml` last. `docker compose up` (v2) honours
 | ---------------------- | ----- | ----------- | ----------------------------- |
 | ch-server (ClickHouse) | 2g    | 512m        | `docker-compose.caps.yml`     |
 | otel-collector         | 300m  | -           | `docker-compose.caps.yml`     |
+| documentdb             | 768m  | 192m        | `docker-compose.caps.yml`     |
 | otel-collector-json    | 300m  | -           | `docker-compose.caps.dev.yml` |
 | prometheus             | 300m  | -           | `docker-compose.caps.dev.yml` |
 
-The `documentdb` service has no cap. `otel-collector-json` and `prometheus` are
-capped in the dev file because the prod stack defines neither. **Never run this
-stack uncapped on a laptop.**
+`otel-collector-json` and `prometheus` are capped in the dev file because the
+prod stack defines neither. **Never run this stack uncapped on a laptop.**
 
 The compose keys map to Kubernetes one to one:
 

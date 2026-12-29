@@ -209,8 +209,10 @@ arrows let the request in without a connection._ Up:
   seed racing on another replica fail with a duplicate key, which reads as
   `present`. The dfe layer creates it in `oidc-proxy` mode alone, because
   `header-dev` and upstream seed several `DEFAULT_CONNECTIONS` onto one team.
-- A team, its connection or a registered source is written only once its unique
-  index is built. A failed build logs a warning and the next request tries it
+- A team, its connection, a source or a source manifest entry is written only
+  once its unique index is built. A failed build logs a warning. The next
+  request tries a team's index again, and the next source `PUT` tries its own. A
+  team's seed waits 30 seconds before it tries the connection or source index
   again.
 - A team holding no connection is seeded whatever happened before, so a failed
   first seed or a connection since deleted is restored.
@@ -221,7 +223,9 @@ arrows let the request in without a connection._ Up:
   until the claim lapses, so none answers for a team holding its connection but
   not yet its sources.
 - Packs that can't be given to a team leave it seeded, with its shipped
-  dashboards. A request after the next 30 seconds gives the packs again.
+  dashboards. If the pack pass itself fails, a request after the next 30 seconds
+  runs it again. A refused object, or a pack another run holds, waits for the
+  engine's next push.
 - The `dfe_one_source_name_per_team` index is started once Mongo connects. On
   DocumentDB a unique index on a non-empty collection builds in the background,
   and a first seed that started the build would wait on it.

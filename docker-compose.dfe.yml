@@ -110,8 +110,18 @@ services:
       DFE_AUTH_MODE:
       DFE_ENGINE_JWKS_URL:
       DFE_ENGINE_ISSUER:
+      DFE_ENGINE_TIMEOUT_MS:
+      DFE_ENGINE_CREATE_TIMEOUT_MS:
+      DFE_AUTH_DEFAULT_TEAM:
       # The origins that may frame the app, for the embed in dfe-ui
       DFE_EMBED_FRAME_ANCESTORS:
+      # dfe-ui's address, and the console's other settings
+      NEXT_PUBLIC_DFE_UI_BASE_URL:
+      NEXT_PUBLIC_DFE_DEFAULT_SOURCE:
+      NEXT_PUBLIC_DFE_EMBED_DEFAULT_SOURCE:
+      NEXT_PUBLIC_DFE_SHOW_SOURCE_ADD:
+      NEXT_PUBLIC_DFE_CHART_AI_ASSISTANT:
+      DFE_LOCAL_AUTH_PAGES:
       # TLS on the app and API, off unless both paths name files in the container
       HYPERDX_TLS_CERT_PATH:
       HYPERDX_TLS_KEY_PATH:

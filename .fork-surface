@@ -125,6 +125,12 @@ packages/app/styles/globals.css
 packages/app/src/components/SQLEditor/SQLInlineEditor.tsx
 packages/app/src/hooks/useAutoCompleteOptions.tsx
 packages/app/tests/e2e/README.md
+# DFE: four specs skip their alert checks while the embed has alerts off - see
+# docs/fork/what-we-changed.md.
+packages/app/tests/e2e/features/dashboard-source-variables.spec.ts
+packages/app/tests/e2e/features/dashboard-tile-editor-filters.spec.ts
+packages/app/tests/e2e/features/dashboard.spec.ts
+packages/app/tests/e2e/features/dashboards-list.spec.ts
 packages/app/tsconfig.build.json
 packages/common-utils/CHANGELOG.md
 packages/common-utils/README.md

@@ -47,6 +47,29 @@ describe('next.config.mjs - embed framing policy', () => {
   });
 });
 
+describe('docker-compose.dfe.yml - the container settings', () => {
+  const compose = read('../../docker-compose.dfe.yml');
+
+  // Compose hands the container only the variables the file names.
+  it.each([
+    'DFE_AUTH_DEFAULT_TEAM',
+    'DFE_AUTH_MODE',
+    'DFE_EMBED_FRAME_ANCESTORS',
+    'DFE_ENGINE_CREATE_TIMEOUT_MS',
+    'DFE_ENGINE_ISSUER',
+    'DFE_ENGINE_JWKS_URL',
+    'DFE_ENGINE_TIMEOUT_MS',
+    'DFE_LOCAL_AUTH_PAGES',
+    'NEXT_PUBLIC_DFE_CHART_AI_ASSISTANT',
+    'NEXT_PUBLIC_DFE_DEFAULT_SOURCE',
+    'NEXT_PUBLIC_DFE_EMBED_DEFAULT_SOURCE',
+    'NEXT_PUBLIC_DFE_SHOW_SOURCE_ADD',
+    'NEXT_PUBLIC_DFE_UI_BASE_URL',
+  ])('passes %s through from the host', name => {
+    expect(compose).toMatch(new RegExp(`^ {6}${name}:$`, 'm'));
+  });
+});
+
 describe('proxy.ts - the request-time framing policy', () => {
   const proxy = read('proxy.ts');
 

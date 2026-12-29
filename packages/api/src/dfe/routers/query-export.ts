@@ -374,8 +374,7 @@ router.post(
  *
  * Same body as create-rule, forwarded to the engine's non-mutating
  * POST /api/v1/rules/from-hyperdx/validate. It runs the engine's checks and
- * writes nothing. An engine without that route answers 404, forwarded as it is,
- * which is how the caller learns the engine is older.
+ * writes nothing. An engine without that route answers 404, forwarded as it is.
  */
 router.post(
   '/validate-rule',

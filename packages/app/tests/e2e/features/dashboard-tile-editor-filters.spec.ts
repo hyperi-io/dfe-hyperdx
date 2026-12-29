@@ -5,11 +5,15 @@
  * evaluate without the dashboard's selections — and an unsatisfied required
  * filter blocks the preview the same way it blocks the tile.
  */
+import { isEmbedFeatureEnabled } from '../../../src/dfe/embedFeatures';
 import { DashboardPage } from '../page-objects/DashboardPage';
 import { expect, test } from '../utils/base-test';
 import { DEFAULT_LOGS_SOURCE_NAME } from '../utils/constants';
 
 const SERVICE = 'frontend';
+
+// DFE: the embed has alerts off, so no alert control is rendered.
+const ALERTS = isEmbedFeatureEnabled('alerts');
 
 test.describe(
   'Dashboard filters in the tile editor preview',
@@ -73,6 +77,7 @@ test.describe(
       });
 
       await test.step('Configuring an alert forces the switch off', async () => {
+        if (!ALERTS) return;
         await dashboardPage.chartEditor.clickAddAlert();
 
         const toggle = dashboardPage.chartEditor.applyDashboardFiltersSwitch();
