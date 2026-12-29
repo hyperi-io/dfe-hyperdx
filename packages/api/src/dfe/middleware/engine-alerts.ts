@@ -1,6 +1,4 @@
 // DFE: alerting is the engine's, and a dashboard carries no alert of its own.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import type { NextFunction, Request, Response } from 'express';
 

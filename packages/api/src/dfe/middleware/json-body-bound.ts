@@ -6,8 +6,6 @@
 // first bounds that work for every route. Mounted at the end of parseBody
 // (middleware/bodyParser.ts) by security/patches/0004-json-body-bound.patch. Measurements are in
 // docs/fork/security-sync.md.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import type { NextFunction, Request, Response } from 'express';
 

@@ -893,11 +893,10 @@ journey.
 
 ### JSON in ORDER BY, facets and ranges
 
-ORDER BY was left alone until 2026-08-26 and now coerces via `dfeCoerceOrderBy`,
-which walks both the string and the `valueExpression[]` forms. This is a
-deliberate reversal, and it trades one wrong answer for another: previously a
-JSON sub-path was `Dynamic`, which ClickHouse refuses in ORDER BY, so the chart
-failed with a Code 44 that at least named its own fix. It now sorts, but
+ORDER BY coerces via `dfeCoerceOrderBy`, which walks both the string and the
+`valueExpression[]` forms. We chose this knowing it trades one wrong answer for another. Uncoerced, a
+JSON sub-path is `Dynamic`, which ClickHouse refuses in ORDER BY, so the chart
+fails with a Code 44 that at least names its own fix. Coerced, it sorts, but
 `toString` sorts lexically - "99.5" above "1000.25". Sorting a numeric JSON path
 correctly needs the path's concrete TYPE, and `getJSONKeys` keeps only
 `typeArr[0]`, which for a mixed-type path is whatever ClickHouse happened to
@@ -1193,7 +1192,8 @@ Config files edited in place:
   scripts, `lint` and `format:check` scoped to our files
   (`scripts/dfe-lint-ours.mjs`), and a `version` field that isn't the release
   version (see `VERSION`).
-- `packages/api/package.json` - adds `jose` and `prom-client`.
+- `packages/api/package.json` - adds `jose` and `prom-client`, and drops
+  `jsonwebtoken`, which upstream left declared when it removed the code using it.
 - `packages/{api,app,common-utils}/package.json` - a `typecheck` script each,
   and the api's and app's unit tests run on their `jest.dfe.config.js`.
 - `nx.json` - the task UI exits on its own. Our `ci:lint` and `ci:unit` entries

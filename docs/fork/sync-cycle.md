@@ -623,7 +623,8 @@ It is upstream's workflow and a sync touches the paths that wake it. It builds
 upstream's `all-in-one-auth` and `all-in-one-noauth` images (the Node app, the
 Go collector, ClickHouse and MongoDB) on a large runner after
 `scripts/ci/free-disk-space.sh 40`. A runner that can't offer 40 GB fails at that
-step, naming the number. Our deltas to the workflow are in
+step, naming the number. With 540 GB free the job builds, and our changes don't
+touch its Go compile. Our deltas to the workflow are in
 [what-we-changed.md](what-we-changed.md#build-ci-and-tooling).
 
 ---

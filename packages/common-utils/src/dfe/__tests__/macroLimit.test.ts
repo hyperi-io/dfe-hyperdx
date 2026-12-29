@@ -119,4 +119,14 @@ describe('the work of reading one template', () => {
     const config = dfeCheckRawSqlChart({ sqlTemplate, variables });
     expect(replaceMacros(config)).toMatch(/^'a'/);
   });
+
+  it('counts the filters only where the SQL has them', () => {
+    const filters = [
+      { type: 'sql' as const, condition: 'a = 1'.padEnd(16_385) },
+    ];
+    const check = (sqlTemplate: string) => () =>
+      dfeCheckRawSqlChart({ sqlTemplate, filters });
+    expect(check('SELECT 1')).not.toThrow();
+    expect(check('SELECT 1 WHERE $__filters')).toThrow('too long');
+  });
 });

@@ -1,6 +1,4 @@
 // Put a pack's console content on the teams the engine names, or take it off.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import express from 'express';
 import mongoose from 'mongoose';

@@ -1,8 +1,6 @@
 // DFE Query Export Router
 // Renders SQL from a HyperDX chart config or saved search for use
 // as a DFE Rule. Returns both the structured config and the rendered SQL.
-//
-// This is a NEW file -- it does not modify any upstream HyperDX files.
 
 import { ClickhouseClient } from '@hyperdx/common-utils/dist/clickhouse/node';
 import { getMetadata } from '@hyperdx/common-utils/dist/core/metadata';
@@ -178,7 +176,6 @@ router.post(
         throw new Api500Error('Invalid connection');
       }
 
-      // Create a ClickHouse client to fetch metadata
       const clickhouseClient = new ClickhouseClient({
         host: connection.host,
         username: connection.username,
@@ -201,7 +198,6 @@ router.post(
         from: source.from,
       } as ChartConfigWithOptDateRange;
 
-      // Render the chart config to SQL
       const chSql = await renderChartConfig(
         fullConfig,
         metadata,

@@ -7,8 +7,6 @@
 // never holds a credential its members were not each handed. This is the fork
 // half of the per-org connection seam (dfe-engine#124) - it replaces the global
 // DEFAULT_CONNECTIONS blob that handed every team every org's connection.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 /* eslint-disable @typescript-eslint/no-unsafe-type-assertion --
  * Bridging the engine's JSON response and the loosely-typed connection/source
  * controllers means asserting narrower types than their broad exports.

@@ -1,6 +1,4 @@
 // An index the dfe layer adds to an upstream collection, built once per process.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import logger from '@/utils/logger';
 

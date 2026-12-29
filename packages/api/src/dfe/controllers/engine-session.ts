@@ -8,8 +8,6 @@
 // plus one platform team. Two callers share a team only when the engine gives
 // them the same ClickHouse identity. Anything short of a readable engine answer
 // is a refusal.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import { createHash } from 'node:crypto';
 

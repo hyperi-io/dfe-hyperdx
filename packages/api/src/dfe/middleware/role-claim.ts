@@ -11,8 +11,6 @@
 //
 // The engine's `viewer` role is read-only: it may query and read, and every
 // other write it sends is refused (refuseReadOnlyWrites).
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import type { NextFunction, Request, Response } from 'express';
 

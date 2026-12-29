@@ -3,8 +3,6 @@
 // A delete is tombstoned so the provisioner stops re-creating it. This clears
 // the team's tombstones and reprovisions inside the request, so the list is
 // correct as soon as the query refetches.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import { ActionIcon, Button, Tooltip } from '@mantine/core';
 import { notifications } from '@mantine/notifications';

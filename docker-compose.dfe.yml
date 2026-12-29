@@ -18,8 +18,8 @@
 #   4. Points the 'app' service MONGO_URI at the gateway, over TLS checked against
 #      that CA and with a SCRAM-SHA-256 login
 #
-# The HyperDX application code is completely unchanged -- Mongoose, connect-mongo,
-# and passport-local-mongoose all work through the DocumentDB gateway.
+# Mongoose, connect-mongo and passport-local-mongoose work unmodified through the
+# DocumentDB gateway. The API adds a connection reset on a failover.
 
 services:
   # Disable upstream mongo service (empty profile prevents it from starting)

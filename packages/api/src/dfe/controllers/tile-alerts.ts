@@ -1,6 +1,4 @@
 // Alerting is the engine's, so no dashboard written in DFE mode carries a tile alert.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;

@@ -1,7 +1,5 @@
 // ky's `beforeError` hook: a 4xx error carries the response body's reason as its
 // message, where ky's own is only the status line. Other errors pass through.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import type { HTTPError } from 'ky';
 

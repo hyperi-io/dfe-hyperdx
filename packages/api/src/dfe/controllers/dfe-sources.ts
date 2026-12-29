@@ -10,8 +10,6 @@
 // Ownership: the fork writes only sources the manifest claims, and the manifest
 // never claims a name ensureOrgConnection seeds. A name a team already holds
 // that the manifest does not claim is left alone too.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 /* eslint-disable @typescript-eslint/no-unsafe-type-assertion --
  * The source controllers take the discriminated ISourceInput union; the engine's
  * body is validated at the route and asserted into it here, once.

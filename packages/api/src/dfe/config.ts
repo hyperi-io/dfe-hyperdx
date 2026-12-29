@@ -6,9 +6,8 @@
 const env = process.env;
 
 // DFE_AUTH_MODE selects the identity strategy:
-//   - 'oidc-proxy' : verify the engine's ES384 JWT (defence-in-depth PEP;
-//                    Envoy already verified it at the edge). This is the
-//                    default DFE behaviour.
+//   - 'oidc-proxy' : verify the engine's ES384 JWT. This is the default DFE
+//                    behaviour.
 //   - 'header-dev' : DEV-ONLY fallback that trusts DFE_AUTH_HEADER_EMAIL /
 //                    _GROUPS without cryptographic verification, so local
 //                    dev works without a running engine. Never for prod.

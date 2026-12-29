@@ -23,8 +23,7 @@
 // the API port. Paths and bodies are unchanged, which is what the probes and the
 // operators actually read.
 //
-// This is a NEW file - it does not modify any upstream HyperDX file. Upstream's
-// own /api/health is left untouched; this is the additive scalo surface.
+// Upstream's own /api/health is left untouched; this is the additive scalo surface.
 //
 // These routes MUST be mounted ahead of the session/passport and admin-lockdown
 // middleware: a probe is unauthenticated, and a health route sitting behind auth

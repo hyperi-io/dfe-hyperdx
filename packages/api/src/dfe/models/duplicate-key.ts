@@ -1,7 +1,5 @@
 // MongoDB's duplicate-key error, raised when concurrent inserts collide on a
 // unique index. DocumentDB surfaces the same code.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import { withRetry } from '@/utils/retry';
 

@@ -1,6 +1,4 @@
 // A pack's dashboard or saved search, resolved for one team.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import {
   validateDashboardFilterModes,

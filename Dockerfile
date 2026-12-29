@@ -12,7 +12,7 @@
 # container stage drives a single, contextless build.
 #
 # Scope: the API + App service image only. It shares an external ClickHouse
-# (dfe-docker) and talks to FerretDB/Mongo at runtime -- ClickHouse, Mongo and
+# (dfe-docker) and talks to DocumentDB/Mongo at runtime -- ClickHouse, Mongo and
 # the OTel collector are NOT bundled here (that is upstream's all-in-one target,
 # deliberately excluded). Runtime config (connections, sources, theme, auth
 # mode) comes from env at container start, not baked into the image.

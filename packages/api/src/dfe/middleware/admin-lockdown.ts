@@ -4,8 +4,6 @@
 //
 // Two of them open a narrow, secret-free read instead of refusing outright,
 // because the console loads that read on every page.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import type { NextFunction, Request, Response } from 'express';
 

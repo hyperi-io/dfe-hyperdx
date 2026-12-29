@@ -14,8 +14,6 @@
 // the dashboard is shipped, or cannot record the tombstone of a delete.
 //
 // GET is untouched, and so is every non-provisioned dashboard.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import type { NextFunction, Request, Response } from 'express';
 import { Types } from 'mongoose';

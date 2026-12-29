@@ -1,6 +1,4 @@
 // The dashboards and saved searches an installed pack puts on the teams it is for.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import mongoose from 'mongoose';
 

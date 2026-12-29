@@ -2,8 +2,6 @@
 // Reads identity headers set by Envoy (after OIDC validation) and
 // resolves the user + team in HyperDX. Populates req.user the same
 // way Passport does, so existing isUserAuthenticated passes through.
-//
-// This is a NEW file — it does not modify any upstream HyperDX files.
 
 import type { NextFunction, Request, Response } from 'express';
 

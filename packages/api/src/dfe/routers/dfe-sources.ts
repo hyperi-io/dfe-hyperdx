@@ -8,8 +8,6 @@
 //
 // Engine-only: the listing spans teams, so it is not a read a human may make.
 // api-app.ts mounts it behind requireServicePrincipal.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import { SourceKind } from '@hyperdx/common-utils/dist/types';
 import express from 'express';

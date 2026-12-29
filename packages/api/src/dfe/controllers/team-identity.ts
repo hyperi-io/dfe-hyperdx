@@ -1,6 +1,4 @@
 // Whose ClickHouse connection a team holds.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 /**
  * The ClickHouse users a team's connections sign in as, other than the one the

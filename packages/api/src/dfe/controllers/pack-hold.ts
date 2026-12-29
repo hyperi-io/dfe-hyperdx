@@ -1,6 +1,4 @@
 // The lease on an installed pack, which one run at a time writes its objects under.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import mongoose, { type FilterQuery, type UpdateQuery } from 'mongoose';
 

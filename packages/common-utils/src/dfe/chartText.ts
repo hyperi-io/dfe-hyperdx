@@ -253,6 +253,8 @@ export function dfeCheckRawSqlChart<
   if (!isBrowser && config.sqlTemplate.length > MAX_TEMPLATE_CHARS)
     throw new ChartTextTooLongError('The SQL is', MAX_TEMPLATE_CHARS);
   checkValues([config.sqlTemplate], config.variables);
-  checkWhere(filterTexts(config.filters));
+  // Only `$__filters` puts the filters in the SQL.
+  if (config.sqlTemplate.includes('$__filters'))
+    checkWhere(filterTexts(config.filters));
   return config;
 }

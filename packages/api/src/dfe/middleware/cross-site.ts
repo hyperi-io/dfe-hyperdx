@@ -12,8 +12,6 @@
 // DFE_COOKIE_DOMAIN so it reaches the embedded HyperDX subdomain. SameSite=Lax
 // already keeps that cookie off a cross-site POST; this holds when a deployment
 // authenticates some other way.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import type { NextFunction, Request, Response } from 'express';
 
