@@ -11,8 +11,6 @@
 // flip is wired from this new dfe/ module instead. A plain SIGTERM listener
 // coexists with http-graceful-shutdown's own handler -- Node runs every listener
 // -- so readyz flips to 503 the instant the signal arrives, ahead of the drain.
-//
-// This is a NEW file - it does not modify any upstream HyperDX file.
 
 import type { Application } from 'express';
 

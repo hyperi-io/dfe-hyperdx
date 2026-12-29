@@ -6,8 +6,6 @@
 // team, and an expired claim is how a failed attempt gets retried. Whether a team
 // is seeded is its connections, never this claim, so a deleted connection is
 // seeded again. The settled mark only tells other requests when to stop waiting.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -88,7 +86,7 @@ export async function claimTeamSeed(
   if (lapsed.matchedCount > 0) {
     return claim;
   }
-  // An insert, not an upsert: FerretDB answers an upsert collision with InternalError, not a duplicate key.
+  // An insert, not an upsert, so a collision always answers with a duplicate key.
   try {
     await DfeTeamSeed.create({ team: teamId, claimedAt: now, claim });
     return claim;

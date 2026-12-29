@@ -23,7 +23,7 @@ Read `security/overrides.yaml` first for the bar an entry has to clear.
 - [2026-09-04 - npm's advisory endpoint is browning out, so the gate is a coin toss](#2026-09-04---npms-advisory-endpoint-is-browning-out-so-the-gate-is-a-coin-toss)
 - [2026-09-21 - a fresh 26, and two verdicts that had gone stale under us](#2026-09-21---a-fresh-26-and-two-verdicts-that-had-gone-stale-under-us)
 - [2026-09-25 - npm's advisory endpoint answers again, so audit is blocking again](#2026-09-25---npms-advisory-endpoint-answers-again-so-audit-is-blocking-again)
-- [2026-09-27 - image-size, and the copy Dependabot can't see](#2026-09-27---image-size-and-the-copy-dependabot-cannot-see)
+- [2026-09-27 - image-size, and the copy Dependabot cannot see](#2026-09-27---image-size-and-the-copy-dependabot-cannot-see)
 - [2026-10-01 - four claims the dismissals stood on, and the tar critical](#2026-10-01---four-claims-the-dismissals-stood-on-and-the-tar-critical)
 - [2026-10-01 - axios, webpack-dev-middleware, and seven comments that named the wrong copy](#2026-10-01---axios-webpack-dev-middleware-and-seven-comments-that-named-the-wrong-copy)
 - [2026-10-06 - the 2.40.0 sync](#2026-10-06---the-2400-sync)
@@ -1946,7 +1946,7 @@ The worst bodies inside the first two limits, measured the same way:
 
 Outside them, the same record at 1,000,000 keys took 3.8 s and 756 MB.
 
-These are the measured member bodies, not every body inside the limits. The wider bound of a pack push (sent by the engine alone) isn't measured. What is left is the request-volume class THREAT-MODEL.md already carries. PUT `/pinned-filters` declares up to 100 keys of 50 values,
+So one request can no longer end the process. Corrected 2026-12-28: these are the measured member bodies, not every body inside the limits. The wider bound of a pack push (sent by the engine alone) isn't measured. What is left is the request-volume class THREAT-MODEL.md already carries. PUT `/pinned-filters` declares up to 100 keys of 50 values,
 5,100 array elements, which the bound refuses above 2,000. The console pins a
 handful.
 

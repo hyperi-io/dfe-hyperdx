@@ -1814,7 +1814,7 @@ async function renderSeriesLimitCte(
   // same expression as ranking on select[0] alone. Aliases are stripped because
   // expressions are interpolated bare, and in ratio mode they land inside `divide(...)`
   // where a trailing `AS "alias"` is a syntax error.
-  // DFE: only the rank is rendered, so what `dfeRenderOnce` counts is written.
+  // DFE: outside a ratio only select[0] is passed, so all `dfeRenderOnce` counts is written.
   const rankRendered = await renderSelectList(
     (isRatioChartConfig(chartConfig.select, chartConfig)
       ? chartConfig.select

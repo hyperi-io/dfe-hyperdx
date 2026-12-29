@@ -5,8 +5,6 @@
 // the page which session it is, so it can leave out an action that would only
 // answer 403. The server stays the control: this is a hint for drawing the page.
 // shipped-dashboards mounts it, so api-app.ts carries no line for it.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import express from 'express';
 

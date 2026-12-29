@@ -7,8 +7,6 @@
 //
 // The query helpers live beside the schema rather than in a controller so the
 // provisioner does not import the module that imports the provisioner.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import mongoose, { Schema } from 'mongoose';
 

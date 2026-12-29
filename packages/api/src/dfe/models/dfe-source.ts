@@ -7,8 +7,6 @@
 //
 // The engine remains the source of truth. This is a record of what it pushed,
 // rebuilt by the next push, and never edited by a human.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import mongoose, { Schema } from 'mongoose';
 

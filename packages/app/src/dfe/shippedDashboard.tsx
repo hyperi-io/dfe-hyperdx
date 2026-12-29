@@ -5,8 +5,6 @@
 // page used to attempt those writes anyway and surfaced the 403 as "Unable to
 // save dashboard". `useDfeDashboard` keeps upstream's `useDashboard` signature
 // and swallows the write instead, so no request is made and no toast can fire.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import { useCallback } from 'react';
 import { useRouter } from 'next/router';

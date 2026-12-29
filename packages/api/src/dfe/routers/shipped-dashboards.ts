@@ -8,8 +8,6 @@
 //
 // Team membership is the authorisation until the engine issues a role claim; see
 // dfe/middleware/role-claim for what happens the day it does.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import express from 'express';
 import fs from 'fs';

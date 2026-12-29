@@ -5,8 +5,6 @@
 // route resolves the caller's own team's shipped default dashboard and
 // redirects, giving dfe-ui one deployment-independent path to point `/observe`
 // at.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/router';

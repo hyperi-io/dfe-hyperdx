@@ -8,8 +8,6 @@
 // event-loop lag, GC, heap -- which is the Node equivalent of what the Rust
 // services report about their runtime. The `info` gauge is added by hand to match
 // theirs (info{version,commit} 1).
-//
-// This is a NEW file - it does not modify any upstream HyperDX file.
 
 import { readFileSync } from 'node:fs';
 

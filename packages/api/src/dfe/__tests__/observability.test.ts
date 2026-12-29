@@ -193,7 +193,7 @@ describe('counters an operator reads with self-telemetry off', () => {
     expect(text).not.toContain('status_code="200"');
   });
 
-  test('counts a failover rebuild and a handled error on /metrics', async () => {
+  test('counts a failover reset and a handled error on /metrics', async () => {
     mongoFailoverResets.inc({ code: '50' });
     await request(app).get('/broken').expect(500);
 

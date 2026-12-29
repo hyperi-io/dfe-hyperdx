@@ -8,8 +8,6 @@
 // identity team on their next request; the old team's dashboards, saved
 // searches and sources are left where they are. Operator evidence queries:
 // docs/architecture/team-identity.md.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import * as dfeConfig from '@/dfe/config';
 import { ensureOneSourceNamePerTeam } from '@/dfe/controllers/dfe-sources';

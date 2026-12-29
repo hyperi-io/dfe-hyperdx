@@ -5,8 +5,6 @@
 // caller's own Authorization or ?user= beside those makes ClickHouse refuse the
 // query (code 516), and the dfe_token cookie would hand the engine token to the
 // datastore.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import type { NextFunction, Request, Response } from 'express';
 

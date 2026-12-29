@@ -19,6 +19,7 @@
 #     -f docker-compose.dev.yml -f docker-compose.dfe.dev.yml \
 #     -f docker-compose.caps.yml -f docker-compose.caps.dev.yml up -d
 # Usage (prod image - app in a container): swap dfe.dev.yml for dfe.yml and drop caps.dev.yml.
+# On a small machine, lower ClickHouse's limit to 1536m.
 
 services:
   ch-server:

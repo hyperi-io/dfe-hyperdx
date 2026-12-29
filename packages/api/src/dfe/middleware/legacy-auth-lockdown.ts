@@ -9,8 +9,6 @@
 // Invite CREATION (POST /team/invitation) is already engine-only through
 // requireServicePrincipal on the /team mount. The three routes below live on
 // the public root router, which no other middleware sees.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import type { NextFunction, Request, Response } from 'express';
 

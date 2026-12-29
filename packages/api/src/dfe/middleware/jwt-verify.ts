@@ -1,9 +1,8 @@
 // DFE Engine JWT Verification Middleware
 //
-// The DFE engine is the single JWT issuer. Envoy verifies the engine's
-// ES384 token at the edge and forwards it; hyperdx is a Policy Enforcement
-// Point and MUST verify it too (defence in depth) rather than trust an
-// unauthenticated header. We verify against the engine's JWKS.
+// The DFE engine is the single JWT issuer. By default the gateway checks no
+// token on the HyperDX route, so this is where the engine's ES384 token is
+// verified, against the engine's JWKS.
 //
 // On a valid token we ask the engine for the session's ClickHouse identity and
 // role, resolve the user + the team named after that identity
@@ -12,8 +11,6 @@
 // is never read. On a missing/invalid token we fall through (no 401 here) - the
 // route-level isUserAuthenticated guard rejects unauthenticated requests. A
 // valid token the engine refuses, or cannot answer for, is refused here.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
 
 import type { NextFunction, Request, Response } from 'express';
 import type { JWTPayload, JWTVerifyGetKey } from 'jose';

@@ -179,7 +179,7 @@ export function CreateRuleFromSearch({
       sentToEngine = true;
       const rule = await createRule(rawSql, savedSearchName);
 
-      // Open the created rule in the DFE UI. One held for review has no page yet.
+      // A rule held for review has no page yet.
       if (!rule.review_required) {
         window.open(`${DFE_UI_BASE_URL}/rules/${rule.id}`, '_blank');
       }
