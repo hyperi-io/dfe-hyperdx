@@ -163,7 +163,7 @@ The mistakes a change here tends to make, and what to do instead:
 - `/dfe/export-sql` answers 413 when the body is over 16,384 characters of
   serialized JSON, not counting a top-level Lucene search of up to 24,576
   characters. A Lucene search that the parser can't read gets 400 and the
-  parser's message.
+  parser's message. So does a chart whose SQL is too long once it's written out.
 - `/dfe/create-rule` and `/dfe/validate-rule` take a request with an `Origin`
   that names the host it was sent to or with an `X-Requested-With` header. They
   reject any other. The `Origin` scheme is not compared.

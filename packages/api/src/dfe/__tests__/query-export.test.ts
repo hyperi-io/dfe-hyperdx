@@ -43,6 +43,10 @@ jest.mock('@hyperdx/common-utils/dist/dfe/parameterizedQuery', () => ({
 }));
 
 import { renderChartConfig } from '@hyperdx/common-utils/dist/core/renderChartConfig';
+import { ChartTextTooLongError } from '@hyperdx/common-utils/dist/dfe/chartText';
+import { ExpansionTooLargeError } from '@hyperdx/common-utils/dist/dfe/expansionLimit';
+import { TooManyValuesError } from '@hyperdx/common-utils/dist/dfe/longSearch';
+import { TooManyMacrosError } from '@hyperdx/common-utils/dist/dfe/macroLimit';
 import { parse } from '@hyperdx/common-utils/dist/queryParser';
 import express from 'express';
 import mongoose from 'mongoose';
@@ -475,6 +479,23 @@ describe('POST /dfe/export-sql renders the view as it runs', () => {
       .send({ chartConfig: { ...CHART_CONFIG, ...overrides } });
 
     expect(res.status).toBe(200);
+  });
+
+  it.each([
+    ['a chart too long', new ChartTextTooLongError('The SQL is'), 400],
+    ['an expansion too large', new ExpansionTooLargeError(), 400],
+    ['too many macros', new TooManyMacrosError(), 400],
+    ['too many values', new TooManyValuesError(), 400],
+    ['any other fault', new Error('the renderer broke'), 500],
+  ])('answers %s with its own status', async (_name, err, status) => {
+    mockRender.mockRejectedValueOnce(err);
+
+    const res = await request(app)
+      .post('/dfe/export-sql')
+      .send({ chartConfig: CHART_CONFIG });
+
+    expect(res.status).toBe(status);
+    if (status === 400) expect(res.body).toEqual({ error: err.message });
   });
 
   /** A body over the cap is refused before anything parses it. */

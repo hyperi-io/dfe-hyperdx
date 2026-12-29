@@ -1,4 +1,5 @@
 /** DFE: how much text macros and variables may write into a query. */
+import { RenderLimitError } from '@/dfe/renderLimit';
 import type { TemplateExpander } from '@/variables';
 
 /** Four times ClickHouse's default `max_query_size`. */
@@ -7,7 +8,7 @@ export const MAX_EXPANDED_CHARS = 1024 * 1024;
 /** The most times a macro writes one of its arguments out. */
 const MAX_COPIES = 2;
 
-export class ExpansionTooLargeError extends Error {
+export class ExpansionTooLargeError extends RenderLimitError {
   constructor() {
     super(
       `This query is too large once its macros and variables are expanded. They may write ${MAX_EXPANDED_CHARS.toLocaleString('en')} characters at most.`,

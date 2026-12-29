@@ -7,6 +7,7 @@ import { getMetadata } from '@hyperdx/common-utils/dist/core/metadata';
 import { renderChartConfig } from '@hyperdx/common-utils/dist/core/renderChartConfig';
 import { dfeRenderForRule } from '@hyperdx/common-utils/dist/dfe/jsonPath';
 import { dfeParameterizedQueryToSql } from '@hyperdx/common-utils/dist/dfe/parameterizedQuery';
+import { RenderLimitError } from '@hyperdx/common-utils/dist/dfe/renderLimit';
 import { parse } from '@hyperdx/common-utils/dist/queryParser';
 import {
   ChartConfigWithOptDateRange,
@@ -217,6 +218,9 @@ router.post(
         },
       });
     } catch (err) {
+      if (err instanceof RenderLimitError) {
+        return res.status(400).json({ error: err.message });
+      }
       logger.error({ err }, 'DFE: export-sql failed');
       next(err);
     }
