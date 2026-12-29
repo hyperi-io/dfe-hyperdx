@@ -7,7 +7,7 @@
  * anchors are asserted against the stylesheet rather than duplicated as
  * constants.
  */
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 
 import { MANTINE_FONT_MAP } from '@/config/fonts';
@@ -27,6 +27,50 @@ const cssToken = (name: string): string => {
     throw new Error(`token --${name} not found in _tokens.scss`);
   }
   return match[1].toLowerCase();
+};
+
+const stripped = (scss: string) => scss.replace(/\/\*[\s\S]*?\*\//g, '');
+
+// The body between the braces that follow `header`, however it is laid out.
+const block = (scss: string, header: string): string => {
+  const at = scss.indexOf(header);
+  if (at < 0) return '';
+  const open = scss.indexOf('{', at);
+  let depth = 0;
+  for (let i = open; i < scss.length; i++) {
+    if (scss[i] === '{') depth++;
+    if (scss[i] === '}' && --depth === 0) return scss.slice(open + 1, i);
+  }
+  return '';
+};
+
+// A rule's declarations with its mixins written out.
+const declarations = (header: string): string => {
+  const scss = stripped(tokensScss);
+  const shared = stripped(read('src/theme/_chart-categorical-tokens.scss'));
+  const expand = (body: string): string =>
+    body.replace(
+      /@include (shared-chart\.)?([\w-]+);/g,
+      (_match, namespace, name) =>
+        expand(block(namespace ? shared : scss, `@mixin ${name} `)),
+    );
+  return expand(block(scss, header));
+};
+
+// Every colour token the app's own source reads with `var()`.
+const usedColourTokens = (): string[] => {
+  const names = ['src', 'styles', 'pages'].flatMap(root =>
+    readdirSync(join(APP_ROOT, root), { recursive: true, encoding: 'utf-8' })
+      .filter(file => /\.(tsx?|s?css)$/.test(file))
+      .filter(file => !/__tests__|\.stories\.|_tokens\.scss/.test(file))
+      .flatMap(file =>
+        Array.from(
+          read(join(root, file)).matchAll(/var\(\s*(--color-[\w-]+)\s*[,)]/g),
+          match => match[1],
+        ),
+      ),
+  );
+  return [...new Set(names)].sort();
 };
 
 type Brand = typeof import('@/dfe/brand');
@@ -96,20 +140,28 @@ describe('upstream files take the DFE brand', () => {
     expect(baseTokens).not.toContain("@use './tokens';");
   });
 
-  it('emits its tokens for both colour schemes, unscoped', () => {
-    // Nothing puts a theme class on <html> any more, so a scoped block would
-    // never match.
-    expect(tokensScss).toContain("\n[data-mantine-color-scheme='dark'] {");
-    expect(tokensScss).toContain("\n[data-mantine-color-scheme='light'] {");
-    expect(tokensScss).not.toMatch(/\.theme-[a-z]+\[/);
-  });
+  // Nothing puts a theme class on <html>, so a scoped block would never match.
+  it.each(['dark', 'light'])(
+    'defines every colour token the app reads, unscoped, in %s',
+    scheme => {
+      const body = declarations(`[data-mantine-color-scheme='${scheme}']`);
+      const used = usedColourTokens();
+
+      expect(used).toContain('--color-viz-range-handle');
+      expect(used.filter(name => !body.includes(`${name}:`))).toEqual([]);
+    },
+  );
 
   it('caps the search summary SearchInputV2.tsx renders', () => {
     const hook = 'search-query-description';
     expect(tokensScss).toContain("@use './search-panel';");
-    expect(read('src/theme/themes/dfe/_search-panel.scss')).toContain(
-      `[data-testid='${hook}'] {\n  max-height:`,
+    const rule = block(
+      stripped(read('src/theme/themes/dfe/_search-panel.scss')),
+      `[data-testid='${hook}']`,
     );
+    expect(rule).toMatch(/max-height: 110px;/);
+    expect(rule).toMatch(/overflow-y: auto;/);
+    expect(rule).toMatch(/overflow-wrap: anywhere;/);
     expect(read('src/components/SearchInput/SearchInputV2.tsx')).toContain(
       `data-testid="${hook}"`,
     );

@@ -53,6 +53,11 @@ test.describe(
   'Search: native JSON body column',
   { tag: ['@search', '@full-stack'] },
   () => {
+    test.skip(
+      process.env.HDX_E2E_DFE_SEEDED !== 'true',
+      'needs full-stack mode and playwright.dfe.config.ts, which seeds the DFE sources',
+    );
+
     test.beforeEach(async ({ page }) => {
       const searchPage = new SearchPage(page);
       await searchPage.goto();

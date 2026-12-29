@@ -108,17 +108,21 @@ describe('BoundedSqlParser', () => {
 
 describe('trimSqlEnd', () => {
   it.each([
-    ['a comment', "lower(a) = 'x' -- note", "lower(a) = 'x'"],
-    ['a block comment', 'a = 1 /* note */ ', 'a = 1'],
-    ['a semicolon', 'a = 1 ;\n', 'a = 1'],
+    ['a comment', "lower(a) = 'x' -- note", "lower(a) = 'x' "],
+    ['a block comment', 'a = 1 /* note */ ', 'a = 1 '],
+    ['a comment that starts with #', 'a = 1 # note', 'a = 1 '],
+    ['a comment that starts with #!', 'a = 1 #! note', 'a = 1 '],
+    ['no # in quotes', "a = '# b' OR `# c` = 1", "a = '# b' OR `# c` = 1"],
+    ['a semicolon', 'a = 1 ;\n', 'a = 1 '],
     ['a semicolon and a comment', 'a = 1; -- b; c', 'a = 1'],
     ['no comment inside it', 'a /* b */ = 1', 'a /* b */ = 1'],
     ['no text in quotes', "a = '; -- it\\'s'", "a = '; -- it\\'s'"],
+    ['no name with an escaped quote', '`a\\`--` = 1', '`a\\`--` = 1'],
     ['no name in quotes', '`a--` = "b;"', '`a--` = "b;"'],
     ['no minus', 'a - -1', 'a - -1'],
     ['no text in a heredoc', 'a = $$b -- c$$', 'a = $$b -- c$$'],
     ['no text in a named heredoc', 'a = $x$$$; --$x$', 'a = $x$$$; --$x$'],
-    ['a comment after a name with $ in it', 'a$b$ = 1 -- c', 'a$b$ = 1'],
+    ['a comment after a name with $ in it', 'a$b$ = 1 -- c', 'a$b$ = 1 '],
   ])('drops %s', (_, sql, expected) => {
     expect(trimSqlEnd(sql)).toBe(expected);
   });
@@ -187,8 +191,55 @@ describe('SQL past the limit', () => {
       });
     expect(await render()).toBe("attr_k = 'v'");
     expect(await render(past())).toBe(CONDITION);
-    expect(await render(past(), `${CONDITION} -- note`)).toBe(CONDITION);
+    expect(await render(past(), `${CONDITION} -- note`)).toBe(`${CONDITION} `);
   });
+
+  it.each(['-- note', '# note', '/* note */', ';'])(
+    'reads a filter that is only %s as no filter',
+    async condition => {
+      const { sql } = await renderChartConfig(
+        {
+          connection: 'c1',
+          from: { databaseName: 'dfe', tableName: 'main' },
+          timestampValueExpression: 'ts',
+          select: 'a',
+          where: condition,
+          whereLanguage: 'sql',
+          filters: [
+            { type: 'sql', condition },
+            { type: 'sql', condition: 'b = 1' },
+          ],
+        },
+        metadata,
+        undefined,
+      );
+      expect(sql).toMatch(/ WHERE \(+b = 1\)+\s*$/);
+    },
+  );
+
+  it.each(['-- note', '# note', '/* note */', ';'])(
+    'counts every row for a series whose condition is only %s',
+    async condition => {
+      const { sql } = await renderChartConfig(
+        {
+          connection: 'c1',
+          from: { databaseName: 'dfe', tableName: 'main' },
+          timestampValueExpression: 'ts',
+          where: '',
+          select: [condition, 'b = 1'].map(aggCondition => ({
+            aggFn: 'count',
+            valueExpression: '',
+            aggCondition,
+            aggConditionLanguage: 'sql',
+          })),
+        },
+        metadata,
+        undefined,
+      );
+      expect(sql).toMatch(/^SELECT count\(\),\s*countIf\(b = 1\)/);
+      expect(sql).not.toContain('WHERE');
+    },
+  );
 
   it('groups by what it selects', async () => {
     const { sql } = await renderChartConfig(

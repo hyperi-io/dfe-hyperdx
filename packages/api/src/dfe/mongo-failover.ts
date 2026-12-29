@@ -42,6 +42,10 @@ const failoverResets = getCounter('hyperdx.mongodb.failover_resets', {
     'Count of MongoDB connection resets after a write reached a demoted primary, labeled by error code.',
 });
 
+// Started at zero, so the first reset shows in a rate.
+for (const code of [EXCEEDED_TIME_LIMIT, ...NOT_PRIMARY_CODES, 'timeout'])
+  mongoFailoverResets.inc({ code }, 0);
+
 const watched = new WeakSet<MongoClient>();
 
 /** Whether a server error means this connection reaches a primary no longer. */

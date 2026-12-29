@@ -1,10 +1,12 @@
 /**
- * The Create Rule explanation opens clear of the search controls, which wrap in
- * a narrow window and take the clicks of whatever it covers.
+ * The Create Rule popover opens clear of the search controls, which wrap in a
+ * narrow window and take the clicks of whatever it covers.
  *
  * The API's answers are stubbed: the session is writable, and the engine's dry
- * run refuses the search.
+ * run refuses the search unless a test has it warn.
  */
+import type { Page } from '@playwright/test';
+
 import { expect, test } from '../utils/base-test';
 
 const VIEWPORTS = [
@@ -12,41 +14,68 @@ const VIEWPORTS = [
   { name: 'narrow', width: 800, height: 900 },
 ];
 
-test.describe('Search: Create Rule explanation', { tag: ['@search'] }, () => {
+// A search with no `where` is refused by the page itself, without asking.
+const TIME_ONLY = 'Timestamp >= now() - INTERVAL 1 DAY';
+
+async function searchOnTimeAlone(page: Page) {
+  await page.goto('/search');
+  // A `where` is only searched beside a source, which the page picks first.
+  await expect(page).toHaveURL(/[?&]source=/);
+  const url = new URL(page.url());
+  url.searchParams.set('where', TIME_ONLY);
+  url.searchParams.set('whereLanguage', 'sql');
+  // The default sort changes once the table's metadata is in, which closes the popover.
+  url.searchParams.set('orderBy', 'Timestamp DESC');
+  await page.goto(url.toString());
+}
+
+test.describe('Search: Create Rule popover', { tag: ['@search'] }, () => {
+  let asked: string[] = [];
+
   test.beforeEach(async ({ page }) => {
+    asked = [];
     await page.route('**/dfe/session', route =>
       route.fulfill({ json: { role: 'admin', readOnly: false } }),
     );
-    await page.route('**/dfe/export-sql', route =>
-      route.fulfill({ json: { rawSql: 'SELECT 1' } }),
-    );
-    await page.route('**/dfe/validate-rule', route =>
-      route.fulfill({
+    await page.route('**/dfe/export-sql', route => {
+      asked.push('export-sql');
+      return route.fulfill({ json: { rawSql: 'SELECT 1' } });
+    });
+    await page.route('**/dfe/validate-rule', route => {
+      asked.push('validate-rule');
+      return route.fulfill({
         status: 422,
         contentType: 'application/problem+json',
         body: JSON.stringify({
           code: 'rule_empty_filter',
           detail: 'no filter',
-          dropped_bounds: ['TimestampTime >= 1'],
+          dropped_bounds: [TIME_ONLY],
         }),
-      }),
-    );
+      });
+    });
   });
 
   for (const { name, width, height } of VIEWPORTS) {
     test(`covers no search control at a ${name} viewport`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      await page.goto('/search');
+      await searchOnTimeAlone(page);
 
       const button = page.getByTestId('create-rule-from-search-button');
       await expect(button).toHaveAttribute('aria-disabled', 'true', {
         timeout: 30_000,
       });
-      // The button is aria-disabled, which Playwright would otherwise wait out.
-      await button.click({ force: true });
+      // The button is aria-disabled, which `click()` would wait out.
+      await button.hover();
+      await page.mouse.down();
+      await page.mouse.up();
 
       const explanation = page.getByTestId('create-rule-precheck');
-      await expect(explanation).toBeVisible();
+      await expect(explanation).toContainText(
+        'This search only filters on time.',
+      );
+      await expect(explanation).toContainText(TIME_ONLY);
+      expect(asked).toContain('export-sql');
+      expect(asked).toContain('validate-rule');
 
       // Polled, as the popover moves into place over its opening transition.
       const controls = page.getByTestId('search-form');
@@ -63,4 +92,25 @@ test.describe('Search: Create Rule explanation', { tag: ['@search'] }, () => {
       });
     });
   }
+
+  test('reaches the confirm button by Tab from the warnings', async ({
+    page,
+  }) => {
+    await page.route('**/dfe/validate-rule', route =>
+      route.fulfill({ json: { warnings: ['This rule matches every host.'] } }),
+    );
+    await searchOnTimeAlone(page);
+
+    const button = page.getByTestId('create-rule-from-search-button');
+    // Set once the warnings are in, so that the click lists them.
+    await expect(button).toHaveAttribute('aria-expanded', 'false', {
+      timeout: 30_000,
+    });
+    await button.click();
+    await expect(page.getByTestId('create-rule-warnings')).toBeFocused();
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByTestId('create-rule-confirm')).toBeFocused();
+  });
 });

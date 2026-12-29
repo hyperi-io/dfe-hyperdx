@@ -22,27 +22,21 @@ import { exportSql, validateRule } from '@/dfe/ruleRequests';
 // absorbs the source picker settling.
 const CHECK_DELAY_MS = 300;
 
-// An engine that predates the validate route answers 404 or 405. The check then
-// never runs again for the session and Create stays on. The check calls only the
-// route that writes nothing, so an older engine is never asked to create a rule.
-let engineValidates = true;
+/** The search without its time range, which the export ignores. */
+export const ruleSearchKey = (chartConfig: ChartConfig | null): string =>
+  chartConfig ? JSON.stringify({ ...chartConfig, dateRange: undefined }) : '';
 
 async function check(
   chartConfig: ChartConfig,
   savedSearchName: string | null | undefined,
 ): Promise<RuleCheck> {
-  if (!engineValidates) {
-    return { state: 'unavailable' };
-  }
   try {
     const { rawSql } = await exportSql(chartConfig);
     const body = await validateRule(rawSql, savedSearchName);
     return { state: 'valid', warnings: parseWarnings(body) };
   } catch (err) {
     const response = errorResponse(err);
-    if (response?.status === 404 || response?.status === 405) {
-      engineValidates = false;
-    } else if (response?.status === 422) {
+    if (response?.status === 422) {
       try {
         const refusal = parseRefusal(await response.clone().json());
         if (refusal) {
@@ -62,10 +56,7 @@ export function useRuleCheck(
   enabled: boolean,
 ): RuleCheck {
   const [result, setResult] = useState<RuleCheck>({ state: 'idle' });
-  // The export ignores the time range, so a new range is not a new question.
-  const key = chartConfig
-    ? JSON.stringify({ ...chartConfig, dateRange: undefined })
-    : '';
+  const key = ruleSearchKey(chartConfig);
 
   useEffect(() => {
     if (!chartConfig || !enabled) {
@@ -94,9 +85,4 @@ export function useRuleCheck(
   }, [key, savedSearchName, enabled]);
 
   return result;
-}
-
-/** Test seam: forget that an engine had no validate route. */
-export function resetRuleCheck(): void {
-  engineValidates = true;
 }

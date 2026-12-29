@@ -181,6 +181,7 @@ import {
   useDeleteDashboard,
   withoutAlert,
 } from '@/dashboard';
+import { isEmbedFeatureEnabled } from '@/dfe/embedFeatures';
 import {
   ShippedDashboardTitle,
   useDfeDashboard,
@@ -1003,7 +1004,9 @@ const Tile = ({
 
   // An alert must query one fixed source and connection
   const supportsAlerts =
-    !usesReferenceVariable && savedChartConfigSupportsAlerts(chart.config);
+    isEmbedFeatureEnabled('alerts') && // DFE: alerting is the engine's
+    !usesReferenceVariable &&
+    savedChartConfigSupportsAlerts(chart.config);
 
   const hoverToolbar = useMemo(() => {
     if (readOnly) return null;

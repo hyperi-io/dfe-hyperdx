@@ -198,7 +198,8 @@ including the one that matters.
 unreal - the fork ships as a container image and those CVEs ship with it. The
 Trivy scan in `docker-build.yml` reports on upstream's image targets and fails
 nothing, and a critical finding there is an argument for **syncing upstream
-now**, not for hand-patching a dependency we do not own.
+now**, not for hand-patching a dependency we do not own. No CI step scans the
+published image, which is built from the root `Dockerfile`.
 
 ## The exception: a reachable HIGH or CRITICAL
 
@@ -226,9 +227,9 @@ cannot write down how an attacker gets there, there is nothing to patch.
 
 Triaged 2026-08-05 against 136 open alerts. Kept by PACKAGE rather than by alert
 number, because the numbers churn and the reasoning does not. Re-check a row
-only when what pulls the package changes. `yarn.lock` has moved since: it holds
-no `protobufjs` 6.x, `lodash` 4.17.x, `serialize-javascript` or `cacache`. The
-later verdicts are in [security-sync.md](security-sync.md).
+only when what pulls the package changes. `yarn.lock` has moved since and no
+longer holds every package and release line below, so check a row against it.
+The later verdicts are in [security-sync.md](security-sync.md).
 
 | package                                                                               | pulled by                                        | verdict                                                                                                                                     |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |

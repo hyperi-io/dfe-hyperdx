@@ -22,6 +22,7 @@ const setupTeamDefaults = jest.fn();
 jest.mock('@/setupDefaults', () => ({ setupTeamDefaults }));
 
 const save = jest.fn();
+const createIndex = jest.fn();
 
 jest.mock('@/models/team', () => {
   // Object.assign gives a typed intersection, so the statics need no cast.
@@ -33,7 +34,7 @@ jest.mock('@/models/team', () => {
     })),
     {
       findOne: jest.fn(),
-      collection: { createIndex: jest.fn().mockResolvedValue(undefined) },
+      collection: { createIndex: async () => createIndex() },
     },
   );
   return { __esModule: true, default: Team };
@@ -57,6 +58,37 @@ describe('findOrCreateTeamByName', () => {
     expect(created).toBe(false);
     expect(team).toEqual({ _id: 't1', name: 'acme' });
     expect(save).not.toHaveBeenCalled();
+  });
+
+  test('creates no team until the unique name index is built', async () => {
+    let fresh: typeof findOrCreateTeamByName | undefined;
+    let model: typeof Team | undefined;
+    jest.isolateModules(() => {
+      model =
+        jest.requireMock<typeof import('@/models/team')>(
+          '@/models/team',
+        ).default;
+      fresh = jest.requireActual<
+        typeof import('@/dfe/controllers/team-provisioning')
+      >('@/dfe/controllers/team-provisioning').findOrCreateTeamByName;
+    });
+    if (!fresh || !model) {
+      throw new Error('jest.isolateModules did not run');
+    }
+    const findOne = jest.mocked(model.findOne);
+    createIndex
+      .mockRejectedValueOnce(new Error('index build failed'))
+      .mockRejectedValueOnce(new Error('index build failed'));
+
+    findOne.mockResolvedValueOnce({ _id: 't1', name: 'acme' });
+    await expect(fresh('acme')).resolves.toMatchObject({ created: false });
+
+    findOne.mockResolvedValue(null);
+    await expect(fresh('acme')).rejects.toThrow('unique team-name index');
+    expect(save).not.toHaveBeenCalled();
+
+    save.mockResolvedValueOnce(undefined);
+    await expect(fresh('acme')).resolves.toMatchObject({ created: true });
   });
 
   test('creates the team when none exists', async () => {

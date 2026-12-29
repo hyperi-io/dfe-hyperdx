@@ -31,3 +31,14 @@
 .github/workflows/release.yml
 .github/workflows/security-audit.yml
 .github/workflows/vouch.yml
+
+# Pages whose routes we do not ship.
+packages/app/pages/benchmark.tsx
+packages/app/pages/clickhouse.tsx
+packages/app/pages/join-team.tsx
+packages/app/pages/kubernetes.tsx
+packages/app/pages/login/index.tsx
+packages/app/pages/service-map.tsx
+packages/app/pages/services.tsx
+packages/app/pages/sessions.tsx
+packages/app/pages/team/index.tsx

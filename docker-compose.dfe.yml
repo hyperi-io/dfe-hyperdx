@@ -3,6 +3,9 @@
 # Usage (production):
 #   docker compose -f docker-compose.yml -f docker-compose.dfe.yml up -d
 #
+# Set DFE_HYPERDX_VERSION, in .env.dfe or the shell, to the image tag to run, a
+# fork release as X.Y.Z. It has no default, so compose stops without it.
+#
 # Development uses docker-compose.dfe.dev.yml instead: docker-compose.dev.yml
 # defines no 'app' service for this file to override.
 #
@@ -11,7 +14,8 @@
 #   2. Adds 'documentdb' (PostgreSQL 18 with the DocumentDB extensions and its
 #      Mongo-wire gateway in one container) and 'documentdb-tls', which mints the
 #      CA and the certificate the gateway serves
-#   3. Points the 'app' service MONGO_URI at the gateway, over TLS checked against
+#   3. Runs the fork's image as 'app', where the base file names upstream's
+#   4. Points the 'app' service MONGO_URI at the gateway, over TLS checked against
 #      that CA and with a SCRAM-SHA-256 login
 #
 # The HyperDX application code is completely unchanged -- Mongoose, connect-mongo,
@@ -94,8 +98,11 @@ services:
       start_period: 60s
       retries: 10
 
-  # Override app service to use DocumentDB instead of mongo
+  # Override app service to run the fork, on DocumentDB instead of mongo
   app:
+    image:
+      ghcr.io/hyperi-io/dfe-hyperdx:${DFE_HYPERDX_VERSION:?set it to the fork
+      release to run, as X.Y.Z}
     environment:
       MONGO_URI: 'mongodb://${POSTGRES_USER}:${POSTGRES_PASSWORD}@documentdb:10260/hyperdx?tls=true&tlsCAFile=/etc/dfe/documentdb-ca/ca.crt&authMechanism=SCRAM-SHA-256'
       # A key with no value is passed through only when the host sets it.
@@ -103,11 +110,25 @@ services:
       DFE_AUTH_MODE:
       DFE_ENGINE_JWKS_URL:
       DFE_ENGINE_ISSUER:
+      DFE_ENGINE_TIMEOUT_MS:
+      DFE_ENGINE_CREATE_TIMEOUT_MS:
+      DFE_AUTH_DEFAULT_TEAM:
+      # The origins that may frame the app, for the embed in dfe-ui
+      DFE_EMBED_FRAME_ANCESTORS:
+      # dfe-ui's address, and the console's other settings
+      NEXT_PUBLIC_DFE_UI_BASE_URL:
+      NEXT_PUBLIC_DFE_DEFAULT_SOURCE:
+      NEXT_PUBLIC_DFE_EMBED_DEFAULT_SOURCE:
+      NEXT_PUBLIC_DFE_SHOW_SOURCE_ADD:
+      NEXT_PUBLIC_DFE_CHART_AI_ASSISTANT:
+      DFE_LOCAL_AUTH_PAGES:
       # TLS on the app and API, off unless both paths name files in the container
       HYPERDX_TLS_CERT_PATH:
       HYPERDX_TLS_KEY_PATH:
       HYPERDX_TLS_PROFILE:
       HYPERDX_API_LOOPBACK_PORT:
+      # Cleared so the app proxies to the port that serves plain HTTP, TLS or not.
+      SERVER_URL: ''
     # The CA alone, never the gateway key beside it.
     volumes:
       - type: volume

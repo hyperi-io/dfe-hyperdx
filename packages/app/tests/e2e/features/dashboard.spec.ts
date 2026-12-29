@@ -1,6 +1,7 @@
 import { DisplayType } from '@hyperdx/common-utils/dist/types';
 import { Locator } from '@playwright/test';
 
+import { isEmbedFeatureEnabled } from '../../../src/dfe/embedFeatures';
 import { AlertsPage } from '../page-objects/AlertsPage';
 import { DashboardPage } from '../page-objects/DashboardPage';
 import { DashboardsListPage } from '../page-objects/DashboardsListPage';
@@ -14,6 +15,9 @@ import {
 } from '../utils/constants';
 import { ObjectId, withE2eDb } from '../utils/db-helpers';
 import { getSqlEditor } from '../utils/locators';
+
+// DFE: the embed has alerts off, so no alert control is rendered.
+const ALERTS = isEmbedFeatureEnabled('alerts');
 
 test.describe('Dashboard', { tag: ['@dashboard'] }, () => {
   let dashboardPage: DashboardPage;
@@ -203,7 +207,9 @@ test.describe('Dashboard', { tag: ['@dashboard'] }, () => {
 
       // The alert affordance lives directly in the always-visible tile header.
       await dashboardPage.hoverOverTile(0);
-      await expect(dashboardPage.getTileButton('alerts')).toBeVisible();
+      if (ALERTS) {
+        await expect(dashboardPage.getTileButton('alerts')).toBeVisible();
+      }
 
       // Edit / duplicate / delete now live inside the tile actions (kebab) menu.
       await dashboardPage.openTileActionsMenu(0);
@@ -372,6 +378,7 @@ test.describe('Dashboard', { tag: ['@dashboard'] }, () => {
   });
 
   test('should add and remove alert on Number type chart', async () => {
+    test.skip(!ALERTS, 'No alerts in the DFE embed');
     test.setTimeout(60000);
     const ts = Date.now();
     const tileName = `E2E Alert Number Chart ${ts}`;
@@ -1831,6 +1838,7 @@ test.describe('Dashboard', { tag: ['@dashboard'] }, () => {
       'previews an alerting tile with every variable value emptied',
       { tag: '@full-stack' },
       async () => {
+        test.skip(!ALERTS, 'No alerts in the DFE embed');
         test.setTimeout(90000);
         const chartName = `E2E Variable Alert Tile ${Date.now()}`;
 
@@ -2182,6 +2190,7 @@ test.describe('Dashboard', { tag: ['@dashboard'] }, () => {
       'empties every variable in an alerting builder tile, and says so',
       { tag: '@full-stack' },
       async () => {
+        test.skip(!ALERTS, 'No alerts in the DFE embed');
         test.setTimeout(90000);
 
         await test.step('Create a dashboard with a selected variable value', async () => {

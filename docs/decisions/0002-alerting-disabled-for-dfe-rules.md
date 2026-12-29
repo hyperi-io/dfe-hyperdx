@@ -1,16 +1,16 @@
 # HyperDX alerting disabled in favour of DFE rules and hunts
 
 **Status:** accepted, mechanism superseded. Casbin was removed
-([ADR 0004](0004-casbin-removed.md)), and the alert checker still starts with
-the image. What holds the decision in DFE mode:
+([ADR 0004](0004-casbin-removed.md)). What holds the decision in DFE mode:
 
 - `/alerts` and `/webhooks` refuse every human session
   (`dfe/middleware/admin-lockdown.ts`), and the engine's service token reaches
-  team, source and connection routes alone.
+  team, source, connection and pack routes alone.
 - A dashboard saved by anyone but the engine keeps no tile alert
-  (`dfe/middleware/engine-alerts.ts`).
-- The checker returns before it evaluates anything
-  (`packages/api/src/tasks/checkAlerts/index.ts`).
+  (`dfe/middleware/engine-alerts.ts`), and neither does a pack dashboard
+  (`dfe/controllers/pack-content.ts`).
+- The image starts no alert checker (`docker/hyperdx/entry.prod.sh`), and the
+  task returns early (`packages/api/src/tasks/checkAlerts/index.ts`).
 - The console sends a visit to `/alerts` back to `/search`
   (`packages/app/src/dfe/embedFeatures.ts`).
 

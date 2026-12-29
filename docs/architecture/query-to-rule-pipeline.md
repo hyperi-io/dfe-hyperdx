@@ -98,21 +98,20 @@ that matches every event.
 
 The render is `renderChartConfig` (it needs ClickHouse column metadata, hence
 the client), then `dfeParameterizedQueryToSql`, which quotes an identifier such
-as `ingest-edge` where upstream inlines it bare, then `format`. A formatting
-failure falls back to the raw SQL, because a valid query that reads badly beats
-none.
+as `ingest-edge` where upstream inlines it bare.
 
 `packages/app/src/dfe/components/CreateRuleFromSearch/` exports the search,
 posts the `rawSql` to `/dfe/create-rule`, and opens the created rule at
 `DFE_UI_BASE_URL/rules/<id>`. A 422 shows the engine's reason, a 403 says the
-user may not create rules, and an engine that rejects the session's token (which
-the route answers as 502, so the app does not redirect to a login) says the
-engine did not accept the session.
+user may not create rules. A session with no engine token, or one whose token
+the engine rejects, is answered as a 502 carrying `engineStatus: 401`, so the
+app does not redirect to a login, and the page says the engine did not accept
+the session.
 
 The engine previews the volume of a rule it creates, so the create call waits
 `DFE_ENGINE_CREATE_TIMEOUT_MS`, longer than that preview may run. Past it the
-route answers 504, and the page says the rule may have been saved and to check
-Rules before creating it again.
+route answers 504. After any create that gets no answer or a server error, that
+502 aside, the page says the rule may have been created and links Rules.
 
 Where the deployment sends rules to review, the engine marks its answer with
 `X-DFE-Review-Required`, and with `X-DFE-PR-Url` when it opened a pull request.
@@ -126,9 +125,9 @@ A search with nothing in it turns the button off without asking the engine. For
 any other, the button first posts the same `rawSql` to `/dfe/validate-rule`,
 which forwards it to the engine route that writes nothing,
 `POST /api/v1/rules/from-hyperdx/validate`. A 422 turns the button off and says
-why, and any other failure leaves it on. A 404 or 405, from an older engine,
-stops the check for the session. A read-only session gets no button and no
-check. With warnings, a click lists them and a second button creates the rule.
+why, and any other failure, a 404 or 405 included, leaves it on. The next
+search is checked again. A read-only session gets no button and no check. With
+warnings, a click lists them and a second button creates the rule.
 
 It holds plain `useState`, not react-query's `useMutation`, because upstream's
 tests render `DBSearchPage` behind a PARTIAL `@tanstack/react-query` mock.
@@ -154,7 +153,10 @@ The mistakes a change here tends to make, and what to do instead:
 
 ## What the routes reject
 
-- `/dfe/export-sql` rejects a body over 16 KiB with 413, not counting a Lucene
-  search of up to 24 KiB.
-- `/dfe/create-rule` and `/dfe/validate-rule` take a request with a
-  same-origin `Origin` or an `X-Requested-With` header, and reject any other.
+- `/dfe/export-sql` answers 413 to a body over 16,384 characters of serialized
+  JSON. A Lucene search of up to 24,576 characters, counted the same
+  way, is left out of that total. A Lucene search that the parser can't read
+  gets 400 and the parser's message.
+- `/dfe/create-rule` and `/dfe/validate-rule` take a request with an `Origin`
+  that names the host it was sent to, or with an `X-Requested-With` header, and
+  reject any other. The `Origin` scheme is not compared.

@@ -47,13 +47,38 @@ describe('next.config.mjs - embed framing policy', () => {
   });
 });
 
+describe('docker-compose.dfe.yml - the container settings', () => {
+  const compose = read('../../docker-compose.dfe.yml');
+
+  // Compose hands the container only the variables the file names.
+  it.each([
+    'DFE_AUTH_DEFAULT_TEAM',
+    'DFE_AUTH_MODE',
+    'DFE_EMBED_FRAME_ANCESTORS',
+    'DFE_ENGINE_CREATE_TIMEOUT_MS',
+    'DFE_ENGINE_ISSUER',
+    'DFE_ENGINE_JWKS_URL',
+    'DFE_ENGINE_TIMEOUT_MS',
+    'DFE_LOCAL_AUTH_PAGES',
+    'NEXT_PUBLIC_DFE_CHART_AI_ASSISTANT',
+    'NEXT_PUBLIC_DFE_DEFAULT_SOURCE',
+    'NEXT_PUBLIC_DFE_EMBED_DEFAULT_SOURCE',
+    'NEXT_PUBLIC_DFE_SHOW_SOURCE_ADD',
+    'NEXT_PUBLIC_DFE_UI_BASE_URL',
+  ])('passes %s through from the host', name => {
+    expect(compose.split('\n')).toContain(`      ${name}:`);
+  });
+});
+
 describe('proxy.ts - the request-time framing policy', () => {
   const proxy = read('proxy.ts');
 
   it('is wired to the fork allowlist rather than a literal origin', () => {
     // An external org embeds from its own origin, so no host is hardcoded.
     expect(proxy).toContain("from '@/dfe/embedCsp'");
-    expect(proxy).toContain('response.headers.set(');
+    expect(proxy).toMatch(
+      /headers\.set\(\s*EMBED_CSP_HEADER,\s*embedFrameAncestors\(\)/,
+    );
   });
 
   it('scopes to every request, not just the embedded routes', () => {
@@ -67,7 +92,7 @@ describe('_app.tsx - route guard and font pin', () => {
   const app = read('pages/_app.tsx');
 
   it('route-blocks disabled features at the top level', () => {
-    expect(app).toContain('isBlockedRoute');
+    expect(app).toMatch(/isBlockedRoute\(path\)/);
     expect(app).toContain("router.replace('/search')");
   });
 
@@ -78,7 +103,7 @@ describe('_app.tsx - route guard and font pin', () => {
   });
 
   it('feeds the embed colour scheme into the theme wrapper', () => {
-    expect(app).toContain('useEmbedColorScheme');
+    expect(app).toMatch(/colorScheme = useEmbedColorScheme\(/);
     expect(app).toMatch(/colorScheme=\{colorScheme\}/);
   });
 
@@ -117,6 +142,12 @@ describe('DBDashboardPage.tsx - shipped dashboards are read-only', () => {
     expect(page).toContain('duplicate-dashboard-menu-item');
     expect(page).toContain('duplicateDashboard(dashboard)');
   });
+
+  it('offers a tile no alert while the embed has alerts off', () => {
+    expect(page).toMatch(
+      /const supportsAlerts =\s*isEmbedFeatureEnabled\('alerts'\) &&/,
+    );
+  });
 });
 
 describe('DashboardsListPage.tsx - restoring the shipped set', () => {
@@ -153,7 +184,7 @@ describe('Spotlights.tsx - no preset dashboards in the command palette', () => {
 
 describe('layout.tsx and AppNav.tsx - chromeless embed', () => {
   it('renders no hyperdx nav when embedded, so dfe-ui owns the only nav', () => {
-    expect(read('src/layout.tsx')).toContain('isEmbedChrome');
+    expect(read('src/layout.tsx')).toMatch(/isEmbedChrome\(\)/);
   });
 
   it('gates every nav link through the embed feature allowlist', () => {
@@ -197,8 +228,8 @@ describe('DBSearchPage.tsx - no source admin actions in the picker', () => {
 
 describe('DBSearchPage.tsx - no default sort from another source', () => {
   it('gives the chart the defaults only for the searched source', () => {
-    expect(read('src/DBSearchPage.tsx')).toContain(
-      'inputSource === chartSourceId ? defaultSearchConfig : undefined',
+    expect(read('src/DBSearchPage.tsx')).toMatch(
+      /inputSource === chartSourceId\s+\?\s+defaultSearchConfig\s+:\s+undefined/,
     );
   });
 });

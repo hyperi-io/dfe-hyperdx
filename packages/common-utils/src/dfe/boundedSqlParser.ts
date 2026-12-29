@@ -74,13 +74,16 @@ export class BoundedSqlParser extends SQLParser.Parser {
 // A word, a heredoc, a quoted value or name, a comment, or any other character. One left
 // open runs to the end, so the text is read once.
 const SQL_PART =
-  /\w[\w$]*|\$(\w*)\$.*?(?:\$\1\$|$)|'(?:[^'\\]|\\.)*'?|"(?:[^"\\]|\\.)*"?|`[^`]*`?|--[^\n]*|\/\*.*?(?:\*\/|$)|./gs;
+  /\w[\w$]*|\$(\w*)\$.*?(?:\$\1\$|$)|'(?:[^'\\]|\\.)*'?|"(?:[^"\\]|\\.)*"?|`(?:[^`\\]|\\.)*`?|(?:--|#[ !])[^\n]*|\/\*.*?(?:\*\/|$)|./gs;
 
-/** Drop a `;` or a comment off the end of `sql`, as parsing it would. */
+/**
+ * Drop a `;` or a comment off the end of `sql`, as parsing it would. The space
+ * after what is left stays, so a caller finds `WHERE ` with nothing behind it.
+ */
 export function trimSqlEnd(sql: string): string {
   let end = 0;
   for (const { 0: part, index } of sql.matchAll(SQL_PART)) {
-    if (!/^(?:--|\/\*|;|\s)/.test(part)) end = index + part.length;
+    if (!/^(?:--|#[ !]|\/\*|;|\s)/.test(part)) end = index + part.length;
   }
-  return sql.slice(0, end);
+  return sql.slice(0, /\s/.test(sql.charAt(end)) ? end + 1 : end);
 }

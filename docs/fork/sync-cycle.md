@@ -239,7 +239,7 @@ yarn up -R $(scripts/lockfile-floor.py --names)
 scripts/security-override.py --verify         # 6
 scripts/lockfile-floor.py
 scripts/upstream-pin.py --verify
-yarn build && yarn test                       # 7
+yarn build:common-utils && yarn typecheck && yarn lint && yarn test  # 7
 scripts/security-triage.py --audit --patches --carried   # 8
 ```
 

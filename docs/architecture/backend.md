@@ -133,7 +133,7 @@ _Figure 1. L3 Components -- HyperDX API._ Up:
 In DFE mode `/alerts`, `/webhooks`, `/api/v2`, `/mcp` and personal access keys
 refuse every human session, and `/connections`, `/sources` and `/team` let a
 member read but not write. The engine's service token reaches team, source and
-connection routes alone. The list is in
+connection and pack routes alone. The list is in
 [what-we-changed.md](../fork/what-we-changed.md#authorization).
 
 ## OTel collector and OpAMP

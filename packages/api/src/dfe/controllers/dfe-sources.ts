@@ -88,6 +88,18 @@ export const ensureOneSourceNamePerTeam = indexOnce(
   'one source name per team',
 );
 
+export async function requireOneSourceNamePerTeam(): Promise<void> {
+  if (!(await ensureOneSourceNamePerTeam())) {
+    throw new Error('no source is written without its unique index');
+  }
+}
+
+// Without it two upserts of one name can each insert it.
+const ensureOneManifestEntryPerName = indexOnce(
+  () => DfeSource.createIndexes(),
+  'one manifest entry per source name',
+);
+
 async function connectionIdFor(teamId: string): Promise<string | undefined> {
   const connections = await getConnectionsByTeam(teamId);
   const first = connections[0];
@@ -131,7 +143,7 @@ export async function upsertOnTeam(
     return undefined;
   }
 
-  await ensureOneSourceNamePerTeam();
+  await requireOneSourceNamePerTeam();
   const body = specForTeam(name, spec, connection);
   // A racing write that creates the source first fails this create on the
   // index, and the retry finds that source and replaces it.
@@ -156,6 +168,11 @@ export async function upsertEverywhere(
   name: string,
   spec: DfeSourceSpec,
 ): Promise<{ written: string[]; skipped: string[] }> {
+  // Here as well, as the loop below reports a team's error as a skip.
+  await requireOneSourceNamePerTeam();
+  if (!(await ensureOneManifestEntryPerName())) {
+    throw new Error('no source is registered without its unique index');
+  }
   await retryUpsertRace(async () =>
     DfeSource.findOneAndUpdate(
       { name: { $eq: name } },

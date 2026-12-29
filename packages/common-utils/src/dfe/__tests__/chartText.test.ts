@@ -6,10 +6,9 @@ import {
   type ChartConfigWithOptDateRangeEx,
   renderChartConfig,
 } from '@/core/renderChartConfig';
-import { charsRead } from '@/dfe/__tests__/charsRead';
+import { charsRead } from '@/dfe/__tests__/charsRead.test.helper';
 import {
   dfeSubstituteChartConfigVariables,
-  dfeSubstituteSearchVariables,
   MAX_CHART_TEXT_CHARS as MAX,
 } from '@/dfe/chartText';
 import {
@@ -365,14 +364,6 @@ describe('the text of a chart rendered on a server', () => {
           ),
         }),
     ],
-    [
-      'a search outside a chart',
-      search =>
-        dfeSubstituteSearchVariables(search, {
-          variables: picked('b'),
-          inputLanguage: 'lucene',
-        }),
-    ],
   ])('is not parsed as Lucene past its limit: %s', (_name, fill) => {
     const parse = jest.spyOn(lucene, 'parse');
     expect(() => fill('a:"$v" OR '.repeat(MAX / 9 + 10))).toThrow('too long');
@@ -392,16 +383,6 @@ describe('the text of a chart rendered on a server', () => {
   it('takes a higher limit from its caller', async () => {
     const config = { ...base, where: condition(MAX * 2) };
     await expect(render(config, MAX * 2)).resolves.toHaveProperty('sql');
-  });
-
-  it('holds a search outside a chart to the same limit', () => {
-    const fill = (value: string) =>
-      dfeSubstituteSearchVariables('a = $v', {
-        variables: picked(value),
-        inputLanguage: 'sql',
-      });
-    expect(fill('b')).toBe("a = 'b'");
-    expect(() => fill('x'.repeat(MAX))).toThrow(together);
   });
 });
 

@@ -35,8 +35,8 @@
     "that text, and a custom title makes it count the issue as active work.",
     "",
     "NOT A SUBSTITUTE FOR LOOKING. Muting per-PR noise does not make an",
-    "inherited CVE unreal - the fork ships as a container image. The image scan",
-    "at publish and the hyperi-ci quality audit are what catch those."
+    "inherited CVE unreal - the fork ships as a container image. The hyperi-ci",
+    "quality audit reads the lockfile. No CI step scans the published image."
   ],
   "extends": ["github>hyperi-io/renovate-config"],
   "includePaths": [

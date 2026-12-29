@@ -129,9 +129,9 @@ The app and the API serve plain HTTP until both `HYPERDX_TLS_CERT_PATH` and
 | API loopback on `127.0.0.1:8001` | plain HTTP, for the app's proxy and health check |
 | OpAMP on 4320 | plain HTTP |
 
-A probe of `/health` or `/ready` on 8000, or `/api/health` on 8080, has to speak
-HTTPS. `HYPERDX_API_LOOPBACK_PORT` moves the loopback port. The profiles, the
-certificate reload and the files are in
+A probe of `/livez`, `/readyz`, `/health` or `/ready` on 8000, or `/api/health`
+on 8080, has to speak HTTPS. `HYPERDX_API_LOOPBACK_PORT` moves the loopback
+port. The profiles, the certificate reload and the files are in
 [what-we-changed.md](../fork/what-we-changed.md#tls-listener).
 
 ---

@@ -16,6 +16,8 @@ import { readFileSync } from 'node:fs';
 import type { NextFunction, Request, Response } from 'express';
 import { collectDefaultMetrics, Counter, Gauge, Registry } from 'prom-client';
 
+import { StatusCode } from '@/utils/errors';
+
 // The cgroup v2 file first, then v1, as scalo reads them
 const MEMORY_USAGE_FILES = [
   '/sys/fs/cgroup/memory.current',
@@ -92,6 +94,11 @@ const apiErrors = new Counter({
   labelNames: ['status_code'],
   registers: [],
 });
+
+// Started at zero, so the first error of a status shows in a rate.
+for (const status of Object.values(StatusCode))
+  if (typeof status === 'number' && status >= 400)
+    apiErrors.inc({ status_code: String(status) }, 0);
 
 /** Count an error on its way to the handler that answers it. */
 export function countApiError(

@@ -175,13 +175,18 @@ describe('a malformed search', () => {
   });
 
   it.each([
-    ['a group', 0],
-    ['the text round a group', 1],
-  ])('keeps the first error in %s', (_name, readsBefore) => {
+    ['a group', 0, new RangeError('stack')],
+    ['the text round a group', 1, new RangeError('stack')],
+    [
+      'a group, in Firefox',
+      0,
+      Object.assign(new Error('stack'), { name: 'InternalError' }),
+    ],
+  ])('keeps the first error in %s', (_name, readsBefore, error) => {
     const real = lucene.parse;
     let reads = 0;
     const parse = jest.spyOn(lucene, 'parse').mockImplementation(text => {
-      if (reads++ === readsBefore) throw new RangeError('stack');
+      if (reads++ === readsBefore) throw error;
       return real(text);
     });
     const got = message(dfeParseLucene, 'a OR (b OR c)');

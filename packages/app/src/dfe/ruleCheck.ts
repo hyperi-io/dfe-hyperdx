@@ -67,9 +67,9 @@ export function parseRefusal(body: unknown): Refusal | undefined {
   };
 }
 
-/** The warnings a 200 answer carries, empty from a body without any. */
+/** The warnings a 200 answer carries, each once. */
 export function parseWarnings(body: unknown): string[] {
-  return isRecord(body) ? strings(body.warnings) : [];
+  return isRecord(body) ? [...new Set(strings(body.warnings))] : [];
 }
 
 /** The words shown beside Create Rule for a refusal. */

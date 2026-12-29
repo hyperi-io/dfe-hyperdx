@@ -6,6 +6,7 @@
  */
 import { DisplayType } from '@hyperdx/common-utils/dist/types';
 
+import { isEmbedFeatureEnabled } from '../../../src/dfe/embedFeatures';
 import { DashboardPage } from '../page-objects/DashboardPage';
 import { SERVICES } from '../seed-clickhouse';
 import { expect, test } from '../utils/base-test';
@@ -15,6 +16,9 @@ import {
   DEFAULT_METRICS_SOURCE_NAME,
   DEFAULT_TRACES_SOURCE_NAME,
 } from '../utils/constants';
+
+// DFE: the embed has alerts off, so no alert control is rendered.
+const ALERTS = isEmbedFeatureEnabled('alerts');
 
 test.describe(
   'Dashboard data source variables',
@@ -81,7 +85,7 @@ test.describe(
         await dashboardPage.addTile();
         await expect(editor.nameInput).toBeVisible();
         await editor.waitForDataToLoad();
-        await expect(editor.alertButton).toBeVisible();
+        if (ALERTS) await expect(editor.alertButton).toBeVisible();
         await editor.setChartName('Variable tile');
         await editor.selectSource('$logs');
         await expect(editor.alertButton).toHaveCount(0);
@@ -225,7 +229,7 @@ test.describe(
         await editor.setChartType(DisplayType.Number);
         await editor.setChartName('Variable count');
         await editor.switchToSqlMode();
-        await expect(editor.alertButton).toBeVisible();
+        if (ALERTS) await expect(editor.alertButton).toBeVisible();
         await editor.selectConnection('$cluster');
         await editor.selectSource('$logs');
         await expect(editor.alertButton).toHaveCount(0);

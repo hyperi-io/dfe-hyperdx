@@ -2,11 +2,9 @@
  * Name -> id resolution for provisioned dashboards.
  *
  * A dashboard file written by hand has no way to know a team's source ObjectIds,
- * so it names sources instead. `syncDashboards` used to write those names into
- * `config.source`, where an id belongs, and the tile rendered dead. These tests
- * cover the resolution and the two failure postures: pass through unchanged by
- * default (upstream's behaviour, and what upstream's own integration fixture
- * relies on), or skip the dashboard when the caller asks for strictness.
+ * so it names sources instead. A name nothing resolves passes through unchanged
+ * by default, as upstream's own integration fixture relies on, or skips the
+ * dashboard when the caller asks for strictness.
  */
 
 jest.mock('@/utils/logger', () => ({
@@ -19,10 +17,29 @@ jest.mock('@/utils/logger', () => ({
   },
 }));
 
+let mockDfeEnabled = true;
+
+jest.mock('@/dfe/config', () => ({
+  __esModule: true,
+  get isDfeEnabled() {
+    return mockDfeEnabled;
+  },
+}));
+jest.mock('@/controllers/connection', () => ({
+  getConnectionsByTeam: async () => [],
+}));
+jest.mock('@/controllers/sources', () => ({ getSources: async () => [] }));
+jest.mock('@/dfe/models/dashboard-tombstone', () => ({
+  suppressedDashboardNames: async () => new Set(),
+}));
+
 import type { DashboardWithoutId } from '@hyperdx/common-utils/dist/types';
 
 import { makeDocument } from '@/dfe/__tests__/doubles';
-import { resolveDashboardRefs } from '@/tasks/provisionDashboards';
+import {
+  dashboardsForTeam,
+  resolveDashboardRefs,
+} from '@/dfe/controllers/provisioned-dashboards';
 import logger from '@/utils/logger';
 
 const SOURCES = [
@@ -58,6 +75,23 @@ function sourceOf(resolved: DashboardWithoutId | undefined, index = 0) {
   return config?.source;
 }
 
+describe('dashboardsForTeam', () => {
+  test.each([
+    ['drops a tile alert in DFE mode', true, { name: 'logins' }],
+    ['keeps it as upstream does', false, { name: 'logins', alert: {} }],
+  ])('%s', async (_name, enabled, config) => {
+    mockDfeEnabled = enabled;
+
+    const [written] = await dashboardsForTeam(
+      'team-1',
+      [dashboard([{ name: 'logins', alert: {} }])],
+      false,
+    );
+
+    expect(written?.tiles[0]?.config).toEqual(config);
+  });
+});
+
 describe('resolveDashboardRefs', () => {
   test('a source NAME is rewritten to its id', () => {
     const resolved = resolveDashboardRefs(
@@ -77,6 +111,30 @@ describe('resolveDashboardRefs', () => {
     );
 
     expect(sourceOf(resolved)).toBe('507f1f77bcf86cd799439012');
+  });
+
+  test('a name in the exact case comes before another in any case', () => {
+    const resolved = resolveDashboardRefs(
+      dashboard([{ source: 'syslog' }]),
+      [
+        { id: 'upper', name: 'Syslog' },
+        { id: 'exact', name: 'syslog' },
+      ],
+      CONNECTIONS,
+    );
+
+    expect(sourceOf(resolved)).toBe('exact');
+  });
+
+  test('exemplars from a source the team lacks do not cost it the dashboard', () => {
+    const resolved = resolveDashboardRefs(
+      dashboard([{ source: 'default', exemplarTraceSourceId: 'nope' }]),
+      SOURCES,
+      CONNECTIONS,
+      true,
+    );
+
+    expect(resolved?.tiles[0]?.config).toEqual({ source: SOURCES[0]?.id });
   });
 
   test('an id is left alone, so id-based files keep working', () => {
@@ -192,6 +250,48 @@ describe('resolveDashboardRefs', () => {
     );
 
     expect(sourceOf(resolved)).toBe('507f1f77bcf86cd799439011');
+  });
+
+  test('requireResolvable keeps a dashboard whose refs are variables', () => {
+    const refs = { source: '$src', connection: '$conn' };
+    const input = dashboard([refs], [refs]);
+
+    const resolved = resolveDashboardRefs(input, SOURCES, CONNECTIONS, true);
+
+    expect(resolved).toEqual(input);
+  });
+
+  test('every other reference a tile or a filter holds is resolved', () => {
+    const resolved = resolveDashboardRefs(
+      dashboard(
+        [{ source: 'default', exemplarTraceSourceId: 'otel_metrics' }],
+        [
+          {
+            source: 'default',
+            connection: 'platform',
+            appliesToSourceIds: ['otel_metrics', '$src'],
+          },
+          { sources: ['default', 'otel_metrics'] },
+        ],
+      ),
+      SOURCES,
+      CONNECTIONS,
+      true,
+    );
+
+    const [logs, metrics] = SOURCES.map(({ id }) => id);
+    expect(resolved?.tiles[0]?.config).toEqual({
+      source: logs,
+      exemplarTraceSourceId: metrics,
+    });
+    expect(resolved?.filters).toEqual([
+      {
+        source: logs,
+        connection: CONNECTIONS[0]?.id,
+        appliesToSourceIds: [metrics, '$src'],
+      },
+      { sources: [logs, metrics] },
+    ]);
   });
 
   test('a tile with no source (markdown) is untouched', () => {

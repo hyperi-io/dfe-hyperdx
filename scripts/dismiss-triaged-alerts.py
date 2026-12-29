@@ -257,10 +257,9 @@ VERDICTS: dict[str, tuple[str, str]] = {
     ),
     "lodash": (
         "not_used",
-        "Our workspaces resolve 4.18.1, above the range. concurrently runs the "
-        "entrypoint on its own 4.17.21 and never calls template, unset or omit. "
-        "Other 4.17.x copies are dev or the browser SDK, which compiles no "
-        "templates and takes no attacker paths.",
+        "yarn.lock holds one lodash, 4.18.1, above the <= 4.17.23 ranges. "
+        "package.json's resolutions put every parent on it, concurrently, which "
+        "runs the image's entrypoint, included.",
     ),
     # OpenTelemetry: in range. bin/hyperdx preloads a tracing NodeSDK whenever
     # HYPERDX_API_KEY or OTEL_EXPORTER_OTLP_HEADERS is set; index.ts starts

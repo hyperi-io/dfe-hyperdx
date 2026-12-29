@@ -4,8 +4,8 @@
 # so every container has a hard memory ceiling. Applied by `docker compose up`
 # (Compose v2 honours deploy.resources.limits.memory outside swarm).
 #
-# REUSE: dfe-docker layers this same file for the HyperDX stack. The limits below
-# are the resource-sizing SSoT and map 1:1 to Kubernetes:
+# dfe-docker doesn't layer this file, it sets its own limits. These map 1:1 to
+# Kubernetes:
 #   deploy.resources.limits.memory  ->  k8s containers[].resources.limits.memory
 #   deploy.resources.reservations   ->  k8s containers[].resources.requests
 #
@@ -19,8 +19,6 @@
 #     -f docker-compose.dev.yml -f docker-compose.dfe.dev.yml \
 #     -f docker-compose.caps.yml -f docker-compose.caps.dev.yml up -d
 # Usage (prod image - app in a container): swap dfe.dev.yml for dfe.yml and drop caps.dev.yml.
-#
-# Total dev ceiling ~= 3.4 GB (CH 2g dominates). Tune CH down to 1536m if tight.
 
 services:
   ch-server:
@@ -31,21 +29,13 @@ services:
         reservations:
           memory: 512m
 
-  postgres:
+  documentdb:
     deploy:
       resources:
         limits:
-          memory: 512m
+          memory: 768m
         reservations:
-          memory: 128m
-
-  ferretdb:
-    deploy:
-      resources:
-        limits:
-          memory: 256m
-        reservations:
-          memory: 64m
+          memory: 192m
 
   otel-collector:
     deploy:

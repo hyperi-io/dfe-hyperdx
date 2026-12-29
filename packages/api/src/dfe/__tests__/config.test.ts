@@ -118,13 +118,14 @@ describe('DFE_ENGINE_TIMEOUT_MS', () => {
     ['', 5000],
     ['250', 250],
     ['15000', 15000],
+    ['2147483647', 2147483647],
   ])('%j reads as %d ms', (value, ms) => {
     expect(
       loadConfigWith({ DFE_ENGINE_TIMEOUT_MS: value })?.DFE_ENGINE_TIMEOUT_MS,
     ).toBe(ms);
   });
 
-  test.each(['0', '-5', '1.5', 'soon', '5s', ' '])(
+  test.each(['0', '-5', '1.5', 'soon', '5s', ' ', '2147483648'])(
     'refuses to start on %j',
     value => {
       expect(() => loadConfigWith({ DFE_ENGINE_TIMEOUT_MS: value })).toThrow(

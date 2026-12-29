@@ -220,12 +220,19 @@ describe('a pack on its teams', () => {
   });
 
   test('a repeated push writes nothing', async () => {
+    const stored = async () => ({
+      dashboards: await Dashboard.find({ team: acme }).lean(),
+      searches: await SavedSearch.find({ team: acme }).lean(),
+      records: await DfePackObject.find({ team: acme }).lean(),
+    });
     await push(SET);
-    const before = await Dashboard.find({ team: acme }).lean();
+    const before = await stored();
+    expect(before.searches).toHaveLength(1);
+    expect(before.records).toHaveLength(SET.length);
 
     await push(SET);
 
-    expect(await Dashboard.find({ team: acme }).lean()).toEqual(before);
+    expect(await stored()).toEqual(before);
   });
 
   test('an update follows the pack and leaves what a user edited or deleted', async () => {

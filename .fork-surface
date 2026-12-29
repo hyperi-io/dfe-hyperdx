@@ -62,23 +62,6 @@ packages/api/src/api-app.ts
 # runs one team per deployment and reads the first; DFE runs one per org - see
 # docs/fork/what-we-changed.md.
 packages/api/src/controllers/team.ts
-# One import, and one .max() on each search and expression, from
-# dfe/textLimits.ts - see docs/fork/what-we-changed.md.
-packages/api/src/mcp/tools/dashboards/variables.ts
-packages/api/src/mcp/tools/query/eventDeltas.ts
-packages/api/src/mcp/tools/query/schemas.ts
-packages/api/src/mcp/tools/query/search.ts
-packages/api/src/mcp/tools/savedSearches/schemas.ts
-packages/api/src/mcp/tools/trace/waterfall.ts
-# One import and one check: a raw SQL query past dfe/textLimits.ts is not read -
-# see docs/fork/what-we-changed.md.
-packages/api/src/mcp/tools/query/prepareSql.ts
-# One import and one call: a search filled in outside a chart is held to
-# common-utils dfe/chartText.ts - see docs/fork/what-we-changed.md.
-packages/api/src/mcp/tools/query/patternDrilldown.ts
-# One import and one .superRefine() on the series, from dfe/textLimits.ts - see
-# docs/fork/what-we-changed.md.
-packages/api/src/routers/external-api/v2/charts.ts
 # One import and one early return: the alert checker evaluates nothing in DFE
 # mode, where the engine alerts - see docs/fork/what-we-changed.md.
 packages/api/src/tasks/checkAlerts/index.ts
@@ -142,6 +125,12 @@ packages/app/styles/globals.css
 packages/app/src/components/SQLEditor/SQLInlineEditor.tsx
 packages/app/src/hooks/useAutoCompleteOptions.tsx
 packages/app/tests/e2e/README.md
+# DFE: four specs skip their alert checks while the embed has alerts off - see
+# docs/fork/what-we-changed.md.
+packages/app/tests/e2e/features/dashboard-source-variables.spec.ts
+packages/app/tests/e2e/features/dashboard-tile-editor-filters.spec.ts
+packages/app/tests/e2e/features/dashboard.spec.ts
+packages/app/tests/e2e/features/dashboards-list.spec.ts
 packages/app/tsconfig.build.json
 packages/common-utils/CHANGELOG.md
 packages/common-utils/README.md

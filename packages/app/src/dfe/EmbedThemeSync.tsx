@@ -25,7 +25,13 @@ function isTrustedHost(origin: string): boolean {
   if (typeof window !== 'undefined' && origin === window.location.origin) {
     return true;
   }
-  return Boolean(DFE_UI_BASE_URL) && origin === DFE_UI_BASE_URL;
+  // A sandboxed sender and a base URL with no host both give the origin "null".
+  if (origin === 'null') return false;
+  try {
+    return origin === new URL(DFE_UI_BASE_URL).origin;
+  } catch {
+    return false;
+  }
 }
 
 /**

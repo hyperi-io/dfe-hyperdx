@@ -4,6 +4,7 @@ import {
   errorResponse,
   hasNoFilter,
   parseRefusal,
+  parseWarnings,
   refusalCopy,
   RULE_EMPTY_FILTER,
 } from '@/dfe/ruleCheck';
@@ -145,5 +146,11 @@ describe('errorResponse', () => {
     ['a response with no clone', { response: { status: 500 } }],
   ])('finds none in %s', (_name, err) => {
     expect(errorResponse(err)).toBeUndefined();
+  });
+});
+
+describe('parseWarnings', () => {
+  it('gives each warning once, in the order first seen', () => {
+    expect(parseWarnings({ warnings: ['a', 'b', 'a'] })).toEqual(['a', 'b']);
   });
 });

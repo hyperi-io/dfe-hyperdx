@@ -90,6 +90,14 @@ const LABEL_FILTER = {
   isBroadcastEnabled: false,
   isVariableEnabled: true,
 };
+const SQL_FILTER = {
+  id: 'f',
+  name: 'oven',
+  type: 'SQL_QUERY',
+  sqlTemplate: 'SELECT oven FROM ovens',
+  isBroadcastEnabled: false,
+  isVariableEnabled: true,
+};
 const withConfig = (config: Record<string, unknown>) => ({
   ...tile,
   config: { ...tile.config, ...config },
@@ -174,6 +182,16 @@ describe('contentForTeam', () => {
       { filters: [{ connection: CONNECTION }] },
     ],
     [
+      'a query filter’s connection',
+      { filters: [{ ...SQL_FILTER, connection: 'theirs' }] },
+      { filters: [{ connection: CONNECTION }] },
+    ],
+    [
+      'a query filter that names no connection',
+      { filters: [SQL_FILTER] },
+      { filters: [{ connection: CONNECTION }] },
+    ],
+    [
       'a link to a search',
       { tiles: [link('search', 'oven-temps')] },
       { tiles: [{ config: { onClick: { target: { id: OVENS } } } }] },
@@ -182,6 +200,11 @@ describe('contentForTeam', () => {
       'a link to a dashboard',
       { tiles: [link('dashboard', 'doors')] },
       { tiles: [{ config: { onClick: { target: { id: DOORS } } } }] },
+    ],
+    [
+      'the source a tile’s exemplars open in',
+      { tiles: [withConfig({ exemplarTraceSourceId: 'Oven-Temps' })] },
+      { tiles: [{ config: { exemplarTraceSourceId: OVENS } }] },
     ],
     [
       'a variable, which stays one',
@@ -201,6 +224,18 @@ describe('contentForTeam', () => {
   ])('%s', (_, spec, content) => {
     expect(packObjectProblem(dashboard(spec))).toBeNull();
     expect(contentForTeam(dashboard(spec), REFS)).toMatchObject(content);
+  });
+
+  test('exemplars from a source the team lacks are left to the tile’s own', () => {
+    const exported = dashboard({
+      tiles: [
+        withConfig({ exemplarTraceSourceId: '0123456789abcdef01234567' }),
+      ],
+    });
+
+    expect(contentForTeam(exported, REFS)).not.toHaveProperty(
+      'tiles.0.config.exemplarTraceSourceId',
+    );
   });
 
   test.each([
@@ -281,6 +316,28 @@ describe('packObjectProblem', () => {
       dashboard({ tiles: [{ ...tile, x: 16 }] }),
       "tiles.0: tile 'one' runs past column 24",
     ],
+    ...(
+      [
+        [500, null],
+        [501, 'tiles: there are 501, and a dashboard holds 500 at most'],
+      ] as const
+    ).map(
+      ([count, reason]): [
+        string,
+        ReturnType<typeof dashboard>,
+        string | null,
+      ] => [
+        `${count} tiles`,
+        dashboard({
+          tiles: Array.from({ length: count }, (_, i) => ({
+            ...tile,
+            id: `t${i}`,
+            y: i * tile.h,
+          })),
+        }),
+        reason,
+      ],
+    ),
     [
       'one tile id twice',
       dashboard({ tiles: [tile, { ...tile, x: 12 }] }),

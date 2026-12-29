@@ -9,11 +9,13 @@ import { getMetadata } from '@hyperdx/common-utils/dist/core/metadata';
 import { renderChartConfig } from '@hyperdx/common-utils/dist/core/renderChartConfig';
 import { dfeRenderForRule } from '@hyperdx/common-utils/dist/dfe/jsonPath';
 import { dfeParameterizedQueryToSql } from '@hyperdx/common-utils/dist/dfe/parameterizedQuery';
+import { parse } from '@hyperdx/common-utils/dist/queryParser';
 import {
   ChartConfigWithOptDateRange,
   SavedChartConfigSchema,
 } from '@hyperdx/common-utils/dist/types';
 import express, { NextFunction, Request, Response } from 'express';
+import { isPlainObject, isString } from 'lodash';
 import { z } from 'zod/v3';
 import { validateRequest } from 'zod-express-middleware';
 
@@ -52,13 +54,12 @@ const createRuleBodySchema = z.object({
   source: z.string().optional(),
 });
 
-// renderChartConfig's expression regexes run in time quadratic in their input
-// and the API accepts 32 MB bodies, so the export body is capped before anything
-// renders it, and no team can hold the event loop for long.
+// The API accepts 32 MB bodies and renders one on its event loop, so an export
+// body is capped before anything renders it.
 export const MAX_EXPORT_SQL_BODY_CHARS = 16 * 1024;
 
-// A Lucene search is parsed rather than matched by those expression regexes, so
-// it alone may run longer: 1,000 pasted addresses are 19,000 characters.
+// A Lucene search alone may run longer: 1,000 pasted addresses are 19,000
+// characters.
 export const MAX_EXPORT_SQL_SEARCH_CHARS = 24 * 1024;
 
 /** The body's length, less a Lucene search that fits its own cap. */
@@ -76,6 +77,41 @@ const luceneSearch = z.object({
     where: z.string(),
   }),
 });
+
+type ChartConfig = z.infer<typeof SavedChartConfigSchema>;
+
+/** Every Lucene expression the renderer reads: the search, filters and series. */
+function luceneExpressions(config: ChartConfig): string[] {
+  const written: [unknown, unknown][] = [];
+  if ('where' in config) {
+    written.push([config.whereLanguage, config.where]);
+  }
+  if ('filters' in config) {
+    for (const filter of config.filters ?? []) {
+      if ('condition' in filter) {
+        written.push([filter.type, filter.condition]);
+      }
+    }
+  }
+  if ('select' in config && Array.isArray(config.select)) {
+    for (const { aggConditionLanguage, aggCondition } of config.select) {
+      written.push([aggConditionLanguage, aggCondition]);
+    }
+  }
+  return written.flatMap(([language, text]) =>
+    language === 'lucene' && isString(text) && text.trim() ? [text] : [],
+  );
+}
+
+/** The parser's own words on a Lucene expression it can't read. */
+function searchProblem(config: ChartConfig): string | undefined {
+  try {
+    luceneExpressions(config).forEach(text => parse(text));
+    return undefined;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
 
 /** 413 an export body too large to render without stalling the process. */
 function limitExportBody(req: Request, res: Response, next: NextFunction) {
@@ -122,6 +158,10 @@ router.post(
       const source = await getSource(teamId.toString(), chartConfig.source);
       if (!source) {
         return res.status(404).json({ error: 'Source not found' });
+      }
+      const problem = searchProblem(chartConfig);
+      if (problem !== undefined) {
+        return res.status(400).json({ error: problem });
       }
 
       // Resolve the connection for ClickHouse access. source.connection is a
@@ -226,9 +266,10 @@ function forwardToEngine(enginePath: string, label: string, timeoutMs: number) {
       if (!token) {
         // Not 401: the HyperDX session is valid and only the engine credential
         // is missing, and the app redirects to /login on any 401.
-        return res
-          .status(502)
-          .json({ error: 'No DFE engine credential on this session' });
+        return res.status(502).json({
+          error: 'No DFE engine credential on this session',
+          engineStatus: 401,
+        });
       }
 
       const origin = engineOrigin();
@@ -281,8 +322,11 @@ function forwardToEngine(enginePath: string, label: string, timeoutMs: number) {
         });
       }
 
-      if (engineResp.ok && typeof payload === 'object') {
-        payload = { ...payload, ...reviewFields(engineResp.headers) };
+      if (engineResp.ok && isPlainObject(payload)) {
+        payload = {
+          ...(payload as object),
+          ...reviewFields(engineResp.headers),
+        };
       }
       return res.status(engineResp.status).json(payload);
     } catch (err) {
@@ -330,8 +374,7 @@ router.post(
  *
  * Same body as create-rule, forwarded to the engine's non-mutating
  * POST /api/v1/rules/from-hyperdx/validate. It runs the engine's checks and
- * writes nothing. An engine without that route answers 404, forwarded as it is,
- * which is how the caller learns the engine is older.
+ * writes nothing. An engine without that route answers 404, forwarded as it is.
  */
 router.post(
   '/validate-rule',

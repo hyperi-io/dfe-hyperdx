@@ -44,6 +44,7 @@ jest.mock('@/models/source', () => ({
 jest.mock('@/dfe/models/dfe-source', () => ({
   __esModule: true,
   default: {
+    createIndexes: jest.fn().mockResolvedValue(undefined),
     find: jest.fn(),
     findOneAndUpdate: jest.fn(),
     updateOne: jest.fn(),
@@ -357,6 +358,53 @@ describe('listByTeam', () => {
   });
 });
 
+/** The controller with its index not yet built, over one registered source and no team source. */
+function unbuiltIndex() {
+  let built:
+    | {
+        createIndex: jest.Mock;
+        createManifestIndex: jest.Mock;
+        createSource: jest.Mock;
+        register: jest.Mock;
+        controller: typeof import('@/dfe/controllers/dfe-sources');
+      }
+    | undefined;
+  jest.isolateModules(() => {
+    const source =
+      jest.requireMock<typeof import('@/models/source')>('@/models/source');
+    const manifest = jest.requireMock<typeof import('@/dfe/models/dfe-source')>(
+      '@/dfe/models/dfe-source',
+    );
+    (manifest.default.find as unknown as jest.Mock).mockResolvedValue([
+      { name: 'filebeat', spec: SPEC },
+    ]);
+    const team =
+      jest.requireMock<typeof import('@/models/team')>('@/models/team');
+    (team.default.find as unknown as jest.Mock).mockResolvedValue([]);
+    const sources = jest.requireMock<typeof import('@/controllers/sources')>(
+      '@/controllers/sources',
+    );
+    (sources.getSources as jest.Mock).mockResolvedValue([]);
+    built = {
+      createIndex: (
+        source.Source.collection.createIndex as unknown as jest.Mock
+      ).mockResolvedValue('ok'),
+      createManifestIndex: manifest.default.createIndexes as jest.Mock,
+      register: manifest.default.findOneAndUpdate as unknown as jest.Mock,
+      createSource: (sources.createSource as jest.Mock).mockResolvedValue({
+        _id: 'src-1',
+      }),
+      controller: jest.requireActual<
+        typeof import('@/dfe/controllers/dfe-sources')
+      >('@/dfe/controllers/dfe-sources'),
+    };
+  });
+  if (!built) {
+    throw new Error('jest.isolateModules did not run');
+  }
+  return built;
+}
+
 describe('seedDfeSources', () => {
   test('a team created later gets every registered source', async () => {
     mockManifest.mockResolvedValue([
@@ -428,39 +476,42 @@ describe('seedDfeSources', () => {
 
   test('a seed after the index was built at start does not build it again', async () => {
     // A first build inside the seed stalls it on DocumentDB's background index builder.
-    let createIndex: jest.Mock | undefined;
-    let fresh: typeof import('@/dfe/controllers/dfe-sources') | undefined;
-    jest.isolateModules(() => {
-      const source =
-        jest.requireMock<typeof import('@/models/source')>('@/models/source');
-      createIndex = source.Source.collection
-        .createIndex as unknown as jest.Mock;
-      const manifest = jest.requireMock<
-        typeof import('@/dfe/models/dfe-source')
-      >('@/dfe/models/dfe-source');
-      (manifest.default.find as unknown as jest.Mock).mockResolvedValue([
-        { name: 'filebeat', spec: SPEC },
-      ]);
-      const sources = jest.requireMock<typeof import('@/controllers/sources')>(
-        '@/controllers/sources',
-      );
-      (sources.getSources as jest.Mock).mockResolvedValue([]);
-      (sources.createSource as jest.Mock).mockResolvedValue({ _id: 'src-1' });
-      fresh = jest.requireActual<
-        typeof import('@/dfe/controllers/dfe-sources')
-      >('@/dfe/controllers/dfe-sources');
-    });
-    if (!fresh || !createIndex) {
-      throw new Error('jest.isolateModules did not run');
-    }
+    const { createIndex, controller } = unbuiltIndex();
 
-    await fresh.ensureOneSourceNamePerTeam();
+    await controller.ensureOneSourceNamePerTeam();
     expect(createIndex).toHaveBeenCalledTimes(1);
 
-    await expect(fresh.seedDfeSources('team-new', 'conn-new')).resolves.toEqual(
-      { seeded: ['filebeat'], failed: [] },
+    await expect(
+      controller.seedDfeSources('team-new', 'conn-new'),
+    ).resolves.toEqual({ seeded: ['filebeat'], failed: [] });
+    expect(createIndex).toHaveBeenCalledTimes(1);
+  });
+
+  test('no source is written until the index can be built', async () => {
+    const { createIndex, createSource, register, controller } = unbuiltIndex();
+    createIndex.mockRejectedValue(new Error('index build failed'));
+
+    await expect(
+      controller.seedDfeSources('team-new', 'conn-new'),
+    ).resolves.toEqual({ seeded: [], failed: ['filebeat'] });
+    await expect(controller.upsertEverywhere('filebeat', SPEC)).rejects.toThrow(
+      'unique index',
     );
-    expect(createIndex).toHaveBeenCalledTimes(1);
+    expect(createSource).not.toHaveBeenCalled();
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  test('no source is registered until the manifest index can be built', async () => {
+    const { createManifestIndex, register, controller } = unbuiltIndex();
+    createManifestIndex.mockRejectedValueOnce(new Error('index build failed'));
+
+    await expect(controller.upsertEverywhere('filebeat', SPEC)).rejects.toThrow(
+      'unique index',
+    );
+    expect(register).not.toHaveBeenCalled();
+
+    await controller.upsertEverywhere('filebeat', SPEC);
+    expect(register).toHaveBeenCalledTimes(1);
   });
 });
 

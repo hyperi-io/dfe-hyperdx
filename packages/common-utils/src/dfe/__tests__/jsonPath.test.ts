@@ -259,6 +259,36 @@ describe('coerceJsonPathsInSql', () => {
     expect(coerceJsonPathsInSql(sql, jsonColumns)).toBe(sql);
   });
 
+  it('reads a long path behind its numeric guard as a number', () => {
+    const path = `Body.\`${'k'.repeat(1500)}\``;
+    const guard = `dynamicType(${path}) in ('Int64', 'Float64') and `;
+    expect(coerceJsonPathsInSql(`${guard}${path} > x`, jsonColumns)).toBe(
+      `${guard}toFloat64OrNull(toString(${path})) > x`,
+    );
+  });
+
+  it('looks back only a short way from each path', () => {
+    const sql = Array.from({ length: 200 }, (_, i) => `Body.k${i} = 1`).join(
+      ' OR ',
+    );
+    const { exec } = RegExp.prototype;
+    let longest = 0;
+    const spy = jest
+      .spyOn(RegExp.prototype, 'exec')
+      .mockImplementation(function (this: RegExp, text) {
+        if (this.source.endsWith('$') && !this.source.startsWith('^')) {
+          longest = Math.max(longest, text.length);
+        }
+        return exec.call(this, text);
+      });
+    const coerced = coerceJsonPathsInSql(sql, jsonColumns);
+    spy.mockRestore();
+
+    expect(coerced.split('toFloat64OrNull(').length).toBe(201);
+    expect(longest).toBeGreaterThan(0);
+    expect(longest).toBeLessThan(1100);
+  });
+
   it('leaves dynamicType guards intact', () => {
     const sql = "dynamicType(Body.`port`) in ('Int64')";
     expect(coerceJsonPathsInSql(sql, jsonColumns)).toBe(sql);
@@ -639,6 +669,22 @@ describe('coerceWholeJsonSearch', () => {
       "(hasToken(lower(_json), lower('10'))) OR (lower(_json) LIKE lower('%10.0.0.1%'))";
     expect(coerceWholeJsonSearch(sql, ['_json'])).toBe(
       `(hasToken((${text} AS \`dfe_text__json\`), lower('10'))) OR (\`dfe_text__json\` LIKE lower('%10.0.0.1%'))`,
+    );
+  });
+
+  it('writes the text out in full beside a subquery', () => {
+    const sql =
+      "Id IN (SELECT Id FROM t WHERE lower(_json) LIKE lower('%a%')) AND lower(_json) LIKE lower('%b%')";
+    expect(coerceWholeJsonSearch(sql, ['_json'])).toBe(
+      sql.split('lower(_json)').join(text),
+    );
+  });
+
+  it('takes the word SELECT in a literal as no subquery', () => {
+    const sql =
+      "lower(_json) LIKE lower('%select %') OR lower(_json) LIKE lower('%b%')";
+    expect(coerceWholeJsonSearch(sql, ['_json'])).toContain(
+      "OR `dfe_text__json` LIKE lower('%b%')",
     );
   });
 

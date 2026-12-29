@@ -231,7 +231,11 @@ export function dfeParseLucene(query: string): lucene.AST {
     if (query.includes('(')) checkGroups(query);
     return read(query);
   } catch (error) {
-    throw error instanceof RangeError ? new TooManyValuesError() : error;
+    // Firefox names its own error for a full stack.
+    const isFullStack =
+      error instanceof RangeError ||
+      (error instanceof Error && error.name === 'InternalError');
+    throw isFullStack ? new TooManyValuesError() : error;
   }
 }
 

@@ -1,4 +1,4 @@
-import { charsRead } from '@/dfe/__tests__/charsRead';
+import { charsRead } from '@/dfe/__tests__/charsRead.test.helper';
 import { dfeCheckRawSqlChart } from '@/dfe/chartText';
 import { dfeHasTooManyMacros, MAX_TEMPLATE_CHARS } from '@/dfe/macroLimit';
 import { hasMacro, isMissingFiltersMacro, replaceMacros } from '@/macros';

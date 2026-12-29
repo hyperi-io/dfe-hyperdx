@@ -1,7 +1,11 @@
+import { isEmbedFeatureEnabled } from '../../../src/dfe/embedFeatures';
 import { DashboardPage } from '../page-objects/DashboardPage';
 import { DashboardsListPage } from '../page-objects/DashboardsListPage';
 import { getApiUrl } from '../utils/api-helpers';
 import { expect, test } from '../utils/base-test';
+
+// DFE: the embed has alerts off, so no alert control is rendered.
+const ALERTS = isEmbedFeatureEnabled('alerts');
 
 test.describe('Dashboards Listing Page', { tag: ['@dashboard'] }, () => {
   let dashboardsListPage: DashboardsListPage;
@@ -257,6 +261,7 @@ test.describe('Dashboards Listing Page', { tag: ['@dashboard'] }, () => {
     'should show alert icon on dashboard card when tile has alert configured',
     { tag: ['@full-stack'] },
     async ({ page }) => {
+      test.skip(!ALERTS, 'No alerts in the DFE embed');
       const ts = Date.now();
       const dashboardName = `E2E Alert Icon Dashboard ${ts}`;
       const tileName = `E2E Alert Tile ${ts}`;

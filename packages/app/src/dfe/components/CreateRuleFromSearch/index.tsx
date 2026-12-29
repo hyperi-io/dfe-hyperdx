@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ChartConfig } from '@hyperdx/common-utils/dist/types';
 import {
   Button,
@@ -12,11 +12,14 @@ import {
 import { notifications } from '@mantine/notifications';
 
 import { DFE_UI_BASE_URL } from '@/config';
-import { showRuleNotice } from '@/dfe/components/CreateRuleFromSearch/ruleNotice';
+import {
+  showRuleNotice,
+  showUnconfirmedRuleNotice,
+} from '@/dfe/components/CreateRuleFromSearch/ruleNotice';
 import { useDfeReadOnlyAnswer } from '@/dfe/readOnlySession';
 import { errorResponse, refusalCopy } from '@/dfe/ruleCheck';
 import { createRule, exportSql } from '@/dfe/ruleRequests';
-import { useRuleCheck } from '@/dfe/useRuleCheck';
+import { ruleSearchKey, useRuleCheck } from '@/dfe/useRuleCheck';
 
 // `detail` is a string, or for a rejected request a list of `{ msg }`.
 function detailText(detail: unknown): string {
@@ -60,6 +63,24 @@ export async function engineReason(err: {
   return err.message;
 }
 
+// The create route's own 502 for a refused engine session, which a proxy's 502
+// does not carry.
+async function isRefusedSession(response: {
+  clone: () => { json: () => Promise<unknown> };
+}): Promise<boolean> {
+  try {
+    const body: unknown = await response.clone().json();
+    return (
+      body != null &&
+      typeof body === 'object' &&
+      'engineStatus' in body &&
+      body.engineStatus === 401
+    );
+  } catch {
+    return false;
+  }
+}
+
 // chartConfig follows the source picker behind a debounce, so for a moment it
 // still describes the previous source. The rule is only created from a config
 // that matches the source on screen.
@@ -101,6 +122,8 @@ export function CreateRuleFromSearch({
   // Plain state, not useMutation: upstream's DBSearchPage tests mock react-query
   // partially, see docs/architecture/query-to-rule-pipeline.md.
   const [isPending, setIsPending] = useState(false);
+  // The closing popover can take a second press before React redraws it.
+  const sendingRef = useRef(false);
   // A read-only session cannot create a rule, so the action is not drawn for it,
   // and a search is checked only once the session is known to be writable.
   const readOnly = useDfeReadOnlyAnswer();
@@ -123,7 +146,11 @@ export function CreateRuleFromSearch({
   // The popover closes on any change to the search, the time range included,
   // which the check itself ignores, and on a new answer.
   const searchKey = JSON.stringify(chartConfig);
-  useEffect(() => setOpen(false), [check, searchKey]);
+  const [shownFor, setShownFor] = useState({ check, searchKey });
+  if (shownFor.check !== check || shownFor.searchKey !== searchKey) {
+    setShownFor({ check, searchKey });
+    setOpen(false);
+  }
   const hintId = useId();
   const [offset, setOffset] = useState(DEFAULT_OFFSET);
   const measure = useCallback(
@@ -140,8 +167,11 @@ export function CreateRuleFromSearch({
   }, [open]);
 
   const onClick = useCallback(async () => {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
     setIsPending(true);
     let sentToEngine = false;
+    const search = ruleSearchKey(chartConfig);
     try {
       // Render the search to a concrete ClickHouse SELECT server-side, since the
       // engine's from-hyperdx endpoint takes the expanded raw SQL.
@@ -156,7 +186,11 @@ export function CreateRuleFromSearch({
       if (!rule.review_required) {
         window.open(`${DFE_UI_BASE_URL}/rules/${rule.id}`, '_blank');
       }
-      showRuleNotice(rule, check.state === 'valid' ? check.warnings : []);
+      showRuleNotice(
+        rule,
+        check.state === 'valid' ? check.warnings : [],
+        search,
+      );
     } catch (err) {
       const response = errorResponse(err);
       if (response?.status === 403) {
@@ -166,9 +200,10 @@ export function CreateRuleFromSearch({
           message: 'You do not have permission to create rules.',
           autoClose: 5000,
         });
-      } else if (response?.status === 502) {
-        // The route reports every engine-credential failure as 502 so it never
-        // trips the app's redirect-to-login on 401.
+      } else if (
+        response?.status === 502 &&
+        (await isRefusedSession(response))
+      ) {
         notifications.show({
           color: 'red',
           title: 'Rule engine unreachable',
@@ -176,16 +211,9 @@ export function CreateRuleFromSearch({
             'The DFE engine did not accept this session. Your search is unchanged.',
           autoClose: 5000,
         });
-      } else if (sentToEngine && response?.status === 504) {
-        // From the route or from a proxy in front of it. Either way the engine
-        // had the request and may have finished it.
-        notifications.show({
-          color: 'yellow',
-          title: 'The rule may have been saved',
-          message:
-            'The DFE engine took too long to answer. Check Rules before you create it again.',
-          autoClose: 15000,
-        });
+      } else if (sentToEngine && (!response || response.status >= 500)) {
+        // The engine may have saved the rule before the answer was lost.
+        showUnconfirmedRuleNotice(search, savedSearchName);
       } else {
         notifications.show({
           color: 'red',
@@ -200,6 +228,7 @@ export function CreateRuleFromSearch({
         });
       }
     } finally {
+      sendingRef.current = false;
       setIsPending(false);
     }
   }, [chartConfig, savedSearchName, check]);
@@ -240,6 +269,8 @@ export function CreateRuleFromSearch({
               onClick={hasPopover ? () => setOpen(value => !value) : onClick}
               loading={isPending}
               disabled={
+                // Until the session answers, a click would skip the check.
+                readOnly === undefined ||
                 !chartConfig ||
                 isChartConfigStale(chartConfig, sourceId) ||
                 check.state === 'checking'
@@ -272,16 +303,23 @@ export function CreateRuleFromSearch({
             <Text size="sm" fw={600}>
               Check before creating this rule.
             </Text>
-            {warnings.map(warning => (
+            <Stack
+              gap="xs"
+              mah="40vh"
               // A search term can be longer than the popover, with no space in it.
-              <Text
-                key={warning}
-                size="sm"
-                style={{ overflowWrap: 'anywhere' }}
-              >
-                {warning}
-              </Text>
-            ))}
+              style={{ overflowY: 'auto', overflowWrap: 'anywhere' }}
+              // Focus opens here, so the list scrolls by keyboard and a second
+              // Enter creates nothing.
+              tabIndex={0}
+              data-autofocus
+              data-testid="create-rule-warnings"
+            >
+              {warnings.map(warning => (
+                <Text key={warning} size="sm">
+                  {warning}
+                </Text>
+              ))}
+            </Stack>
             <Button
               data-testid="create-rule-confirm"
               variant="primary"

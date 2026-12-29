@@ -41,7 +41,7 @@
         "src/fixtures.ts"
       ],
       "project": ["src/**/*.ts"],
-      "ignoreDependencies": ["pino-pretty", "aws4", "jsonwebtoken"],
+      "ignoreDependencies": ["pino-pretty", "aws4"],
       "ignore": ["src/opamp/**", "src/utils/logParser.ts"]
     },
     "packages/common-utils": {
