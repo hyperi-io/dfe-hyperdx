@@ -14,6 +14,27 @@ newer upstream is [sync-cycle.md](sync-cycle.md).
 
 ---
 
+<details><summary>Contents</summary>
+
+- [Upstream base](#upstream-base)
+- [Where our code lives](#where-our-code-lives)
+- [Data layer: DocumentDB](#data-layer-documentdb)
+- [Engine token authentication](#engine-token-authentication)
+- [Authorization](#authorization)
+- [Request validation](#request-validation)
+- [DFE integration features](#dfe-integration-features)
+- [Config and bootstrap](#config-and-bootstrap)
+- [TLS listener](#tls-listener)
+- [Container stop](#container-stop)
+- [Branding and frontend](#branding-and-frontend)
+- [Other edits to the app](#other-edits-to-the-app)
+- [Build, CI and tooling](#build-ci-and-tooling)
+- [Docs](#docs)
+- [Version and image](#version-and-image)
+- [Related](#related)
+
+</details>
+
 ## Upstream base
 
 - Upstream: <https://github.com/hyperdxio/hyperdx> (HyperDX v2)
@@ -147,26 +168,27 @@ Rationale:
 [../decisions/0006-documentdb-document-store.md](../decisions/0006-documentdb-document-store.md).
 
 **A failover drops the connections (`dfe/mongo-failover.ts`).** After a failover
-behind one address, the pool's open connections still reach the demoted node,
-and its gateway refuses every write with code 50. The driver keeps its pool for
-that code, so writes failed until the pod restarted. Now the first command
-refused with code 50 naming a primary, or with a not-primary code, drops every
-connection and counts `hyperdx.mongodb.failover_resets`, at most once every 5
-seconds. The demoted gateway holds a write for about 2 minutes before that
-refusal, so the client has a 10 s socket timeout and drops them on a write that
-reaches it too. A `socketTimeoutMS` in `MONGO_URI` replaces the 10 s. `/metrics`
-has the count as `hyperdx_mongodb_failover_resets_total`, and
+behind one address, the pool's open connections still reach the demoted node and
+its gateway rejects every write with code 50. The driver keeps its pool for that
+code, so writes failed until the pod restarted. The first command rejected with
+code 50 naming a primary (or with a not-primary code) drops every connection and
+counts `hyperdx.mongodb.failover_resets`, at most once every 5 seconds. The
+demoted gateway holds a write for about 2 minutes before that rejection, so the
+client has a 10 s socket timeout and drops the connections on a write that
+reaches it too. A write waits at most 30 s for a connection. `socketTimeoutMS`
+and `waitQueueTimeoutMS` in `MONGO_URI` replace the two limits. `/metrics` has
+the count as `hyperdx_mongodb_failover_resets_total` and
 `hyperdx_api_errors_total` beside it, whether or not self-telemetry is on.
 
 The client and its sessions stay open, so the driver makes its own single retry
 of a write in flight, as it does after any dropped connection. It retries a
-write to one document. One the demoted primary refused, or one still waiting for
-a connection, was never applied. One that got no answer may have been, and
-DocumentDB's gateway ignores the transaction number that would tell, so it can
-be applied twice. The API's updates leave the same document when that happens:
-they set, unset and add to a set. `mongo-failover.test.ts` scans for the
-operators that count or append, which finds the usual ways to write one and not
-every way.
+write to one document. A write the demoted primary rejected, or one still
+waiting for a connection, was never applied. One that got no answer may have
+been. DocumentDB's gateway ignores the transaction number that would tell, so it
+can be applied twice. The API's updates leave the same document when that
+happens: they set, unset and add to a set. `mongo-failover.test.ts` scans for
+the operators that count or append, which finds the usual ways to write one and
+not every way.
 
 What a caller can still see:
 
@@ -174,12 +196,12 @@ What a caller can still see:
   or skip the follow-up it does for the document it removed, and an insert can
   report a duplicate key. `dfe/models/team-seed.ts` and
   `dfe/models/dashboard-tombstone.ts` mark their writes, so they know their own.
-- A write slower than the 10 s socket timeout is sent twice, and drops the other
-  connections, with no failover at all.
+- A write slower than the socket timeout drops the connections with no failover
+  at all. A write to one document is then sent twice.
 - There is one retry, so a write still fails while the new primary isn't up.
 - An open cursor fails at its next batch.
 - `updateMany`, `deleteMany` and a bulk write that holds either are sent once
-  and fail, and so does a write refused in `writeErrors`.
+  and fail. So does a write rejected in `writeErrors`.
 
 The driver's types leave its pool out, so a driver upgrade has to pass
 `mongo-failover.test.ts`.
@@ -241,18 +263,19 @@ Rationale:
 
 **Alerts stay with the engine.** In DFE mode a dashboard create or update is
 saved without its tiles' `config.alert` (`dfe/middleware/engine-alerts.ts`, one
-mount argument in **`api-app.ts`**), and the image starts no alert checker (one
+mount argument in **`api-app.ts`**) and the image starts no alert checker (one
 condition in **`docker/hyperdx/entry.prod.sh`**). Started another way, the task
 returns before it reads an alert (**`tasks/checkAlerts/index.ts`**).
-`dfe/__tests__/engine-alerts.test.ts` covers both and
-`engine-alerts.int.test.ts` the save. The console's chart editor offers no new
-alert while the embed has `alerts` off (one import and one condition in
-**`EditTimeChartForm.tsx`**), and `jest.dfe.setup-after-env.js` turns it on for
-upstream's editor suite alone. A dashboard tile offers no alert bell or menu
-item either (one import and one condition in **`DBDashboardPage.tsx`**). Four
-upstream browser specs skip their alert checks on the same flag
-(**`dashboard.spec.ts`**, **`dashboard-source-variables.spec.ts`**,
-**`dashboards-list.spec.ts`**, **`dashboard-tile-editor-filters.spec.ts`**).
+`dfe/__tests__/engine-alerts.test.ts` covers all three and
+`engine-alerts.int.test.ts` covers the save against a database. The console's
+chart editor offers no new alert while the embed has `alerts` off (one import
+and one condition in **`EditTimeChartForm.tsx`**), and
+`jest.dfe.setup-after-env.js` turns it on for upstream's editor suite alone. A
+dashboard tile offers no alert bell or menu item either (one import and one
+condition in **`DBDashboardPage.tsx`**). Four upstream browser specs skip their
+alert checks on the same flag (**`dashboard.spec.ts`**,
+**`dashboard-source-variables.spec.ts`**, **`dashboards-list.spec.ts`**,
+**`dashboard-tile-editor-filters.spec.ts`**).
 
 **Admin surfaces are engine-only (`dfe/middleware/admin-lockdown.ts`).** HyperDX
 is embedded-only, so a human uses it for search, saved searches, dashboards and
@@ -264,9 +287,10 @@ lets a member's `GET` and `HEAD` alone through on `/connections` and `/sources`.
 The service token reaches `/team`, `/sources`, `/connections`, `/dfe/sources`
 and `/dfe/packs` alone, so `/webhooks`, `/alerts`, `/iac`, `/me/accessKey`,
 `/api/v2` and `/mcp` answer no caller. `blockClickhouseProxyTest` closes the
-connection-tester sub-route while leaving the query proxy open. Both are a no-op
-when `DFE_AUTH_MODE` is unset, so upstream behaviour and tests are unchanged.
-The service flag is set by `jwt-verify.ts` for the `svc:dfe-engine` identity.
+connection-tester sub-route while leaving the query proxy open. All three are
+no-ops when `DFE_AUTH_MODE` is unset, so upstream behaviour and tests are
+unchanged. The service flag is set by `jwt-verify.ts` for the `svc:dfe-engine`
+identity.
 
 **The query proxy drops the caller's credentials
 (`dfe/middleware/clickhouse-proxy-credentials.ts`).** Upstream's
@@ -435,7 +459,7 @@ expects undeclared static-filter keys to persist is skipped by name in
   team's own. A push or remove that finds the pack held answers 409, and a
   team's seed marks the pack `pending`, so the engine's next pass sends it
   again. The next holder finishes what a run that died left. A dashboard whose
-  layout the console would tidy on opening is refused, because that save would
+  layout the console would tidy on opening is rejected because that save would
   count as a user's edit. `routers/shipped-dashboards.ts` mounts the router, so
   **`api-app.ts`** is unchanged.
 - `packages/api/src/dfe/routers/query-export.ts` - export a saved search or SQL
@@ -474,8 +498,8 @@ expects undeclared static-filter keys to persist is skipped by name in
   message, so they buried the fields holding data. Upstream's "Hide blank
   values" menu item turns it off, and a browser that already stored the option
   keeps its choice. `dfe/__tests__/DBRowJsonViewer.hideBlanks.test.tsx` pins it.
-  It also appends "Exclude this value" to a row's actions, built by
-  `dfeExcludeAction` in `dfe/rowExcludeAction.tsx`.
+  `DBRowJsonViewer.tsx` also appends "Exclude this value" to a row's actions,
+  built by `dfeExcludeAction` in `dfe/rowExcludeAction.tsx`.
 - `packages/app/src/dfe/patternBody.ts` - the text Event Patterns mines from a
   row. A source whose body column is a native ClickHouse `JSON` (every DFE
   source's `_json`) returns an object per row, and drain3 failed on it with
@@ -483,197 +507,6 @@ expects undeclared static-filter keys to persist is skipped by name in
   body through `dfePatternBody` at its two `stripAnsi` calls and adds one
   import: a string stays as it is, null becomes `''`, anything else is
   `JSON.stringify`. `dfe/__tests__/patternBody.test.ts` pins it.
-- `packages/common-utils/src/dfe/jsonPath.ts` - native ClickHouse JSON for
-  charts and filters. A JSON sub-path is `Dynamic`, which ClickHouse refuses in
-  `IN`, aggregates, `GROUP BY` and `ORDER BY`, so it needs an explicit coercion.
-  All the logic is here. **`core/renderChartConfig.ts` (catalogued)** has six
-  calls into it, apart from the parser and limit calls described below - two in
-  `renderWhereExpressionStr`, the function every SQL filter passes through
-  (`dfeFoldTerms` is described below), one in `renderSelectList`'s raw-string
-  early return, which `renderSelect` and `renderGroupBy` BOTH feed, so the
-  SELECT list and the GROUP BY key cannot disagree, one on the group-by columns
-  in `renderSeriesLimitCte`, so its tuple matches that GROUP BY, one wrapping
-  the `renderOrderBy` argument, and `dfeJsonAggregates` after `renderSelectList`
-  builds each aggregate. Coercion is `toString()`, NOT the `.:String` sub-column
-  upstream #2549 proposes - see the module header for the measurement that rules
-  it out. A path compared with a number literal gets
-  `toFloat64OrNull(toString(...))` instead, since `String = 200` is
-  NO_COMMON_TYPE.
-
-  Aggregate arguments: `aggFnExpr` emits `toFloat64OrDefault(toString(expr))`,
-  which counts every String, Array, Bool or missing row of a JSON path as 0.
-  `dfeJsonAggregates` swaps that cast to `toFloat64OrNull` for a JSON path only,
-  before the materialized-column pass re-prints the SQL. Editing the cast in
-  `aggFnExpr` itself was rejected: it has no column metadata, so the change
-  would hit every column and move about 170 upstream assertions and snapshots.
-  Pinned from config to rendered SQL by `dfe/__tests__/jsonAggregates.test.ts`.
-
-  A plain word searched over a whole JSON column renders as `lower(_json)`,
-  which ClickHouse refuses. `coerceWholeJsonSearch` reads the column as its
-  `toString()` text with the JSON escapes taken off, and turns `word*` and
-  `*word` into word matches. `dfe/__tests__/jsonWordSearch.int.test.ts` lists
-  the rows each term returns.
-
-  Upstream renders a term with separators as a `hasToken` for each word and a
-  `LIKE` over the whole term, with nothing tying the two together, so
-  `198.51.100.10` matched an event holding `198.51.100.105` and a separate `10`.
-  `matchWholeTerms` renders it as one `match` with a word edge at each end that
-  is a letter or digit. A list of plain terms joined by OR becomes one sorted
-  alternation for each 1,000 terms that need the same edges, since mixing them
-  in one regex is several times slower. ClickHouse walks a filter once per skip
-  index, so 1,000 separate terms on a table with hundreds of them outlasted the
-  query timeout. A term beside an AND or a NOT stays out of the list, because
-  the serializer writes `A AND B OR C` with no brackets. String columns,
-  sub-paths and wildcards render as they did. A column whose text or `tokens()`
-  index upstream uses for the search keeps upstream's form, so terms there match
-  as before.
-
-  The column's text is about 250 bytes, so a filter that reads it more than once
-  reads it by the alias `dfe_text_<column>`, defined once per filter. dfe-engine
-  rejects an alias in a rule, so `POST /dfe/export-sql` renders through
-  `dfeRenderForRule`, which writes the text out at each use.
-  **`clickhouse/index.ts` (catalogued)** passes the error for a longer query
-  through `dfe/queryTooLarge.ts`, which says the search is too long.
-
-  The generated Lucene parser calls itself once for each value, and so does the
-  SQL parser behind `fastifySQL`, so a list of a few thousand values failed with
-  a stack overflow. `dfe/longSearch.ts` parses a long search 500 values at a
-  time and joins the trees with OR, no deeper than it has to. The serializers
-  write no brackets between OR terms, so the SQL is the same. **`queryParser.ts`
-  (catalogued)** calls it from `parse`. **`variables.ts` (catalogued)** calls it
-  to find a quoted variable, so each value keeps its offset, and a list too long
-  to read is thrown there rather than searched as text. `dfeFoldTerms` runs
-  `matchWholeTerms` before `fastifySQL`, so 7,000 addresses reach that parser as
-  seven calls. It then rejects a filter longer than the server's
-  `max_query_size` and names the limit. At the default 256 KiB that is about
-  12,500 addresses on a JSON column, and about 1,250 on a String column, where
-  nothing is folded. A long list with no OR between its values is rejected too,
-  since only a list joined by OR can be split.
-
-  `dfeParseLucene` also reads each bracketed group once, from the inside out,
-  before it parses the whole search, so a malformed search is reported quickly.
-  The message is the parser's own. Past 4,000 characters the characters it says
-  it expected can differ, because the search is read in pieces. The parser's
-  work is limited by the characters it reads, and past the limit the message
-  says where it got to.
-
-  Upstream also reads the SQL it builds with `node-sql-parser`, to swap a map
-  key for its own column or index and to find aliases. `dfe/boundedSqlParser.ts`
-  limits the work of the SQL parser. **`core/renderChartConfig.ts`,
-  `clickhouse/index.ts` and `filters.ts` (catalogued)** construct it in place of
-  the package's, and `renderChartConfig` passes one to every parse of a render,
-  so they share the limit. Past it a filter runs as it was written, without the
-  faster column or a comment at its end. An alias is not found, as with any SQL
-  the parser can't read. One text gets one answer in a render, so a chart groups
-  by what it selects.
-
-  `dfe/chartText.ts` holds every chart a server renders to 16 KiB of searches
-  and filters together, and 16 KiB for any one expression, counted once its
-  variables are filled in. `renderChartConfig` calls it, so a dashboard tile
-  already saved is held to it as well: that tile reports the limit and the
-  others still draw. A browser has no limit, so a search can hold a list of
-  thousands of values. `POST /dfe/export-sql` passes a higher one.
-
-  A search that several series share counts once, because `dfe/renderOnce.ts`
-  renders it once. **`core/renderChartConfig.ts` (catalogued)** renders every
-  search in a chart through it. The same text in another language, or for
-  another metric type, counts again.
-
-  All the text of a chart but its formulas may hold 256 KiB, ClickHouse's
-  default `max_query_size`. That includes the aliases. The search, the filters
-  and the `groupBy` count for each series of a metric chart, and a run of spaces
-  or lines in a search counts as one character, since the SQL parser leaves it
-  out. That is the text as it was written, before a search becomes SQL.
-  `dfe/renderOnce.ts` adds up the SQL of the searches as they are rendered, and
-  stops once ClickHouse would not read it. The SQL of other expressions isn't
-  counted, nor are the filters of a raw SQL chart that has no `$__filters`.
-
-  The Lucene parser reads a search as its variables are filled in, so a search
-  that is too long without its variable names is rejected before that. A search
-  that several series share is filled in once. **`variables.ts` (catalogued)**
-  keeps each answer while it fills in a chart.
-
-  A formula writes a series out each time it refers to it, so
-  `dfe/formulaLimit.ts` adds that and the names of the formulas to the same
-  count before any formula is written. The count is held to the server's
-  `max_query_size`. Where that is 0 or can't be read, searches and formulas are
-  held to 1 MiB and the message says it is the console's own limit. A series
-  that no formula refers to is not rendered as one of its operands, and a series
-  limit renders only the value it ranks by, so all that is counted is written.
-  **`core/renderChartConfig.ts` (catalogued)** calls it.
-
-  `dfe/nextTurn.ts` lets a server answer other requests between the searches and
-  the aggregates of the charts it is rendering, so 50 tiles don't hold them up.
-  The charts take turns too, so a small one doesn't wait for all of a large one.
-
-  `dfe/macroLimit.ts` allows a template 500 macros, five inside each other, read
-  as the expansion reads them, and holds the work of reading one to its length.
-  On a server a template may have 256 KiB, ClickHouse's default
-  `max_query_size`, checked before any of it is read. A saved raw SQL tile has
-  no such limit in its schema, so `dfe/chartText.ts` applies it when the tile is
-  rendered. The other readers, such as a check for one macro, take a longer one
-  as text with no macros. `dfe/expansionLimit.ts` allows the macros and
-  variables of one query to write 1 MiB, counted before each level is written.
-  **`macros.ts` and `variables.ts` (catalogued)** check them.
-
-  `POST /dfe/export-sql` caps its body at 16,384 characters of serialized JSON,
-  and a Lucene search at 24,576 of its own, so a list of 1,000 addresses saves
-  as a rule. `dfe-create-rule-journey.spec.ts` covers that journey.
-
-  ORDER BY was left alone until 2026-08-26 and now coerces via
-  `dfeCoerceOrderBy`, which walks both the string and the `valueExpression[]`
-  forms. This is a deliberate reversal, and it trades one wrong answer for
-  another: previously a JSON sub-path was `Dynamic`, which ClickHouse refuses in
-  ORDER BY, so the chart failed with a Code 44 that at least named its own fix.
-  It now sorts, but `toString` sorts lexically - "99.5" above "1000.25". Sorting
-  a numeric JSON path correctly needs the path's concrete TYPE, and
-  `getJSONKeys` keeps only `typeArr[0]`, which for a mixed-type path is whatever
-  ClickHouse happened to list first. That decision is open, along with max/min
-  and facet values, since all three are the same question.
-
-  Two cases the WHERE coercion must handle, both found by e2e and pinned by
-  tests. A trailing `.:String` is a TYPE, not a path segment: quoting it as one
-  reads a JSON key literally named `:String`, empty for every row. And
-  `findJsonExpressions` returns the ENCLOSING call's closing paren attached when
-  a path ends in a type specifier, so consuming it unbalances the aggregate
-  around it - a syntax error that fails the whole facet batch and empties every
-  other column's filter values with it.
-
-  Stripping that suffix also settles the facet-value question without touching
-  upstream's `renderJsonStringSubcolumn`: values coerce with `toString()`, so a
-  mixed-type path stops under-matching, and upstream's six assertions on that
-  function still pass.
-
-  `dfeJsonPathRoot` in the same module serves a second catalogued call site, the
-  facet dispatch in **`core/metadata.ts`**'s `getAllKeyValues`. That dispatch
-  matches a key against the table's physical column names, and `parseKeyPath`
-  splits BRACKET form only - so a JSON dot path arrives as one opaque segment,
-  matches nothing, and falls out of the loop with neither a facet nor an error.
-  That is why the filter sidebar listed no JSON sub-path at all. We match on the
-  path's ROOT column instead and hand the path through intact. The same branch
-  drops a bracket subscript on a JSON column, which is `arrayElement`: one
-  illegal expression fails the whole batch and takes every other facet with it.
-
-  Facet VALUES still render through upstream's `.:String`, so a path storing a
-  non-String type in some rows lists an incomplete value set. Selecting a value
-  is unaffected - the WHERE coercion uses `toString()`, which matches a
-  superset - so this costs completeness, never correctness. Changing it means
-  editing upstream's own `metadata.test.ts` assertions, which is the most
-  expensive kind of delta we have.
-
-  Lucene `>`, `>=`, `<`, `<=` and ranges on a JSON path are numeric. Upstream's
-  serializer guards them as `dynamicType(P) in (...) and P`, and our coercion
-  gives that operand `toFloat64OrNull(toString(P))` rather than `toString(P)`: a
-  text operand compares lexically, so `> '100'` matched 50 and 99, and a text
-  BETWEEN against numbers fails with NO_COMMON_TYPE. Upstream's `range()` also
-  read `column`, which is empty for a JSON path, so `_json.bytes:[100 TO 500]`
-  rendered `( BETWEEN 100 AND 500)`. **`queryParser.ts` (catalogued)** wraps its
-  `getColumnForField` call in `dfeRangeField`, which hands over the same numeric
-  operand its comparison operators already use: one import and one wrapped call.
-  `dfe/__tests__/luceneJsonRange.test.ts` pins the rendered SQL, and each case
-  was run on ClickHouse 26.9 against Int64, Float64 and String rows under one
-  path.
-
 - `packages/app/src/dfe/jsonColumns.ts` - which roots take dot access. Two
   catalogued call sites read it: **`components/SQLEditor/SQLInlineEditor.tsx`**
   (the chart-builder autocomplete rendered every nested path as `col['key']`,
@@ -769,11 +602,11 @@ expects undeclared static-filter keys to persist is skipped by name in
   the conditional rather than the header list.
 
   `proxy.ts` sits outside a `dfe/` directory because Next looks for the proxy
-  file (`middleware` before Next 16, now deprecated) beside `pages/` and nowhere
-  else. It holds no logic beyond the delegation, does not exist upstream - so it
-  is not a catalogued exception, only an add/add risk if upstream ships its
-  own - and runs on the Node runtime, which is what makes `process.env` the
-  container's environment rather than the build's.
+  file (`middleware` before Next 16, deprecated since) beside `pages/` and
+  nowhere else. It holds no logic beyond the delegation and doesn't exist
+  upstream, so it is not a catalogued exception, only an add/add risk if
+  upstream ships its own - and runs on the Node runtime, which is what makes
+  `process.env` the container's environment rather than the build's.
 
   Our `Dockerfile` copies it in, as it does every other app source path.
   Upstream's `packages/app/Dockerfile` and `docker/hyperdx/Dockerfile` do not,
@@ -782,10 +615,10 @@ expects undeclared static-filter keys to persist is skipped by name in
   image built from either sends no framing header.
 
 - **Alerting is closed, not removed.** The image starts no HyperDX alert checker
-  in DFE mode, and the task returns early. `/alerts` and `/webhooks` refuse
-  every human session, the engine's service token reaches team, source,
-  connection and pack routes alone, and the embed sends `/alerts` back to
-  `/search`. Detection is the DFE rules engine's job. Rationale:
+  in DFE mode and the task returns early. `/alerts` and `/webhooks` reject every
+  human session. The engine's service token reaches team, source, connection and
+  pack routes alone. The embed sends `/alerts` back to `/search`. Detection is
+  the DFE rules engine's job. Rationale:
   [../decisions/0002-alerting-disabled-for-dfe-rules.md](../decisions/0002-alerting-disabled-for-dfe-rules.md).
 - `packages/api/src/dfe/middleware/provisioned-lockdown.ts` - 403 on PATCH and
   PUT against a dashboard the provisioner owns. Not polish: the provisioner runs
@@ -844,8 +677,9 @@ expects undeclared static-filter keys to persist is skipped by name in
   because upstream's own `DashboardsListPage.test.tsx` mounts the page with its
   data hooks mocked and no QueryClient, and an unguarded query of ours failed
   all 21 of its tests. Upstream's `tests/e2e/features/dashboards-list.spec.ts`
-  still asserts the preset links and is left untouched, like the specs for the
-  three pages this fork does not ship.
+  still asserts the preset links. Our only edit there skips its alert check on
+  the embed flag. The specs for the three pages this fork doesn't ship are left
+  untouched.
 
   **`Spotlights.tsx` (catalogued)**, the Cmd+K command palette, offered the same
   three presets. Upstream's list stays as written and the loop that adds it
@@ -902,10 +736,215 @@ expects undeclared static-filter keys to persist is skipped by name in
   flight when a sibling's refusal set it still retries. Queries then run under
   the role's own limit. `dfe/__tests__/rowLimitRejected.test.ts` covers it.
 - **`clickhouse/index.ts` (catalogued)** calls upstream's `restoreReplacements`
-  in `selectColumnsToAliasMap` in place of the loop there. That loop restored
-  only the last JSON path of an alias, so opening a detection failed with an
-  unknown identifier `__hdx_json_replacement_0`.
+  in `selectColumnsToAliasMap` in place of the loop there. Upstream's loop
+  restores only the last JSON path of an alias, which breaks opening a detection
+  with an unknown identifier `__hdx_json_replacement_0`.
   `dfe/__tests__/aliasJsonPaths.test.ts` covers it.
+
+### Native JSON in charts and filters
+
+`packages/common-utils/src/dfe/jsonPath.ts` holds the native ClickHouse JSON
+handling for charts and filters. A JSON sub-path is `Dynamic`, which ClickHouse
+refuses in `IN`, aggregates, `GROUP BY` and `ORDER BY`, so it needs an explicit
+coercion. All the logic is here. **`core/renderChartConfig.ts` (catalogued)**
+has six calls into it, apart from the parser and limit calls described below -
+two in `renderWhereExpressionStr`, the function every SQL filter passes through
+(`dfeFoldTerms` is described below), one in `renderSelectList`'s raw-string
+early return, which `renderSelect` and `renderGroupBy` BOTH feed, so the SELECT
+list and the GROUP BY key can't disagree, one on the group-by columns in
+`renderSeriesLimitCte`, so its tuple matches that GROUP BY, one wrapping the
+`renderOrderBy` argument, and `dfeJsonAggregates` after `renderSelectList`
+builds each aggregate. Coercion is `toString()`, NOT the `.:String` sub-column
+upstream #2549 proposes - see the module header for the measurement that rules
+it out. A path compared with a number literal gets
+`toFloat64OrNull(toString(...))` instead, since `String = 200` is
+NO_COMMON_TYPE.
+
+Aggregate arguments: `aggFnExpr` emits `toFloat64OrDefault(toString(expr))`,
+which counts every String, Array, Bool or missing row of a JSON path as 0.
+`dfeJsonAggregates` swaps that cast to `toFloat64OrNull` for a JSON path only,
+before the materialized-column pass re-prints the SQL. Editing the cast in
+`aggFnExpr` itself was rejected: it has no column metadata, so the change would
+hit every column and move about 170 upstream assertions and snapshots. Pinned
+from config to rendered SQL by `dfe/__tests__/jsonAggregates.test.ts`.
+
+### Word searches
+
+A plain word searched over a whole JSON column renders as `lower(_json)`, which
+ClickHouse refuses. `coerceWholeJsonSearch` reads the column as its `toString()`
+text with the JSON escapes taken off, and turns `word*` and `*word` into word
+matches. `dfe/__tests__/jsonWordSearch.int.test.ts` lists the rows each term
+returns.
+
+Upstream renders a term with separators as a `hasToken` for each word and a
+`LIKE` over the whole term, with nothing tying the two together, so
+`198.51.100.10` matched an event holding `198.51.100.105` and a separate `10`.
+`matchWholeTerms` renders it as one `match` with a word edge at each end that is
+a letter or digit. A list of plain terms joined by OR becomes one sorted
+alternation for each 1,000 terms that need the same edges, since mixing them in
+one regex is several times slower. ClickHouse walks a filter once per skip
+index, so 1,000 separate terms on a table with hundreds of them outlasted the
+query timeout. A term beside an AND or a NOT stays out of the list, because the
+serializer writes `A AND B OR C` with no brackets. String columns, sub-paths and
+wildcards render as they did. A column whose text or `tokens()` index upstream
+uses for the search keeps upstream's form, so terms there match as before.
+
+The SQL that reads a column's text is about 250 bytes, so a filter that needs it
+more than once defines the alias `dfe_text_<column>` once and reads it by that
+name. dfe-engine rejects an alias in a rule, so `POST /dfe/export-sql` renders
+through `dfeRenderForRule`, which writes the text out at each use.
+**`clickhouse/index.ts` (catalogued)** passes the error for a longer query
+through `dfe/queryTooLarge.ts`, which says the search is too long.
+
+### Long searches and parser limits
+
+The generated Lucene parser calls itself once for each value, and so does the
+SQL parser behind `fastifySQL`, so a list of a few thousand values failed with a
+stack overflow. `dfe/longSearch.ts` parses a long search 500 values at a time
+and joins the trees with OR, no deeper than it has to. The serializers write no
+brackets between OR terms, so the SQL is the same. **`queryParser.ts`
+(catalogued)** calls it from `parse`. **`variables.ts` (catalogued)** calls it
+to find a quoted variable, so each value keeps its offset, and a list too long
+to read is thrown there rather than searched as text. `dfeFoldTerms` runs
+`matchWholeTerms` before `fastifySQL`, so 7,000 addresses reach that parser as
+seven calls. A filter over 256 Ki characters is then checked against the
+server's `max_query_size` and rejected with the limit named. A shorter one is
+not checked against the setting. At the default 256 KiB that is about 12,500
+addresses on a JSON column, and about 1,250 on a String column, where nothing is
+folded. A long list with no OR between its values is rejected too, since only a
+list joined by OR can be split.
+
+`dfeParseLucene` also reads each bracketed group once, from the inside out,
+before it parses the whole search, so a malformed search is reported quickly.
+The message is the parser's own. Past 4,000 characters the characters it says it
+expected can differ, because the search is read in pieces. The parser's work is
+limited by the characters it reads, and past the limit the message says where it
+got to.
+
+Upstream also reads the SQL it builds with `node-sql-parser`, to swap a map key
+for its own column or index and to find aliases. `dfe/boundedSqlParser.ts`
+limits the work of the SQL parser. **`core/renderChartConfig.ts`,
+`clickhouse/index.ts` and `filters.ts` (catalogued)** construct it in place of
+the package's, and `renderChartConfig` passes one to every parse of a render, so
+they share the limit. Past it a filter runs as it was written, without the
+faster column or a comment at its end. An alias is not found, as with any SQL
+the parser can't read. One text gets one answer in a render, so a chart groups
+by what it selects.
+
+### Server-side chart limits
+
+`dfe/chartText.ts` holds every builder chart a server renders to 16,384
+characters of searches and filters together and 16,384 for any one other
+expression, counted once its variables are filled in. The filters of a raw SQL
+chart are held to 16,384 as they are written. A PromQL chart isn't checked.
+`renderChartConfig` calls it, so a dashboard tile already saved is held to it as
+well: that tile reports the limit and the others still draw. These limits don't
+apply in a browser, where a search can hold a list of thousands of values.
+`POST /dfe/export-sql` passes a higher limit for searches and filters.
+
+A search that several series share counts once, because `dfe/renderOnce.ts`
+renders it once. **`core/renderChartConfig.ts` (catalogued)** renders every
+search in a chart through it. The same text in another language, or for another
+metric type, counts again.
+
+All the text of a chart but its formulas may hold 256 KiB, ClickHouse's default
+`max_query_size`. That includes the aliases. The search, the filters and the
+`groupBy` count for each series of a metric chart, and a run of spaces or lines
+in a search counts as one character, since the SQL parser leaves it out. That is
+the text as it was written, before a search becomes SQL. `dfe/renderOnce.ts`
+adds up the SQL of the searches as they are rendered, and stops once ClickHouse
+would not read it. The SQL of other expressions isn't counted, nor are the
+filters of a raw SQL chart that has no `$__filters`.
+
+The Lucene parser reads a search as its variables are filled in, so a search
+that is too long without its variable names is rejected before that. A search
+that several series share is filled in once. **`variables.ts` (catalogued)**
+keeps each answer while it fills in a chart.
+
+A formula writes a series out each time it refers to it, so
+`dfe/formulaLimit.ts` adds that and the names of the formulas to the same count
+before any formula is written. The count is held to the server's
+`max_query_size`. Where that is 0 or can't be read, searches and formulas are
+held to 1 MiB and the message says it is the console's own limit. A series that
+no formula refers to is not rendered as one of its operands, and a series limit
+renders only the value it ranks by, so all that is counted is written.
+**`core/renderChartConfig.ts` (catalogued)** calls it.
+
+`dfe/nextTurn.ts` lets a server answer other requests between the searches and
+the aggregates of the charts it is rendering, so 50 tiles don't hold them up.
+The charts take turns too, so a small one doesn't wait for all of a large one.
+
+`dfe/macroLimit.ts` allows a template 500 macros, five inside each other, read
+as the expansion reads them, and holds the work of reading one to its length. On
+a server a template may have 256 KiB, ClickHouse's default `max_query_size`,
+checked before any of it is read. A saved raw SQL tile has no such limit in its
+schema, so `dfe/chartText.ts` applies it when the tile is rendered. The other
+readers, such as a check for one macro, take a longer one as text with no
+macros. `dfe/expansionLimit.ts` allows the macros and variables of one query to
+write 1 MiB, counted before each level is written. **`macros.ts` and
+`variables.ts` (catalogued)** check them.
+
+### Export limits
+
+`POST /dfe/export-sql` caps its body at 16,384 characters of serialized JSON,
+not counting a top-level Lucene search of up to 24,576, so a list of 1,000
+addresses saves as a rule. `dfe-create-rule-journey.spec.ts` covers that
+journey.
+
+### JSON in ORDER BY, facets and ranges
+
+ORDER BY was left alone until 2026-08-26 and now coerces via `dfeCoerceOrderBy`,
+which walks both the string and the `valueExpression[]` forms. This is a
+deliberate reversal, and it trades one wrong answer for another: previously a
+JSON sub-path was `Dynamic`, which ClickHouse refuses in ORDER BY, so the chart
+failed with a Code 44 that at least named its own fix. It now sorts, but
+`toString` sorts lexically - "99.5" above "1000.25". Sorting a numeric JSON path
+correctly needs the path's concrete TYPE, and `getJSONKeys` keeps only
+`typeArr[0]`, which for a mixed-type path is whatever ClickHouse happened to
+list first. That decision is open, along with max/min and facet values, since
+all three are the same question.
+
+Two cases the WHERE coercion must handle, both found by e2e and pinned by tests.
+A trailing `.:String` is a TYPE, not a path segment: quoting it as one reads a
+JSON key literally named `:String`, empty for every row. And
+`findJsonExpressions` returns the ENCLOSING call's closing paren attached when a
+path ends in a type specifier, so consuming it unbalances the aggregate around
+it - a syntax error that fails the whole facet batch and empties every other
+column's filter values with it.
+
+Stripping that suffix also settles the facet-value question without touching
+upstream's `renderJsonStringSubcolumn`: values coerce with `toString()`, so a
+mixed-type path stops under-matching, and upstream's six assertions on that
+function still pass.
+
+`dfeJsonPathRoot` in the same module serves a second catalogued call site, the
+facet dispatch in **`core/metadata.ts`**'s `getAllKeyValues`. That dispatch
+matches a key against the table's physical column names, and `parseKeyPath`
+splits BRACKET form only - so a JSON dot path arrives as one opaque segment,
+matches nothing, and falls out of the loop with neither a facet nor an error.
+That is why the filter sidebar listed no JSON sub-path at all. We match on the
+path's ROOT column instead and hand the path through intact. The same branch
+drops a bracket subscript on a JSON column, which is `arrayElement`: one illegal
+expression fails the whole batch and takes every other facet with it.
+
+Facet VALUES still render through upstream's `.:String`, so a path storing a
+non-String type in some rows lists an incomplete value set. Selecting a value is
+unaffected - the WHERE coercion uses `toString()`, which matches a superset - so
+this costs completeness, never correctness. Changing it means editing upstream's
+own `metadata.test.ts` assertions, which is the most expensive kind of delta we
+have.
+
+Lucene `>`, `>=`, `<`, `<=` and ranges on a JSON path are numeric. Upstream's
+serializer guards them as `dynamicType(P) in (...) and P`, and our coercion
+gives that operand `toFloat64OrNull(toString(P))` rather than `toString(P)`: a
+text operand compares lexically, so `> '100'` matched 50 and 99, and a text
+BETWEEN against numbers fails with NO_COMMON_TYPE. Upstream's `range()` also
+read `column`, which is empty for a JSON path, so `_json.bytes:[100 TO 500]`
+rendered `( BETWEEN 100 AND 500)`. **`queryParser.ts` (catalogued)** wraps its
+`getColumnForField` call in `dfeRangeField`, which hands over the same numeric
+operand its comparison operators already use: one import and one wrapped call.
+`dfe/__tests__/luceneJsonRange.test.ts` pins the rendered SQL, and each case was
+run on ClickHouse 26.9 against Int64, Float64 and String rows under one path.
 
 ## Config and bootstrap
 
@@ -918,11 +957,10 @@ expects undeclared static-filter keys to persist is skipped by name in
 ## TLS listener
 
 The app and the API serve plain HTTP with neither `HYPERDX_TLS_CERT_PATH` nor
-`HYPERDX_TLS_KEY_PATH` set, and one without the other stops the start.
-`HYPERDX_TLS_PROFILE` is `cnsa2` (default) or `cnsa2-strict`, and a pair the
-profile can't serve stops the start. The pair is read every 30 seconds, and a
-renewed one serves from the next handshake. A mismatched one leaves the old pair
-in service.
+`HYPERDX_TLS_KEY_PATH` set. Setting only one stops startup.
+`HYPERDX_TLS_PROFILE` is `cnsa2` (default) or `cnsa2-strict`. A pair the profile
+can't serve stops startup. The pair is read every 30 seconds. A renewed one
+serves from the next handshake. A mismatched one leaves the old pair in service.
 
 - `packages/api/src/dfe/tls.ts` - the profiles, the pair check, the reload and
   the API's listener
@@ -997,13 +1035,14 @@ Pages and chrome, edited in place or added:
 - `pages/_app.tsx` - sends a route the embed leaves out to `/search`, takes the
   embed's colour scheme, and no longer mounts the React Query devtools.
 - `layout.tsx` and `components/AppNav/AppNav.tsx` - no side navigation in embed
-  mode, and no nav entry for help, feedback, team settings, onboarding or
-  careers.
+  mode and no nav entry for alerts, client sessions, service map, help,
+  feedback, team settings, onboarding or careers.
 - `DBChartPage.tsx` - the chart AI assistant shows only when the container runs
   with `NEXT_PUBLIC_DFE_CHART_AI_ASSISTANT=true`.
 - `components/OnboardingModal.tsx` - the connection form, the demo server and
   the auto-connect are gone. With no connection it tells the user to ask an
-  administrator, and with no source it links to dfe-ui's source page.
+  administrator. With a connection and no source it first tries to detect and
+  create them. If that fails it links to dfe-ui's source page.
   `NEXT_PUBLIC_DFE_SHOW_SOURCE_ADD=true` shows upstream's source form as well.
 - `LandingPage.tsx` - re-exports `dfe/components/LandingPage`.
 - `config.ts` - `DFE_UI_BASE_URL`, the dfe-ui address read from
@@ -1069,11 +1108,10 @@ Display and config:
   the build instead of rendering a synthesised weight. Sources and licences:
   `dfe/fonts/README.md`. Pinned by `dfe/__tests__/forkDeltas.test.ts`.
 - `knip.json` - added ignores so the pre-commit hook can run. Upstream's page
-  components under `packages/app/src/`, orphaned because this fork deleted their
-  routes (`pages/{benchmark,clickhouse,join-team,kubernetes,login/index,`
-  `service-map,services,sessions,team/index}.tsx`). The components stay: Next
-  bundles none of them, and removing them buys a delete/modify conflict on every
-  sync. Also ignored: the React Query devtools, and `.hyperi/`.
+  components under `packages/app/src/` whose routes this fork deleted
+  (`pages/{benchmark,clickhouse,join-team,kubernetes,service-map,sessions,team/index}.tsx`).
+  The components stay because removing them buys a delete/modify conflict on
+  every sync. Also ignored: the React Query devtools and `.hyperi/`.
 - `.yarnrc.yml` - one added `npmAuditIgnoreAdvisories` block. The audit gate
   runs `yarn npm audit` against the lockfile, so it reports on upstream's whole
   tree including devDependencies, and there is no line of code to tag. Excluded
@@ -1119,13 +1157,12 @@ Display and config:
   whichever version is higher.
 
 - `.fork-deleted` + the deletion check in `.githooks/fork-surface-check.py` -
-  the 17 upstream workflows and nine pages we do not carry. `.fork-surface`
-  cannot cover a deletion: it reads `--diff-filter=ACMR` against the merge base,
-  where a file we removed is unchanged and therefore invisible, so a sync
-  reinstates it in silence. The check fails when a listed path exists. The sync
-  keeps a listed path deleted on its own (`scripts/resolve-fork-deleted.py`), so
-  only a text conflict, or an upstream delete of a file we edited, still stops
-  it.
+  the upstream workflows and pages we don't carry. `.fork-surface` can't cover a
+  deletion: it reads `--diff-filter=ACMR` against the merge base, where a file
+  we removed is unchanged and therefore invisible, so a sync reinstates it in
+  silence. The check fails when a listed path exists. The sync keeps a listed
+  path deleted on its own (`scripts/resolve-fork-deleted.py`), so only a text
+  conflict, or an upstream delete of a file we edited, still stops it.
 - `scripts/ci/__tests__/**` in `knip.json` - upstream's ratchet test. Only
   upstream's `main.yml` ever ran it, and we do not carry that workflow, so knip
   is correct that nothing uses it. Ignored rather than deleted, on the same
@@ -1154,7 +1191,8 @@ Config files edited in place:
 - `.gitignore` - ignores env files, editor and build output, and AI tool files.
 - `package.json` - the `dev:dfe`, `app:dev:dfe`, `build` and `typecheck`
   scripts, `lint` and `format:check` scoped to our files
-  (`scripts/dfe-lint-ours.mjs`), and the fork's own `version` field.
+  (`scripts/dfe-lint-ours.mjs`), and a `version` field that isn't the release
+  version (see `VERSION`).
 - `packages/api/package.json` - adds `jose` and `prom-client`.
 - `packages/{api,app,common-utils}/package.json` - a `typecheck` script each,
   and the api's and app's unit tests run on their `jest.dfe.config.js`.
@@ -1164,9 +1202,10 @@ Config files edited in place:
 - `packages/app/.env.development` - upstream's development env file, edited in
   place.
 - `packages/app/tsconfig.build.json`, the four `packages/*/CHANGELOG.md`,
-  `.storybook/public/mockServiceWorker.js` and `public/pyodide/pyodide.js`
-  differ by formatting alone, and `public/pyodide/pyodide.asm.js` has Prettier
-  formatting applied.
+  `packages/app/.storybook/public/mockServiceWorker.js`,
+  `packages/app/public/pyodide/pyodide.js` and
+  `packages/app/public/pyodide/pyodide.asm.js` differ from upstream by
+  formatting alone.
 
 ## Docs
 

@@ -16,8 +16,8 @@ proxy, and everything else goes through the API's REST routes.
 
 Port 8080 serves HTTPS under the same [TLS variables](deployment.md#tls) as the
 API. `NEXT_PUBLIC_DFE_UI_BASE_URL` is the console's address. Links to the
-console start there, and the embed takes theme messages from that origin and
-from the app's.
+console start there. The embed takes theme messages from that origin and from
+the app's.
 
 ```mermaid
 ---
@@ -106,11 +106,11 @@ flowchart LR
 _Figure 1. L3 Components -- HyperDX UI._ Up:
 [L2 Services -- dfe-hyperdx](../architecture.md).
 
-> **Scope.** This describes UPSTREAM HyperDX's frontend, changed only where
-> [what-we-changed.md](../fork/what-we-changed.md) says, as the DFE console
+> **Scope.** This describes UPSTREAM HyperDX's frontend (changed only where
+> [what-we-changed.md](../fork/what-we-changed.md) says) as the DFE console
 > frames it. It is here so the fork's own docs are readable on their own.
-> Upstream's [`agent_docs/`](../../agent_docs/) is the authority,
-> and anything specific to DFE is called out as such.
+> Upstream's [`agent_docs/`](../../agent_docs/) is the authority. Anything
+> specific to DFE is called out as such.
 
 ## Structure
 
@@ -124,8 +124,9 @@ Key patterns:
 
 - URL-driven state. Search filters, time ranges and dashboard contexts are
   encoded in URL parameters (`nuqs`), so every view is deep-linkable.
-  Node answers 431 when a page request has more than 16 KB of headers, its URL
-  and cookies included. A link to about 1,000 IP addresses reaches that.
+  In the image, Node answers 431 when a page request has more than 16 KB of
+  headers, its URL and cookies included. A link to about 1,000 IP addresses
+  reaches that.
 - Server state. TanStack Query manages API data, with hooks in `api.ts`,
   `dashboard.ts`, `savedSearch.ts`, `source.ts` and `sessions.ts`.
 - Query engine in the browser. `renderChartConfig()` from `common-utils` runs

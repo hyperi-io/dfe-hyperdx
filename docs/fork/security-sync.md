@@ -15,6 +15,42 @@ delete old ones - a finding that stopped being true is worth knowing about.
 
 Read `security/overrides.yaml` first for the bar an entry has to clear.
 
+<details><summary>Contents</summary>
+
+- [How to tell if an alert is real](#how-to-tell-if-an-alert-is-real)
+- [2026-08-26 - first full pass](#2026-08-26---first-full-pass)
+- [2026-08-27 - what an upstream merge puts back](#2026-08-27---what-an-upstream-merge-puts-back)
+- [2026-09-04 - npm's advisory endpoint is browning out, so the gate is a coin toss](#2026-09-04---npms-advisory-endpoint-is-browning-out-so-the-gate-is-a-coin-toss)
+- [2026-09-21 - a fresh 26, and two verdicts that had gone stale under us](#2026-09-21---a-fresh-26-and-two-verdicts-that-had-gone-stale-under-us)
+- [2026-09-25 - npm's advisory endpoint answers again, so audit is blocking again](#2026-09-25---npms-advisory-endpoint-answers-again-so-audit-is-blocking-again)
+- [2026-09-27 - image-size, and the copy Dependabot can't see](#2026-09-27---image-size-and-the-copy-dependabot-cannot-see)
+- [2026-10-01 - four claims the dismissals stood on, and the tar critical](#2026-10-01---four-claims-the-dismissals-stood-on-and-the-tar-critical)
+- [2026-10-01 - axios, webpack-dev-middleware, and seven comments that named the wrong copy](#2026-10-01---axios-webpack-dev-middleware-and-seven-comments-that-named-the-wrong-copy)
+- [2026-10-06 - the 2.40.0 sync](#2026-10-06---the-2400-sync)
+- [2026-10-07 - nx 23.1.1, two new advisories](#2026-10-07---nx-2311-two-new-advisories)
+- [2026-10-09 - twenty alerts, eight moved by lockfile](#2026-10-09---twenty-alerts-eight-moved-by-lockfile)
+- [2026-10-09 - next 16.3.8, and handlebars held by the age gate](#2026-10-09---next-1638-and-handlebars-held-by-the-age-gate)
+- [2026-10-10 - handlebars 4.7.10](#2026-10-10---handlebars-4710)
+- [2026-10-21 - follow-redirects and klauspost/compress](#2026-10-21---follow-redirects-and-klauspostcompress)
+- [2026-10-24 - next 16.4.2, storybook 10.6.2, ip-address 10.7.4](#2026-10-24---next-1642-storybook-1062-ip-address-1074)
+- [2026-10-24 - body-parser and zod, the two the age gate and the major split](#2026-10-24---body-parser-and-zod-the-two-the-age-gate-and-the-major-split)
+- [2026-10-24 - the patch guard, the last two body-parser mounts, a zod OOM, and four osv packages](#2026-10-24---the-patch-guard-the-last-two-body-parser-mounts-a-zod-oom-and-four-osv-packages)
+- [2026-10-25 - the last two osv-scanner rows recorded](#2026-10-25---the-last-two-osv-scanner-rows-recorded)
+- [2026-10-28 - body-parser 1.20.9 pinned, patch 0003 dropped](#2026-10-28---body-parser-1209-pinned-patch-0003-dropped)
+- [2026-10-29 - undici pinned, qs and deepmerge recorded](#2026-10-29---undici-pinned-qs-and-deepmerge-recorded)
+- [2026-11-02 - follow-redirects 1.16.2 pinned, glob and minimatch recorded](#2026-11-02---follow-redirects-1162-pinned-glob-and-minimatch-recorded)
+- [2026-11-11 - mongoose 6.13.12 pinned, fast-xml-parser recorded](#2026-11-11---mongoose-61312-pinned-fast-xml-parser-recorded)
+- [2026-11-16 - the 2.45.0 sync, re-resolved](#2026-11-16---the-2450-sync-re-resolved)
+- [2026-12-02 - http-proxy-middleware 4.2.2 pinned, tar and the rest recorded](#2026-12-02---http-proxy-middleware-422-pinned-tar-and-the-rest-recorded)
+- [2026-12-09 - two mongodb driver advisories, neither reachable](#2026-12-09---two-mongodb-driver-advisories-neither-reachable)
+- [2026-12-11 - mongodb OIDC ENVIRONMENT advisory, not reachable](#2026-12-11---mongodb-oidc-environment-advisory-not-reachable)
+- [2026-12-20 - semver range ReDoS, and Go and busybox CVEs in images we don't publish](#2026-12-20---semver-range-redos-and-go-and-busybox-cves-in-images-we-dont-publish)
+- [2026-12-22 - glob ignore bypass, not reachable](#2026-12-22---glob-ignore-bypass-not-reachable)
+- [2026-12-22 - papaparse 5.7.2 pinned, parse5 recorded, neither reachable](#2026-12-22---papaparse-572-pinned-parse5-recorded-neither-reachable)
+- [2026-12-23 - es-toolkit, domutils and hono, none reachable](#2026-12-23---es-toolkit-domutils-and-hono-none-reachable)
+
+</details>
+
 ## How to tell if an alert is real
 
 Three questions, in order. Most alerts die on the first one.
@@ -1896,8 +1932,7 @@ at the first container that takes the total past either limit:
 - **20,000 object members.** The same 500 tiles at the shipped 28 members a tile
   is 14,000, and members are what bounds a record.
 
-Corrected 2026-12-28: PUT `/dfe/packs/:name`, which the engine alone sends, gets 50,000 elements and
-500,000 members, because one push holds every tile of a pack.
+Corrected 2026-12-28: PUT `/dfe/packs/:name` (sent by the engine alone) gets 50,000 elements and 500,000 members because one push holds every tile of a pack.
 
 The worst bodies inside the first two limits, measured the same way:
 
@@ -1911,9 +1946,7 @@ The worst bodies inside the first two limits, measured the same way:
 
 Outside them, the same record at 1,000,000 keys took 3.8 s and 756 MB.
 
-So one request can no longer end the process, and the most a member's holds the
-event loop is about 2 s. Nothing at the wider bound of a pack push is measured. That residual is the request-volume class THREAT-MODEL.md
-already carries. PUT `/pinned-filters` declares up to 100 keys of 50 values,
+These are the measured member bodies, not every body inside the limits. The wider bound of a pack push (sent by the engine alone) isn't measured. What is left is the request-volume class THREAT-MODEL.md already carries. PUT `/pinned-filters` declares up to 100 keys of 50 values,
 5,100 array elements, which the bound refuses above 2,000. The console pins a
 handful.
 
@@ -2291,7 +2324,7 @@ Two advisories against the MongoDB Node.js driver, published 2026-12-08 23:20 UT
 | GHSA-qmhq-mh7j-xr7c | critical | 7.8.0         | 4.17.2, 6.16.0      | no vector, recorded |
 | GHSA-77w5-j825-v4qm | high     | 6.22.0, 7.8.0 | 6.16.0              | no vector, recorded |
 
-`yarn workspaces focus @hyperdx/api --production` leaves two copies, and both talk to the store. `node_modules/mongoose/node_modules/mongodb` is mongoose 6.13.12's exact pin, and every model read and write goes through it. `node_modules/mongodb` is the api's own `^6.15.0`, and the focus install warns that it feeds connect-mongo's `^4.1.0` peer. `api-app.ts:61` builds the session store from `mongoUrl: config.MONGO_URI`, and connect-mongo 4.6.0 opens its own client with `MongoClient.connect(options.mongoUrl, options.mongoOptions)` (`build/main/lib/MongoStore.js:110`). The app's copy is imported only by `tests/e2e/utils/db-helpers.ts`. Trivy still finds 6.16.0 under `packages/app/node_modules` in the Next standalone tree (code scanning 232). It loads only through the `HDX_PREVIEW_INLINE_API` import in `pages/api/[...all].ts`, and no DFE deploy sets that. Corrected 2026-12-24: `dfeShareMongoClient` has since handed connect-mongo mongoose's client, so 6.16.0 opens no connection.
+`yarn workspaces focus @hyperdx/api --production` leaves two copies, and both talk to the store. `node_modules/mongoose/node_modules/mongodb` is mongoose 6.13.12's exact pin, and every model read and write goes through it. `node_modules/mongodb` is the api's own `^6.15.0`, and the focus install warns that it feeds connect-mongo's `^4.1.0` peer. `api-app.ts:61` builds the session store from `mongoUrl: config.MONGO_URI`, and connect-mongo 4.6.0 opens its own client with `MongoClient.connect(options.mongoUrl, options.mongoOptions)` (`build/main/lib/MongoStore.js:110`). The app's copy is imported only by `tests/e2e/utils/db-helpers.ts`. Trivy still finds 6.16.0 under `packages/app/node_modules` in the Next standalone tree (code scanning 232). It loads only through the `HDX_PREVIEW_INLINE_API` import in `pages/api/[...all].ts`, and no DFE deploy sets that. Corrected 2026-12-24: `dfeShareMongoClient` has since handed connect-mongo mongoose's client, so 6.16.0 opens no connection. The store is now built at `api-app.ts:64`.
 
 GHSA-qmhq needs a `mongodb+srv://` URI and control of the DNS answers the driver gets. The advisory says so: "Applications using mongodb:// connection strings are not impacted". Every DFE deploy hands HyperDX a `mongodb://` URI naming one host - dfe-infra `argocd/values/apps/dfe-hyperdx/values.yaml:133` and `helm/charts/dfe-extras/values.yaml:226`, dfe-docker `docker-compose.yml:701`, and our `docker-compose.dfe.yml:100`. TLS doesn't stop the redirect, so an operator who sets an SRV string in `mongodb.uri` trusts every DNS answer on the path. Use a `mongodb://` host list until the driver reaches 7.8.0. There is no fix to pin either. 4.x and 6.x have no patched release, and mongoose 6 is bound to the 4.x driver.
 
@@ -2305,7 +2338,7 @@ GHSA-77w5 needs `timeoutMS`, the experimental client-side operation timeout. Not
 
 GHSA-c5cf-gf4q-92vj (medium, 6.5, fixed in 7.9.0, range `>= 6.7.0, < 7.9.0`) lets the driver's `MONGODB-OIDC` environment handling skip `ALLOWED_HOSTS` and hand a human-callback bearer token to the wrong host. The advisory says the callbacks "can be specified only in the options object", never in the URI. Dependabot raised it as #486, #487 and #488.
 
-Only the 6.16.0 copy is in range: mongoose's pinned 4.17.2 is below it. That copy serves connect-mongo's session store, which `api-app.ts:61` builds as `new MongoStore({ mongoUrl: config.MONGO_URI })`, and connect-mongo 4.6.0 passes its `mongoOptions`, empty by default, to `MongoClient.connect` (`build/main/lib/MongoStore.js:110`). No api or app source passes `OIDC_CALLBACK`, `OIDC_HUMAN_CALLBACK` or `authMechanismProperties`. So no callback exists for a token to leak from, even where an operator points `mongodb.uri` at an external service with `authMechanism=MONGODB-OIDC`. Every DFE deploy uses `SCRAM-SHA-256` today: dfe-infra `helm/charts/dfe-extras/values.yaml:234`, `argocd/values/apps/dfe-hyperdx/values.yaml:145`, and dfe-docker `docker-compose.yml:710`. Corrected 2026-12-24: `dfeShareMongoClient` has since handed connect-mongo mongoose's client, so 6.16.0 opens no connection at all.
+Only the 6.16.0 copy is in range: mongoose's pinned 4.17.2 is below it. That copy serves connect-mongo's session store, which `api-app.ts:61` builds as `new MongoStore({ mongoUrl: config.MONGO_URI })`, and connect-mongo 4.6.0 passes its `mongoOptions`, empty by default, to `MongoClient.connect` (`build/main/lib/MongoStore.js:110`). No api or app source passes `OIDC_CALLBACK`, `OIDC_HUMAN_CALLBACK` or `authMechanismProperties`. So no callback exists for a token to leak from, even where an operator points `mongodb.uri` at an external service with `authMechanism=MONGODB-OIDC`. Every DFE deploy uses `SCRAM-SHA-256` today: dfe-infra `helm/charts/dfe-extras/values.yaml:234`, `argocd/values/apps/dfe-hyperdx/values.yaml:145`, and dfe-docker `docker-compose.yml:710`. Corrected 2026-12-24: `dfeShareMongoClient` has since handed connect-mongo mongoose's client, so 6.16.0 opens no connection at all. The store is now built at `api-app.ts:64`.
 
 The ignore in `osv-scanner.toml` stays until upstream's lockfile resolves 7.9.0 or later. Dependabot #486-#488 are dismissed as `not_used` with the same reason.
 
@@ -2369,7 +2402,7 @@ Pinned anyway at `^5.7.1` in `security/overrides.yaml`, because the entry is one
 
 GHSA-wp8c-jm64-5g84 (high, range `>= 7.0.0, < 8.1.1`) is a denial of service through wrong low-surrogate pairing. Dependabot has no alert for it. osv-scanner reports it.
 
-`yarn.lock` resolves one copy, 7.3.0, under jsdom 26.1.0 and `@types/jsdom`. Both come from `jest-environment-jsdom`, an app devDependency (`packages/app/package.json:145`). The api's production focus doesn't install the app's tree. The v0.3.29-rc.2 amd64 image, built from `5992ad998`, has no `parse5` or `jsdom` package, and none of its 30,250 JavaScript files holds parse5's error codes, the Next standalone trace and browser chunks included. The ignore is in `osv-scanner.toml`.
+`yarn.lock` resolves one copy, 7.3.0, under jsdom 26.1.0 and `@types/jsdom`. Both come from `jest-environment-jsdom`, an app devDependency (`packages/app/package.json:145`). The api's production focus doesn't install the app's tree. The v0.3.29-rc.2 amd64 image, built from `5992ad998`, has no `parse5` or `jsdom` package, and none of its 30,250 JavaScript files holds parse5's error codes (Next standalone trace and browser chunks included). The ignore is in `osv-scanner.toml`.
 
 | Run                        | main                         | This change     |
 | -------------------------- | ---------------------------- | --------------- |
@@ -2381,18 +2414,18 @@ GHSA-wp8c-jm64-5g84 (high, range `>= 7.0.0, < 8.1.1`) is a denial of service thr
 
 GHSA-mc5p-3gj7-h877 (CVE-2026-144776, high, fixed in 1.53.1, range `>= 1.26.0, < 1.53.1`) lets untrusted `options` passed to `template` in `es-toolkit/compat` run as JavaScript. Dependabot raised it as #495.
 
-`yarn.lock` resolves two copies, and no package of ours imports either:
+`yarn.lock` resolves two copies and no package of ours imports either:
 
 - 1.49.0 under recharts 3.9.1 (`packages/app/package.json:96`), in the app's browser bundle. recharts' source imports `throttle` and ten functions by path, `es-toolkit/compat/get` to `uniqBy`. `template` isn't one of them.
 - 1.45.1 under ink 6.8.0 (`packages/cli/package.json:54`), which imports `throttle` alone. The CLI isn't in the image.
 
-So no vector, and nothing is pinned. #495 is dismissed as `not_used` with that reason. Both parents ask for `^1.39`, so upstream's next lockfile refresh can take the fix.
+So no vector and nothing is pinned. #495 is dismissed as `not_used` with that reason. Both parents ask for `^1.39`, so upstream's next lockfile refresh can take the fix.
 
 ### domutils and hono - reported by osv-scanner
 
 Dependabot has no alert for these six.
 
-- domutils 2.8.0 has five advisories on hostile HTML and feeds (two high, three medium, fixed in 4.1.0). It comes only through Storybook's webpack builder, so it isn't in the image.
+- domutils 2.8.0 has five advisories on hostile HTML and feeds (two high, three medium, fixed in 4.1.0). It comes only through Storybook's webpack builder and isn't in the image.
 - GHSA-fchq-xxfc-3c5m (low, fixed in hono 4.13.26) is in hono's AWS Lambda adapters. hono 4.13.16 ships in the api under `@modelcontextprotocol/sdk` 1.32.2, whose source imports `hono`, `hono/cors` and `@hono/node-server` alone.
 
 | Run                        | main               | This change     |

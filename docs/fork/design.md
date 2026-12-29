@@ -196,10 +196,11 @@ including the one that matters.
 
 **What this does NOT mean.** Muting per-PR noise does not make an inherited CVE
 unreal - the fork ships as a container image and those CVEs ship with it. The
-Trivy scan in `docker-build.yml` reports on upstream's image targets and fails
-nothing, and a critical finding there is an argument for **syncing upstream
-now**, not for hand-patching a dependency we do not own. No CI step scans the
-published image, which is built from the root `Dockerfile`.
+Trivy scan in `docker-build.yml` reports fixable HIGH and CRITICAL findings on
+upstream's image targets and fails nothing. Treat a critical finding there as a
+reason to **sync upstream** rather than hand-patch a dependency we don't own. No
+workflow in this repo scans the published image, which is built from the root
+`Dockerfile`.
 
 ## The exception: a reachable HIGH or CRITICAL
 
@@ -228,8 +229,8 @@ cannot write down how an attacker gets there, there is nothing to patch.
 Triaged 2026-08-05 against 136 open alerts. Kept by PACKAGE rather than by alert
 number, because the numbers churn and the reasoning does not. Re-check a row
 only when what pulls the package changes. `yarn.lock` has moved since and no
-longer holds every package and release line below, so check a row against it.
-The later verdicts are in [security-sync.md](security-sync.md).
+longer holds every package and release line below. Check a row against it. The
+later verdicts are in [security-sync.md](security-sync.md).
 
 | package                                                                               | pulled by                                        | verdict                                                                                                                                     |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -252,12 +253,12 @@ advisory is exactly an SSRF bypass -- leading-zero octets decoded as decimal and
 the resolver decodes them as octal. Advisory plus call site reads as an
 open-and-shut hit.
 
-It is not reachable, and only a probe shows why. A URL's hostname reaches the
+It isn't reachable and only a probe shows why. A URL's hostname reaches the
 guard after the WHATWG URL parser has normalised it: `0177.0.0.1`, `0x7f.0.0.1`
 and `2130706433` all arrive as `127.0.0.1` and are blocked, which is what the
-socket layer does on connect. The other caller, `webhookLookup`, passes addresses
-that `dns.lookup` resolved. The vulnerable decode never runs on a string an
-attacker chose the encoding of.
+socket layer does on connect. The other caller (`webhookLookup`) passes
+addresses that `dns.lookup` resolved. The vulnerable decode never runs on a
+string an attacker chose the encoding of.
 
 Two things follow. Reading the advisory against the call site would have
 produced a pin that bought nothing and cost a check every sync -- **run the path

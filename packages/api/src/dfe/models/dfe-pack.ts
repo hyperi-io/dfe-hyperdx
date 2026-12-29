@@ -1,12 +1,5 @@
-// The packs the engine has installed that hold console content, fork side.
-//
-// The engine pushes a pack's whole set (PUT /dfe/packs/:name) and drops it on
-// remove. The set is kept so a team made after the push is given it too.
-//
-// The engine remains the source of truth. This is a record of what it pushed,
-// rebuilt by the next push, and never edited by a human.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
+// The engine's last push of each pack is kept so a later team is given it too,
+// and only the next push rewrites it.
 
 import mongoose, { Schema } from 'mongoose';
 

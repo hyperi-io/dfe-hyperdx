@@ -222,7 +222,7 @@ registration or invite step in DFE mode.
 
 A token whose `sub` is `svc:dfe-engine` and whose audience includes
 `dfe-hyperdx` is the engine's service identity. It signs in as an internal
-principal on the default team, and reaches `/team`, `/sources`, `/connections`,
+principal on the default team and reaches `/team`, `/sources`, `/connections`,
 `/dfe/sources` and `/dfe/packs` only. Anywhere else it gets 403.
 
 ---
@@ -232,13 +232,13 @@ principal on the default team, and reaches `/team`, `/sources`, `/connections`,
 | Variable                       | Default              | Purpose                                                                                                                    |
 | ------------------------------ | -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `DFE_AUTH_MODE`                | unset                | `oidc-proxy`, `header-dev`, or unset for stock upstream. Any other value stops the API                                     |
-| `DFE_ENGINE_JWKS_URL`          | -                    | engine JWKS URL, and `oidc-proxy` mode will not start without it                                                           |
+| `DFE_ENGINE_JWKS_URL`          | -                    | engine JWKS URL (`oidc-proxy` mode won't start without it)                                                              |
 | `DFE_ENGINE_ISSUER`            | unset                | enforced as the `iss` claim when set                                                                                       |
 | `DFE_ENGINE_TIMEOUT_MS`        | `5000`               | how long a session, connection or rule check request to the engine may take. The JWKS fetch uses jose's timeout            |
 | `DFE_ENGINE_CREATE_TIMEOUT_MS` | `14000`              | how long creating a rule may take. Unset, it is at least `DFE_ENGINE_TIMEOUT_MS`. Keep it under the proxy's route timeout  |
 | `DFE_AUTH_HEADER_EMAIL`        | `x-forwarded-email`  | `header-dev` only, which will not start with `NODE_ENV=production`                                                         |
 | `DFE_AUTH_HEADER_GROUPS`       | `x-forwarded-groups` | `header-dev` only                                                                                                          |
-| `DFE_AUTH_DEFAULT_TEAM`        | `default`            | the engine service identity's team, and the `header-dev` team when no group header is present                              |
+| `DFE_AUTH_DEFAULT_TEAM`        | `default`            | the engine service identity's team and the `header-dev` team when no group header is present                               |
 
 They are read in `packages/api/src/dfe/config.ts`, and `isDfeEnabled` is what
 `api-app.ts` gates the middleware registration on.

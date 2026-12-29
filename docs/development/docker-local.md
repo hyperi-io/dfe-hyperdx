@@ -1,15 +1,8 @@
 # DFE HyperDX - local docker, capped
 
-How to run the fork locally with hard memory caps on ClickHouse and the
-collectors and DocumentDB. The app stays uncapped. Both modes source the base
-compose and the DFE override, and the caps layer goes last. The difference is
-whether the app runs locally (dev, hot reload) or in a container.
+How to run the fork locally with hard memory caps on ClickHouse, the collectors and DocumentDB. The app stays uncapped. Both capped commands below source a base compose file and its DFE override with the caps layers last. One runs the app locally (dev, hot reload) and the other in a container.
 
-For dev, `yarn dev:dfe` is the flow ([getting-started.md](getting-started.md)):
-it starts DocumentDB in Docker and runs the API and app locally. The DFE dev
-override scales ClickHouse and both collectors to zero, so ingest and ClickHouse
-come from dfe-docker or a ClickHouse you point `DEFAULT_CONNECTIONS` at. To
-bring the infra up yourself and run the app separately:
+`yarn dev:dfe` ([getting-started.md](getting-started.md)) starts DocumentDB in Docker and runs the API and app locally. It loads no caps file, so its DocumentDB is uncapped. The DFE dev override scales ClickHouse and both collectors to zero. Ingest and ClickHouse come from dfe-docker or a ClickHouse you point `DEFAULT_CONNECTIONS` at. To cap DocumentDB in dev, bring the infra up yourself and run the app separately:
 
 ```sh
 docker compose --env-file .env.dfe \
@@ -23,7 +16,7 @@ dotenvx run -f .env.dfe -f .env -- yarn app:dev:dfe
 App: <http://localhost:8080>, API: <http://localhost:8000>. It needs `.env.dfe`
 (dev credentials, gitignored, copied from `.env.dfe.example`).
 
-To run the app in a container, the closest to k8s:
+To run the app in a container (the closest to k8s), first set `DFE_HYPERDX_VERSION` in `.env.dfe` or the shell to a fork release, as X.Y.Z. It has no default and compose stops without it.
 
 ```sh
 docker compose --env-file .env --env-file .env.dfe \
@@ -63,7 +56,7 @@ The fork keeps upstream's code pristine wherever it can, and DFE behaviour is
 under `packages/*/src/dfe/**`, driven by env and compose overrides:
 
 - DocumentDB as the document store. `docker-compose.dfe*.yml` turns off
-  upstream's `db` service and adds `documentdb`, and the app speaks Mongo-wire
+  upstream's `db` service and adds `documentdb`. The app speaks Mongo-wire
   to its gateway with the same libraries. On k8s it is a DocumentDB cluster on
   CloudNativePG.
 - Engine token auth (`DFE_AUTH_MODE=oidc-proxy`). The API verifies the engine's

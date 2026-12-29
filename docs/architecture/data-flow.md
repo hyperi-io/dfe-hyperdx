@@ -176,14 +176,7 @@ queries ClickHouse directly, bypassing the proxy.
 
 ## Alert evaluation
 
-In DFE mode the image starts no alert checker task, and the task returns early.
-`/alerts` and `/webhooks` refuse every human session, the engine's service token
-reaches team, source, connection and pack routes alone, and the console sends a
-visit to `/alerts` back to `/search`. A member's dashboard is saved without its
-tiles' `config.alert`. Detection and alerting are the DFE rules engine's and its
-hunts, which query ClickHouse directly
-([ADR 0002](../decisions/0002-alerting-disabled-for-dfe-rules.md)). The flow
-below is upstream's, for reference.
+In DFE mode the image starts no alert checker task and the task returns early. `/alerts` and `/webhooks` reject every human session. The engine's service token reaches team, source, connection and pack routes alone. The console sends a visit to `/alerts` back to `/search`. No dashboard written in DFE mode (a save, a shipped dashboard or a pack's) keeps a tile's `config.alert`. Detection and alerting belong to the DFE rules engine and its hunts, which query ClickHouse directly ([ADR 0002](../decisions/0002-alerting-disabled-for-dfe-rules.md)). The flow below is upstream's, for reference.
 
 ```mermaid
 ---

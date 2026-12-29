@@ -70,7 +70,7 @@ config:
 ---
 flowchart TB
   accTitle: L4 Detail -- Ours and upstream's files
-  accDescr: Ours are our pages under docs, every dfe directory under packages, the security and githooks directories, our scripts and the workflows we added. Upstream's are agent_docs, the root agent and contributor docs, and everything under packages outside a dfe directory. Ownership is per file, and .fork-surface lists the upstream files we edit.
+  accDescr: Ours are our pages under docs, every dfe directory under packages, the security and githooks directories, our scripts and the workflows we added. Upstream's are agent_docs, the root agent and contributor docs and most of packages outside a dfe directory. Ownership is per file, and .fork-surface lists the upstream files we edit.
   subgraph ours["Ours, HyperI standards apply"]
     direction LR
     d("<b>Our pages</b><br/><span>under docs/</span>")
@@ -83,7 +83,7 @@ flowchart TB
     direction LR
     ad("<b>agent_docs/</b>")
     rootmd("<b>AGENTS.md, MCP.md, LOCAL.md,</b><br/><span>DEPLOY.md, CONTRIBUTING.md</span>")
-    code("<b>packages/ outside dfe/</b>")
+    code("<b>packages/ outside dfe/,</b><br/><span>bar a few files of ours</span>")
     ad ~~~ rootmd ~~~ code
   end
   ours ~~~ theirs
@@ -109,10 +109,7 @@ flowchart TB
 Applying our conventions to `agent_docs/` or `AGENTS.md` would buy nothing and
 create conflict surface on every sync. Where an upstream file does have a delta
 of ours, `.fork-surface` lists it and [fork/what-we-changed.md](fork/what-we-changed.md)
-says why. `README.md`, `CLAUDE.md`, `SECURITY.md` and
-`docs/alert-webhook-template-variables.md` are the shared docs: upstream ships
-each, and each differs in ours. A few files of ours sit outside a `dfe`
-directory too, and that catalogue names them.
+says why. `README.md`, `CLAUDE.md`, `SECURITY.md` and `docs/alert-webhook-template-variables.md` are among the shared docs. Upstream ships each and each differs in ours. Some files of ours sit outside a `dfe` directory too, such as `packages/app/proxy.ts` and the `dfe-*` browser specs under `packages/app/tests/e2e/`.
 
 The documentation set:
 

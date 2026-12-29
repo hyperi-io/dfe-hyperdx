@@ -63,9 +63,11 @@ it('no file of ours loads a MongoDB driver but mongoose’s', () => {
 
   expect(ours).toContain(path.join('routers', 'dfe-packs.ts'));
   expect(
-    ours.filter(name =>
-      // eslint-disable-next-line security/detect-non-literal-fs-filename -- our own source
-      /from 'mongodb'/.test(fs.readFileSync(path.join(root, name), 'utf8')),
+    ours.filter(
+      name =>
+        // Joins our own source folder with the names readdir gives for it.
+        // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
+        /from 'mongodb'/.test(fs.readFileSync(path.join(root, name), 'utf8')), // eslint-disable-line security/detect-non-literal-fs-filename -- our own source
     ),
   ).toEqual([]);
 });

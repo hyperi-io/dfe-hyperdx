@@ -1,9 +1,5 @@
-// Which dashboards and saved searches a pack put on which team.
-//
-// This record is the pack's tag: upstream's models have no field for one, and
-// adding it would edit them. An object with no record here is the team's own.
-//
-// This is a NEW file - it does not modify any upstream HyperDX files.
+// The pack's tag lives here because upstream's models have no field for one, so
+// a dashboard or saved search with no record is the team's own.
 
 import mongoose, { Schema } from 'mongoose';
 
