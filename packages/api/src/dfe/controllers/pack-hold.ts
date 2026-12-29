@@ -6,8 +6,8 @@ import DfePack, { type IDfePack } from '@/dfe/models/dfe-pack';
 import { SOCKET_TIMEOUT_MS, WAIT_QUEUE_TIMEOUT_MS } from '@/dfe/mongo-failover';
 import logger from '@/utils/logger';
 
-/** What each write to a pack is sent with. */
-export const WRITE_LIMITS = { maxTimeMS: 10_000 };
+/** What each write to a pack is sent with: the store gives up before the socket does. */
+export const WRITE_LIMITS = { maxTimeMS: SOCKET_TIMEOUT_MS - 2_000 };
 
 /**
  * The most that one write takes by the client's own limits: two sends, each with a

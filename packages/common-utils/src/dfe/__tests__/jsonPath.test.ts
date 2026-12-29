@@ -411,6 +411,15 @@ describe('coerceJsonPathsInSql', () => {
       expect(coerceJsonPathsInSql(sql, jsonColumns)).toBe(sql);
     });
 
+    it.each(["`it's`", '"it\'s"'])(
+      'reads an apostrophe in the quoted name %s as no literal',
+      name => {
+        expect(
+          coerceJsonPathsInSql(`${name} = 1 AND Body.a = 'b'`, jsonColumns),
+        ).toBe(`${name} = 1 AND toString(Body.\`a\`) = 'b'`);
+      },
+    );
+
     it('survives an escaped quote inside the literal', () => {
       const sql = "ServiceName = 'it\\'s Body.user.name ' AND Body.a = 'b'";
       expect(coerceJsonPathsInSql(sql, jsonColumns)).toBe(
@@ -651,6 +660,12 @@ describe('coerceWholeJsonSearch', () => {
         '_json',
       ]),
     ).toBe(`NOT ${expected}`);
+  });
+
+  it('leaves a single-character wildcard to LIKE', () => {
+    expect(
+      coerceWholeJsonSearch("lower(_json) LIKE lower('foo_bar%')", ['_json']),
+    ).toBe(`${text} LIKE lower('foo_bar%')`);
   });
 
   it.each([

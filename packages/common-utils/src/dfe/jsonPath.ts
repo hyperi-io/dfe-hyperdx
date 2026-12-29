@@ -282,6 +282,13 @@ function quotedSpans(sql: string): [number, number][] {
       continue;
     }
 
+    // A quoted name can hold an apostrophe that opens no literal.
+    if (c === '`' || c === '"') {
+      const end = sql.indexOf(c, i + 1);
+      if (end !== -1) i = end;
+      continue;
+    }
+
     if (c !== "'") continue;
 
     const start = i;
@@ -618,7 +625,7 @@ const unescapeLike = (pattern: string) => pattern.replace(/\\(.)/gs, '$1');
  * which begins `{` and ends `}`, so they would never match.
  */
 function wordAnchorRegex(literal: string): string | undefined {
-  const parts = /^(%?)((?:\\.|[^\\%])+)(%?)$/s.exec(unquoteLiteral(literal));
+  const parts = /^(%?)((?:\\.|[^\\%_])+)(%?)$/s.exec(unquoteLiteral(literal));
   if (!parts) return undefined;
   const [, leading = '', body = '', trailing = ''] = parts;
   if (leading === trailing) return undefined;
