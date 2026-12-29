@@ -6,6 +6,7 @@ import {
   MAX_TEMPLATE_CHARS,
   TooManyMacrosError,
 } from '@/dfe/macroLimit';
+import { RenderLimitError } from '@/dfe/renderLimit';
 import type { RawSqlChartConfig } from '@/types';
 import {
   type BuilderVariableFields,
@@ -28,7 +29,7 @@ const VALUE_QUOTES = 6;
 type Variables = VariableContext['variables'];
 type Filters = RawSqlChartConfig['filters'];
 
-export class ChartTextTooLongError extends Error {
+export class ChartTextTooLongError extends RenderLimitError {
   constructor(what: string, limit = MAX_CHART_TEXT_CHARS) {
     super(
       `${what} too long. A chart may have ${limit.toLocaleString('en')} characters at most.`,

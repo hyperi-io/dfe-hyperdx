@@ -8,6 +8,7 @@ import lucene from '@hyperdx/lucene';
 
 import { CountedText } from '@/dfe/countedText';
 import { MAX_EXPANDED_CHARS } from '@/dfe/expansionLimit';
+import { RenderLimitError } from '@/dfe/renderLimit';
 
 const VALUES_PER_PARSE = 500;
 
@@ -166,7 +167,7 @@ function place(
 }
 
 /** A search the parser ran out of stack on. */
-export class TooManyValuesError extends Error {
+export class TooManyValuesError extends RenderLimitError {
   constructor() {
     super(
       'This search has too many values to read. Put OR between the values of a long list, or search for fewer than 3,000 at once.',
@@ -276,7 +277,7 @@ export async function dfeCheckFilterLength(
   const limit = isServers ? setting : MAX_EXPANDED_CHARS;
   if (chars <= limit) return;
   const most = limit.toLocaleString('en');
-  throw new Error(
+  throw new RenderLimitError(
     `${problem} a query of ${chars.toLocaleString('en')} characters and ${
       isServers
         ? `ClickHouse reads ${most} at most (max_query_size)`

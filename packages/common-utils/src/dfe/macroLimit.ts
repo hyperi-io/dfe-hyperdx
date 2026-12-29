@@ -1,5 +1,6 @@
 /** DFE: limits on the work of reading one template and expanding its macros. */
 import { isBrowser } from '@/core/utils';
+import { RenderLimitError } from '@/dfe/renderLimit';
 import { MalformedMacroArgsError } from '@/macroErrors';
 import { findBalancedParens, scanTemplateTokens } from '@/variables';
 
@@ -14,7 +15,7 @@ const MACRO_WITH_ARGS = /\$__(\w+)\(/g;
 const isTooLong = (template: string) =>
   !isBrowser && template.length > MAX_TEMPLATE_CHARS;
 
-export class TooManyMacrosError extends Error {
+export class TooManyMacrosError extends RenderLimitError {
   constructor(template = '') {
     super(
       isTooLong(template)

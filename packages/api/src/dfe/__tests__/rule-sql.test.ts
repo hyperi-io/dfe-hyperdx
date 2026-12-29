@@ -125,3 +125,24 @@ it('renders a search at its own cap beside filters', async () => {
   expect(res.status).toBe(200);
   expect(res.body.rawSql).toContain(condition);
 });
+
+it('says why a search is too long once it is written out', async () => {
+  // ClickHouse's own default, which it reports to the renderer.
+  jest.spyOn(Metadata.prototype, 'getSetting').mockResolvedValue('262144');
+  const words = Array.from({ length: 1300 }, (_, i) => `w${1000 + i}`);
+
+  const res = await request(app)
+    .post('/dfe/export-sql')
+    .send({
+      chartConfig: {
+        source: SOURCE,
+        select: '_timestamp,_json',
+        where: words.join(' '),
+        whereLanguage: 'lucene',
+        implicitColumnExpression: '_json',
+      },
+    });
+
+  expect(res.status).toBe(400);
+  expect(res.body.error).toMatch(/^This search is too long/);
+});
