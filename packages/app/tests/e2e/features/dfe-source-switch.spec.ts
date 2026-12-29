@@ -5,7 +5,7 @@
  * Each source here sorts by a column only its own table has, and every rows
  * query has to carry its own table's sort.
  */
-import type { Page } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 
 import { SearchPage } from '../page-objects/SearchPage';
 import { expect, test } from '../utils/base-test';
@@ -42,16 +42,21 @@ const SPANS = source('sw-spans', 'Sort Spans', 'e2e_otel_traces', 'SpanName');
 const ROWS_SORT = /ORDER BY ([\s\S]+?)\s+LIMIT \{\w+:Int32\} OFFSET/;
 
 // A query sent late or in error has no event of its own to wait for, so the
-// returned call waits for ClickHouse requests to stop.
+// returned call waits for 2 s from its own start with no ClickHouse request or answer.
 function watchQueries(page: Page) {
-  let lastQuery = Date.now();
-  page.on('request', request => {
-    if (request.url().includes('query_id')) lastQuery = Date.now();
-  });
-  return () =>
-    expect
-      .poll(() => Date.now() - lastQuery, { timeout: 15_000 })
+  let last = Date.now();
+  const note = (request: Request) => {
+    if (request.url().includes('query_id')) last = Date.now();
+  };
+  page.on('request', note);
+  page.on('requestfinished', note);
+  page.on('requestfailed', note);
+  return () => {
+    last = Date.now();
+    return expect
+      .poll(() => Date.now() - last, { timeout: 15_000 })
       .toBeGreaterThan(2_000);
+  };
 }
 
 test.describe('Search: switching source', { tag: ['@search'] }, () => {

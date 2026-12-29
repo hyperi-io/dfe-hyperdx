@@ -22,6 +22,10 @@ import { exportSql, validateRule } from '@/dfe/ruleRequests';
 // absorbs the source picker settling.
 const CHECK_DELAY_MS = 300;
 
+/** The search without its time range, which the export ignores. */
+export const ruleSearchKey = (chartConfig: ChartConfig | null): string =>
+  chartConfig ? JSON.stringify({ ...chartConfig, dateRange: undefined }) : '';
+
 async function check(
   chartConfig: ChartConfig,
   savedSearchName: string | null | undefined,
@@ -52,10 +56,7 @@ export function useRuleCheck(
   enabled: boolean,
 ): RuleCheck {
   const [result, setResult] = useState<RuleCheck>({ state: 'idle' });
-  // The export ignores the time range, so a new range is not a new question.
-  const key = chartConfig
-    ? JSON.stringify({ ...chartConfig, dateRange: undefined })
-    : '';
+  const key = ruleSearchKey(chartConfig);
 
   useEffect(() => {
     if (!chartConfig || !enabled) {

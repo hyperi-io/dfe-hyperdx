@@ -35,6 +35,18 @@ accepted:
       itself; there is no runtime path and no external input.
 
   - rule: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
+    path: packages/api/src/dfe/__tests__/dfe-packs.test.ts
+    reason: >-
+      Test-only. Joins our own source folder with the names readdir gives for it.
+      No user input reaches it.
+
+  - rule: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
+    path: packages/api/src/dfe/__tests__/tls.test.ts
+    reason: >-
+      Test-only. Joins the test's own temporary folder with literal file names.
+      No user input reaches it.
+
+  - rule: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
     path: packages/app/src/dfe/__tests__/forkDeltas.test.ts
     reason: >-
       Test-only. Joins __dirname with literal relative paths to read repo files

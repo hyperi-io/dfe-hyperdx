@@ -226,14 +226,21 @@ describe('contentForTeam', () => {
     expect(contentForTeam(dashboard(spec), REFS)).toMatchObject(content);
   });
 
+  test('exemplars from a source the team lacks are left to the tile’s own', () => {
+    const exported = dashboard({
+      tiles: [
+        withConfig({ exemplarTraceSourceId: '0123456789abcdef01234567' }),
+      ],
+    });
+
+    expect(contentForTeam(exported, REFS)).not.toHaveProperty(
+      'tiles.0.config.exemplarTraceSourceId',
+    );
+  });
+
   test.each([
     ['a tile', dashboard({ tiles: [withConfig({ source: 'nope' })] }), 'nope'],
     ['a search', search({ source: 'nope' }), 'nope'],
-    [
-      'the source of a tile’s exemplars',
-      dashboard({ tiles: [withConfig({ exemplarTraceSourceId: 'nope' })] }),
-      'nope',
-    ],
     [
       'what a filter applies to',
       dashboard({

@@ -217,6 +217,30 @@ describe('SQL past the limit', () => {
     },
   );
 
+  it.each(['-- note', '# note', '/* note */', ';'])(
+    'counts every row for a series whose condition is only %s',
+    async condition => {
+      const { sql } = await renderChartConfig(
+        {
+          connection: 'c1',
+          from: { databaseName: 'dfe', tableName: 'main' },
+          timestampValueExpression: 'ts',
+          where: '',
+          select: [condition, 'b = 1'].map(aggCondition => ({
+            aggFn: 'count',
+            valueExpression: '',
+            aggCondition,
+            aggConditionLanguage: 'sql',
+          })),
+        },
+        metadata,
+        undefined,
+      );
+      expect(sql).toMatch(/^SELECT count\(\),\s*countIf\(b = 1\)/);
+      expect(sql).not.toContain('WHERE');
+    },
+  );
+
   it('groups by what it selects', async () => {
     const { sql } = await renderChartConfig(
       {

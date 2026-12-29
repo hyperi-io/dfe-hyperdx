@@ -52,9 +52,11 @@ fi
 # With TLS on, the API port serves HTTPS, so the app proxies to the loopback one.
 if [ -n "${HYPERDX_TLS_CERT_PATH}" ]; then
   # docker-compose.yml always sets the API port's plain-HTTP address.
-  if [ "${SERVER_URL}" = "http://127.0.0.1:${HYPERDX_API_PORT:-8000}" ]; then
-    unset SERVER_URL
-  fi
+  case "${SERVER_URL%/}" in
+    "http://127.0.0.1:${HYPERDX_API_PORT:-8000}" | "http://localhost:${HYPERDX_API_PORT:-8000}")
+      unset SERVER_URL
+      ;;
+  esac
   export SERVER_URL="${SERVER_URL:-http://127.0.0.1:${HYPERDX_API_LOOPBACK_PORT:-8001}}"
 fi
 TLS_PRELOAD="${PWD}/packages/api/build/dfe/tls-app.js"

@@ -1678,7 +1678,14 @@ async function renderWhere(
       : [],
     whereSearchCondition,
     // Add aggConditions to where clause to utilize index
-    wrapChSqlIfNotEmpty(concatChSql(' OR ', selectSearchConditions), '(', ')'),
+    // DFE: a condition that is only a comment renders empty and reads every row
+    selectSearchConditions.every(({ sql }) => sql)
+      ? wrapChSqlIfNotEmpty(
+          concatChSql(' OR ', selectSearchConditions),
+          '(',
+          ')',
+        )
+      : [],
     wrapChSqlIfNotEmpty(
       concatChSql(
         chartConfig.filtersLogicalOperator === 'OR' ? ' OR ' : ' AND ',

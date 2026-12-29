@@ -40,6 +40,7 @@ describe('the capped search description', () => {
     ['scrolls a long one by Page Down', 300, '{PageDown}', 100],
     ['comes back by Page Up', 300, '{PageDown}{PageDown}{PageUp}', 100],
     ['leaves the keys alone when it all fits', 100, '{PageDown}', 0],
+    ['leaves Shift and Page Down alone', 300, '{Shift>}{PageDown}{/Shift}', 0],
   ])('%s', async (_name, scrollHeight, keys, expected) => {
     const user = userEvent.setup();
     const { description, input } = renderPanel(scrollHeight);

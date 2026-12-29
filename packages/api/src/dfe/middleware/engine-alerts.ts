@@ -5,10 +5,7 @@
 import type { NextFunction, Request, Response } from 'express';
 
 import { isDfeEnabled } from '@/dfe/config';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
+import { deleteTileAlerts } from '@/dfe/controllers/tile-alerts';
 
 /**
  * Take `config.alert` off every tile a dashboard write sends (DFE mode only).
@@ -22,14 +19,6 @@ export function dropTileAlerts(
   if (!isDfeEnabled) {
     return next();
   }
-  const body: unknown = req.body;
-  if (isRecord(body) && Array.isArray(body.tiles)) {
-    const tiles: unknown[] = body.tiles;
-    for (const tile of tiles) {
-      if (isRecord(tile) && isRecord(tile.config)) {
-        delete tile.config.alert;
-      }
-    }
-  }
+  deleteTileAlerts(req.body);
   return next();
 }

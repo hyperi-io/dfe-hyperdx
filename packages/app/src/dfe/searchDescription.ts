@@ -12,6 +12,8 @@ function keepPanelOpen(event: MouseEvent) {
 function scrollByKeyboard(event: KeyboardEvent) {
   const direction = { PageUp: -1, PageDown: 1 }[event.key];
   if (!direction || !(event.target instanceof HTMLTextAreaElement)) return;
+  // With one held, the keys select text or belong to the browser.
+  if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
   const text = document.querySelector(DESCRIPTION);
   if (!text || text.scrollHeight <= text.clientHeight) return;
   event.preventDefault();

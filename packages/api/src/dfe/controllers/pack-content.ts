@@ -29,6 +29,7 @@ import {
   type NamedId,
   replaceRefs,
 } from '@/dfe/controllers/dashboard-refs';
+import { deleteTileAlerts } from '@/dfe/controllers/tile-alerts';
 import type { PackObjectKind, PackObjectSpec } from '@/dfe/models/dfe-pack';
 import {
   getChangedFilterSourceRefs,
@@ -165,9 +166,9 @@ function parseDashboard(
     color => resolveChartPaletteToken(color) ?? color,
   );
   if (isRecord(dashboard)) {
+    deleteTileAlerts(dashboard);
     for (const { config } of records(dashboard.tiles)) {
       if (isRecord(config)) {
-        delete config.alert;
         const isQuery =
           config.configType === 'sql' || config.configType === 'promql';
         if (isQuery && !isVariable(config.connection)) {
@@ -238,7 +239,7 @@ function idOf(what: string, ref: string, held: NamedId[]): string {
 /** Turn each reference the console's export writes by name into the team's id. */
 function resolveRefs(dashboard: DashboardWithoutId, refs: TeamRefs) {
   // `parseDashboard` has already put the team's connection in.
-  replaceRefs(dashboard, (kind, ref) =>
+  replaceRefs(dashboard, refs.sources, (kind, ref) =>
     kind === 'source' ? idOf('source', ref, refs.sources) : ref,
   );
   for (const { config } of dashboard.tiles) {

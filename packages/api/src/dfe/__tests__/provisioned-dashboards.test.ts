@@ -17,10 +17,29 @@ jest.mock('@/utils/logger', () => ({
   },
 }));
 
+let mockDfeEnabled = true;
+
+jest.mock('@/dfe/config', () => ({
+  __esModule: true,
+  get isDfeEnabled() {
+    return mockDfeEnabled;
+  },
+}));
+jest.mock('@/controllers/connection', () => ({
+  getConnectionsByTeam: async () => [],
+}));
+jest.mock('@/controllers/sources', () => ({ getSources: async () => [] }));
+jest.mock('@/dfe/models/dashboard-tombstone', () => ({
+  suppressedDashboardNames: async () => new Set(),
+}));
+
 import type { DashboardWithoutId } from '@hyperdx/common-utils/dist/types';
 
 import { makeDocument } from '@/dfe/__tests__/doubles';
-import { resolveDashboardRefs } from '@/dfe/controllers/provisioned-dashboards';
+import {
+  dashboardsForTeam,
+  resolveDashboardRefs,
+} from '@/dfe/controllers/provisioned-dashboards';
 import logger from '@/utils/logger';
 
 const SOURCES = [
@@ -56,6 +75,23 @@ function sourceOf(resolved: DashboardWithoutId | undefined, index = 0) {
   return config?.source;
 }
 
+describe('dashboardsForTeam', () => {
+  test.each([
+    ['drops a tile alert in DFE mode', true, { name: 'logins' }],
+    ['keeps it as upstream does', false, { name: 'logins', alert: {} }],
+  ])('%s', async (_name, enabled, config) => {
+    mockDfeEnabled = enabled;
+
+    const [written] = await dashboardsForTeam(
+      'team-1',
+      [dashboard([{ name: 'logins', alert: {} }])],
+      false,
+    );
+
+    expect(written?.tiles[0]?.config).toEqual(config);
+  });
+});
+
 describe('resolveDashboardRefs', () => {
   test('a source NAME is rewritten to its id', () => {
     const resolved = resolveDashboardRefs(
@@ -75,6 +111,30 @@ describe('resolveDashboardRefs', () => {
     );
 
     expect(sourceOf(resolved)).toBe('507f1f77bcf86cd799439012');
+  });
+
+  test('a name in the exact case comes before another in any case', () => {
+    const resolved = resolveDashboardRefs(
+      dashboard([{ source: 'syslog' }]),
+      [
+        { id: 'upper', name: 'Syslog' },
+        { id: 'exact', name: 'syslog' },
+      ],
+      CONNECTIONS,
+    );
+
+    expect(sourceOf(resolved)).toBe('exact');
+  });
+
+  test('exemplars from a source the team lacks do not cost it the dashboard', () => {
+    const resolved = resolveDashboardRefs(
+      dashboard([{ source: 'default', exemplarTraceSourceId: 'nope' }]),
+      SOURCES,
+      CONNECTIONS,
+      true,
+    );
+
+    expect(resolved?.tiles[0]?.config).toEqual({ source: SOURCES[0]?.id });
   });
 
   test('an id is left alone, so id-based files keep working', () => {

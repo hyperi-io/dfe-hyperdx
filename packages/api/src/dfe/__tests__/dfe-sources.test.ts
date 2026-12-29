@@ -44,6 +44,7 @@ jest.mock('@/models/source', () => ({
 jest.mock('@/dfe/models/dfe-source', () => ({
   __esModule: true,
   default: {
+    createIndexes: jest.fn().mockResolvedValue(undefined),
     find: jest.fn(),
     findOneAndUpdate: jest.fn(),
     updateOne: jest.fn(),
@@ -362,7 +363,9 @@ function unbuiltIndex() {
   let built:
     | {
         createIndex: jest.Mock;
+        createManifestIndex: jest.Mock;
         createSource: jest.Mock;
+        register: jest.Mock;
         controller: typeof import('@/dfe/controllers/dfe-sources');
       }
     | undefined;
@@ -383,7 +386,11 @@ function unbuiltIndex() {
     );
     (sources.getSources as jest.Mock).mockResolvedValue([]);
     built = {
-      createIndex: source.Source.collection.createIndex as unknown as jest.Mock,
+      createIndex: (
+        source.Source.collection.createIndex as unknown as jest.Mock
+      ).mockResolvedValue('ok'),
+      createManifestIndex: manifest.default.createIndexes as jest.Mock,
+      register: manifest.default.findOneAndUpdate as unknown as jest.Mock,
       createSource: (sources.createSource as jest.Mock).mockResolvedValue({
         _id: 'src-1',
       }),
@@ -481,7 +488,7 @@ describe('seedDfeSources', () => {
   });
 
   test('no source is written until the index can be built', async () => {
-    const { createIndex, createSource, controller } = unbuiltIndex();
+    const { createIndex, createSource, register, controller } = unbuiltIndex();
     createIndex.mockRejectedValue(new Error('index build failed'));
 
     await expect(
@@ -491,6 +498,20 @@ describe('seedDfeSources', () => {
       'unique index',
     );
     expect(createSource).not.toHaveBeenCalled();
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  test('no source is registered until the manifest index can be built', async () => {
+    const { createManifestIndex, register, controller } = unbuiltIndex();
+    createManifestIndex.mockRejectedValueOnce(new Error('index build failed'));
+
+    await expect(controller.upsertEverywhere('filebeat', SPEC)).rejects.toThrow(
+      'unique index',
+    );
+    expect(register).not.toHaveBeenCalled();
+
+    await controller.upsertEverywhere('filebeat', SPEC);
+    expect(register).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -123,18 +123,29 @@ const storeOf = (kind: PackObjectKind) =>
   kind === 'dashboard' ? DASHBOARDS : SEARCHES;
 
 /** The pack's record of one object on one team, which holds the object's id. */
-const recordOf = (
+const recordOf = async (
   hold: PackHold,
   team: PackTeam,
   { kind, name }: Pick<PackObjectSpec, 'kind' | 'name'>,
-) =>
-  hold.write(async () =>
-    DfePackObject.findOneAndUpdate(
-      { pack: { $eq: hold.pack }, team: team.id, kind, name: { $eq: name } },
-      { $setOnInsert: { object: new mongoose.Types.ObjectId() } },
-      { ...WRITE_LIMITS, upsert: true, new: true },
-    ),
+) => {
+  const key = {
+    pack: { $eq: hold.pack },
+    team: team.id,
+    kind,
+    name: { $eq: name },
+  };
+  // An upsert moves `updatedAt` on a record that is already there.
+  return (
+    (await DfePackObject.findOne(key)) ??
+    hold.write(async () =>
+      DfePackObject.findOneAndUpdate(
+        key,
+        { $setOnInsert: { object: new mongoose.Types.ObjectId() } },
+        { ...WRITE_LIMITS, upsert: true, new: true },
+      ),
+    )
   );
+};
 
 /** A pack's record as it was read, so a late second send finds nothing to change. */
 const asRead = (_id: IDfePackObject['_id'], hashes: string[]) => ({

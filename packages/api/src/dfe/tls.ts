@@ -124,7 +124,7 @@ export function createTlsServer(
 
 function loopbackPort(env: NodeJS.ProcessEnv): number {
   const port = env.HYPERDX_API_LOOPBACK_PORT || DEFAULT_LOOPBACK_PORT;
-  if (!/^\d+$/.test(port) || Number(port) > 65535) {
+  if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
     throw new Error(`HYPERDX_API_LOOPBACK_PORT ${port} is not a port number`);
   }
   return Number(port);

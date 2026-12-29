@@ -4,11 +4,13 @@ import type { DashboardWithoutId } from '@hyperdx/common-utils/dist/types';
 
 import { getConnectionsByTeam } from '@/controllers/connection';
 import { getSources } from '@/controllers/sources';
+import { isDfeEnabled } from '@/dfe/config';
 import {
   findId,
   type NamedId,
   replaceRefs,
 } from '@/dfe/controllers/dashboard-refs';
+import { deleteTileAlerts } from '@/dfe/controllers/tile-alerts';
 import { suppressedDashboardNames } from '@/dfe/models/dashboard-tombstone';
 import logger from '@/utils/logger';
 
@@ -29,7 +31,7 @@ export function resolveDashboardRefs(
   const resolved = structuredClone(dashboard);
   let unresolved: string | undefined;
 
-  replaceRefs(resolved, (kind, ref) => {
+  replaceRefs(resolved, sources, (kind, ref) => {
     const id = findId(ref, kind === 'source' ? sources : connections);
     if (!id) {
       unresolved ??= `${kind}:${ref}`;
@@ -80,5 +82,11 @@ export async function dashboardsForTeam(
         requireResolvable,
       ),
     )
-    .filter(dashboard => dashboard !== undefined);
+    .filter(dashboard => dashboard !== undefined)
+    .map(dashboard => {
+      if (isDfeEnabled) {
+        deleteTileAlerts(dashboard);
+      }
+      return dashboard;
+    });
 }

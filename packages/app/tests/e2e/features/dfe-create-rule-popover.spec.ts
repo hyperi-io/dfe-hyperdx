@@ -24,6 +24,8 @@ async function searchOnTimeAlone(page: Page) {
   const url = new URL(page.url());
   url.searchParams.set('where', TIME_ONLY);
   url.searchParams.set('whereLanguage', 'sql');
+  // The default sort changes once the table's metadata is in, which closes the popover.
+  url.searchParams.set('orderBy', 'Timestamp DESC');
   await page.goto(url.toString());
 }
 
@@ -81,12 +83,7 @@ test.describe('Search: Create Rule popover', { tag: ['@search'] }, () => {
         .poll(async () => {
           const popover = await explanation.boundingBox();
           const form = await controls.boundingBox();
-          if (!popover || !form) return -1;
-          // The gap below the form or above it, negative where they overlap.
-          return Math.max(
-            popover.y - (form.y + form.height),
-            form.y - (popover.y + popover.height),
-          );
+          return popover && form ? popover.y - (form.y + form.height) : -1;
         })
         .toBeGreaterThanOrEqual(0);
 

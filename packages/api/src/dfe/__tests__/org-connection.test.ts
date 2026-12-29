@@ -53,6 +53,7 @@ jest.mock('@/dfe/controllers/dfe-packs', () => ({
 }));
 
 jest.mock('@/dfe/controllers/dfe-sources', () => ({
+  requireOneSourceNamePerTeam: jest.fn(),
   seedDfeSources: jest.fn(),
 }));
 
@@ -80,7 +81,10 @@ import {
 import { createSource, getSources, updateSource } from '@/controllers/sources';
 import { seedFields } from '@/dfe/__tests__/engineMaterial';
 import { seedPacks } from '@/dfe/controllers/dfe-packs';
-import { seedDfeSources } from '@/dfe/controllers/dfe-sources';
+import {
+  requireOneSourceNamePerTeam,
+  seedDfeSources,
+} from '@/dfe/controllers/dfe-sources';
 import {
   clearTeamSeedCache,
   ensureOrgConnection,
@@ -101,6 +105,7 @@ const mockCreateSource = createSource as jest.Mock;
 const mockUpdateSource = updateSource as jest.Mock;
 const mockSyncDashboards = syncDashboards as jest.Mock;
 const mockSeedDfeSources = seedDfeSources as jest.Mock;
+const mockRequireSourceIndex = requireOneSourceNamePerTeam as jest.Mock;
 const mockSeedPacks = seedPacks as jest.Mock;
 const mockClaim = claimTeamSeed as jest.Mock;
 const mockAwaitSeed = awaitTeamSeed as jest.Mock;
@@ -132,6 +137,7 @@ beforeEach(() => {
   mockCreateSource.mockResolvedValue({ _id: 'new-source' });
   mockUpdateSource.mockResolvedValue({ _id: 'updated-source' });
   mockSeedDfeSources.mockResolvedValue({ seeded: [], failed: [] });
+  mockRequireSourceIndex.mockResolvedValue(undefined);
   mockSeedPacks.mockResolvedValue(undefined);
   global.fetch = jest.fn();
   // A copy, so a test can set the provisioner env and restoreAllMocks undoes it.
@@ -945,6 +951,25 @@ describe('ensureOrgConnection', () => {
     const seeded = mockCreateSource.mock.calls.map(c => c[1].name);
     expect(seeded).toHaveLength(SEEDED_SOURCE_NAMES.size);
     expect(seeded.every(name => SEEDED_SOURCE_NAMES.has(name))).toBe(true);
+  });
+});
+
+describe('ensureOrgConnection - the one-source-name-per-team index', () => {
+  test('no seed source is created until the index can be built', async () => {
+    mockConns.mockResolvedValue([{ _id: 'c-1', username: ORG }]);
+    okFetch(ORG_CONN);
+    mockRequireSourceIndex.mockRejectedValueOnce(new Error('unique index'));
+
+    await ensureOrgConnection('tok', 'team-1', ORG);
+    expect(mockRequireSourceIndex).toHaveBeenCalledTimes(1);
+    expect(mockCreateSource).not.toHaveBeenCalled();
+
+    clearTeamSeedCache();
+    await ensureOrgConnection('tok', 'team-1', ORG);
+    expect(mockCreateSource.mock.calls.map(([, { name }]) => name)).toEqual([
+      'main',
+      'hunts',
+    ]);
   });
 });
 

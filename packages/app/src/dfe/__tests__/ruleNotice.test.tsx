@@ -6,7 +6,10 @@ import { MantineProvider } from '@mantine/core';
 import { Notifications, notifications } from '@mantine/notifications';
 import { act, render, screen } from '@testing-library/react';
 
-import { showRuleNotice } from '@/dfe/components/CreateRuleFromSearch/ruleNotice';
+import {
+  showRuleNotice,
+  showUnconfirmedRuleNotice,
+} from '@/dfe/components/CreateRuleFromSearch/ruleNotice';
 import { CreatedRule } from '@/dfe/ruleRequests';
 
 const PR = 'https://git.example.com/deploy/pull/7';
@@ -20,7 +23,7 @@ const held = (name: string, extra: Partial<CreatedRule> = {}): CreatedRule => ({
 
 const show = (...rules: CreatedRule[]) =>
   act(() => {
-    rules.forEach(rule => showRuleNotice(rule, []));
+    rules.forEach(rule => showRuleNotice(rule, [], rule.id));
   });
 
 beforeEach(() => {
@@ -71,12 +74,29 @@ describe('the notice after Create Rule', () => {
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 
-  it('goes when a later rule lands with nothing to say', () => {
-    show(held('Noisy logins'));
-    show({ id: 'r2', display_name: 'Quiet rule' });
+  it.each([
+    ['a held rule', () => show(held('Noisy logins'))],
+    [
+      'an unconfirmed one',
+      () => act(() => showUnconfirmedRuleNotice('noisy-logins')),
+    ],
+  ])('outlives a quiet create but its own: %s', (_name, showNotice) => {
+    showNotice();
+    show({ id: 'another-search', display_name: 'Quiet rule' });
     act(() => jest.advanceTimersByTime(1000));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
 
+    show({ id: 'noisy-logins', display_name: 'Noisy logins' });
+    act(() => jest.advanceTimersByTime(1000));
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('names the saved search of an unconfirmed rule', () => {
+    act(() => showUnconfirmedRuleNotice('s1', 'Noisy logins'));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The rule for Noisy logins may have been created',
+    );
   });
 
   it('gives way to the next rule, so other messages still show', () => {

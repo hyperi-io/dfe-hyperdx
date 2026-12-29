@@ -219,6 +219,28 @@ describe('Create Rule pre-check', () => {
     );
   });
 
+  it('leaves the keyboard in a field that an outside click goes to', async () => {
+    emptyFilter();
+    const user = userEvent.setup();
+    render(
+      <MantineProvider>
+        <CreateRuleFromSearch chartConfig={CONFIG} sourceId="s1" />
+        <input aria-label="search" />
+      </MantineProvider>,
+    );
+
+    await user.click(await refusedButton());
+    await screen.findByTestId('create-rule-precheck');
+    const field = screen.getByRole('textbox');
+    await user.click(field);
+    await waitFor(() =>
+      expect(screen.queryByTestId('create-rule-precheck')).toBeNull(),
+    );
+    await new Promise(resolve => setTimeout(resolve, 50));
+
+    expect(field).toHaveFocus();
+  });
+
   it('closes the explanation when the search changes', async () => {
     emptyFilter();
     const user = userEvent.setup();
@@ -394,8 +416,10 @@ describe('Create Rule pre-check', () => {
     fireEvent.click(confirm);
 
     await waitFor(() => expect(createCalls()).toHaveLength(1));
-    answer({ id: 'r1' });
     const button = screen.getByTestId('create-rule-from-search-button');
+    // Natively disabled, so no key opens the popover for a second one.
+    expect(button).toBeDisabled();
+    answer({ id: 'r1' });
     await waitFor(() => expect(button).toBeEnabled());
     expect(createCalls()).toHaveLength(1);
   });

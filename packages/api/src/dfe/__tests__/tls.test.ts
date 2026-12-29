@@ -83,10 +83,12 @@ function install(cert: string, key = cert) {
   }
 }
 
+let loopbackPort: string;
+
 const liveEnv = () => ({
   HYPERDX_TLS_CERT_PATH: file('live.crt'),
   HYPERDX_TLS_KEY_PATH: file('live.key'),
-  HYPERDX_API_LOOPBACK_PORT: '0',
+  HYPERDX_API_LOOPBACK_PORT: loopbackPort,
 });
 
 function handshake(port: number, options: tls.ConnectionOptions = {}) {
@@ -137,6 +139,12 @@ async function listen(server: http.Server) {
 
 const close = (server: http.Server) =>
   new Promise(resolve => server.close(resolve));
+
+beforeAll(async () => {
+  const probe = http.createServer();
+  loopbackPort = String(await listen(probe));
+  await close(probe);
+});
 
 const pastReload = () =>
   new Promise(resolve => setTimeout(resolve, RELOAD_MS * 4));
@@ -221,14 +229,7 @@ describe('createApiListener', () => {
 
   it('takes plain HTTP on the loopback port, through one server', async () => {
     install('first');
-    const probe = http.createServer();
-    const loopbackPort = await listen(probe);
-    await close(probe);
-
-    const server = createApiListener(handler, {
-      ...liveEnv(),
-      HYPERDX_API_LOOPBACK_PORT: String(loopbackPort),
-    });
+    const server = createApiListener(handler, liveEnv());
     await listen(server);
 
     await expect(get(`http://127.0.0.1:${loopbackPort}/`)).resolves.toBe('ok');
@@ -277,7 +278,7 @@ describe('createApiListener', () => {
     await close(server);
   });
 
-  it.each(['http', '80.5', '-1', '65536', ' '])(
+  it.each(['http', '80.5', '-1', '0', '65536', ' '])(
     'refuses %j as the loopback port',
     HYPERDX_API_LOOPBACK_PORT => {
       install('first');
@@ -448,6 +449,8 @@ describe('the app proxy address the entry script picks', () => {
   it.each<[string, NodeJS.ProcessEnv, string | undefined, string | undefined]>([
     ['on and none set', on, undefined, loopback],
     ['on and the compose file’s', on, apiPort, loopback],
+    ['on and that address with a slash', on, `${apiPort}/`, loopback],
+    ['on and that port on localhost', on, 'http://localhost:8100', loopback],
     ['on and another host’s', on, other, other],
     ['off and none set', {}, undefined, ''],
     ['off and the compose file’s', {}, apiPort, apiPort],

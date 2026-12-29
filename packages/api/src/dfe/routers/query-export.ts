@@ -15,7 +15,7 @@ import {
   SavedChartConfigSchema,
 } from '@hyperdx/common-utils/dist/types';
 import express, { NextFunction, Request, Response } from 'express';
-import { isPlainObject } from 'lodash';
+import { isPlainObject, isString } from 'lodash';
 import { z } from 'zod/v3';
 import { validateRequest } from 'zod-express-middleware';
 
@@ -78,12 +78,35 @@ const luceneSearch = z.object({
   }),
 });
 
-/** The parser's own words on a Lucene search it can't read. */
-function searchProblem(body: unknown): string | undefined {
-  const lucene = luceneSearch.safeParse(body);
-  if (!lucene.success) return undefined;
+type ChartConfig = z.infer<typeof SavedChartConfigSchema>;
+
+/** Every Lucene expression the renderer reads: the search, filters and series. */
+function luceneExpressions(config: ChartConfig): string[] {
+  const written: [unknown, unknown][] = [];
+  if ('where' in config) {
+    written.push([config.whereLanguage, config.where]);
+  }
+  if ('filters' in config) {
+    for (const filter of config.filters ?? []) {
+      if ('condition' in filter) {
+        written.push([filter.type, filter.condition]);
+      }
+    }
+  }
+  if ('select' in config && Array.isArray(config.select)) {
+    for (const { aggConditionLanguage, aggCondition } of config.select) {
+      written.push([aggConditionLanguage, aggCondition]);
+    }
+  }
+  return written.flatMap(([language, text]) =>
+    language === 'lucene' && isString(text) && text.trim() ? [text] : [],
+  );
+}
+
+/** The parser's own words on a Lucene expression it can't read. */
+function searchProblem(config: ChartConfig): string | undefined {
   try {
-    parse(lucene.data.chartConfig.where);
+    luceneExpressions(config).forEach(text => parse(text));
     return undefined;
   } catch (err) {
     return err instanceof Error ? err.message : String(err);
@@ -136,7 +159,7 @@ router.post(
       if (!source) {
         return res.status(404).json({ error: 'Source not found' });
       }
-      const problem = searchProblem(req.body);
+      const problem = searchProblem(chartConfig);
       if (problem !== undefined) {
         return res.status(400).json({ error: problem });
       }
@@ -300,7 +323,10 @@ function forwardToEngine(enginePath: string, label: string, timeoutMs: number) {
       }
 
       if (engineResp.ok && isPlainObject(payload)) {
-        payload = Object.assign({}, payload, reviewFields(engineResp.headers));
+        payload = {
+          ...(payload as object),
+          ...reviewFields(engineResp.headers),
+        };
       }
       return res.status(engineResp.status).json(payload);
     } catch (err) {

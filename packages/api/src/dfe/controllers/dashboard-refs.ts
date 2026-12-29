@@ -13,18 +13,23 @@ export interface NamedId {
 export const isVariable = (ref: unknown) =>
   isString(ref) && parseVariableReference(ref) != null;
 
-/** The id an id or a name stands for, matched as the console's import does. */
+/** The id an id or a name stands for: the exact name first, then any case. */
 export function findId(ref: string, held: NamedId[]): string | undefined {
   const wanted = ref.toLowerCase();
   const found =
     held.find(({ id }) => id === ref) ??
+    held.find(({ name }) => name === ref) ??
     held.find(({ name }) => name.toLowerCase() === wanted);
   return found?.id;
 }
 
-/** Replace, in place, every source and connection named, except a variable. */
+/**
+ * Replace, in place, every source and connection named, except a variable.
+ * `idFor` answers for one the dashboard needs.
+ */
 export function replaceRefs(
   { tiles, filters }: Pick<DashboardWithoutId, 'tiles' | 'filters'>,
+  sources: NamedId[],
   idFor: (kind: 'source' | 'connection', ref: string) => string,
 ): void {
   const source = (ref: string) =>
@@ -43,7 +48,14 @@ export function replaceRefs(
       config.connection = connection(config.connection);
     }
     if ('exemplarTraceSourceId' in config && config.exemplarTraceSourceId) {
-      config.exemplarTraceSourceId = source(config.exemplarTraceSourceId);
+      const ref = config.exemplarTraceSourceId;
+      const id = isVariable(ref) ? ref : findId(ref, sources);
+      if (id) {
+        config.exemplarTraceSourceId = id;
+      } else {
+        // The chart then reads its own source's trace source.
+        delete config.exemplarTraceSourceId;
+      }
     }
   }
   for (const filter of filters ?? []) {

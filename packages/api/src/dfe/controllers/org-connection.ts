@@ -27,7 +27,10 @@ import {
 import { createSource, getSources, updateSource } from '@/controllers/sources';
 import * as dfeConfig from '@/dfe/config';
 import { seedPacks } from '@/dfe/controllers/dfe-packs';
-import { seedDfeSources } from '@/dfe/controllers/dfe-sources';
+import {
+  requireOneSourceNamePerTeam,
+  seedDfeSources,
+} from '@/dfe/controllers/dfe-sources';
 import { foreignUsers } from '@/dfe/controllers/team-identity';
 import { isDuplicateKey } from '@/dfe/models/duplicate-key';
 import {
@@ -378,6 +381,7 @@ async function reconcileTeamSources(
         spec as Parameters<typeof updateSource>[2],
       );
     } else {
+      await requireOneSourceNamePerTeam();
       try {
         await createSource(teamId, spec as Parameters<typeof createSource>[1]);
       } catch (err) {

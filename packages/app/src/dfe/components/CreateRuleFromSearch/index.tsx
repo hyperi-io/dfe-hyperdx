@@ -19,7 +19,7 @@ import {
 import { useDfeReadOnlyAnswer } from '@/dfe/readOnlySession';
 import { errorResponse, refusalCopy } from '@/dfe/ruleCheck';
 import { createRule, exportSql } from '@/dfe/ruleRequests';
-import { useRuleCheck } from '@/dfe/useRuleCheck';
+import { ruleSearchKey, useRuleCheck } from '@/dfe/useRuleCheck';
 
 // `detail` is a string, or for a rejected request a list of `{ msg }`.
 function detailText(detail: unknown): string {
@@ -171,6 +171,7 @@ export function CreateRuleFromSearch({
     sendingRef.current = true;
     setIsPending(true);
     let sentToEngine = false;
+    const search = ruleSearchKey(chartConfig);
     try {
       // Render the search to a concrete ClickHouse SELECT server-side, since the
       // engine's from-hyperdx endpoint takes the expanded raw SQL.
@@ -185,7 +186,11 @@ export function CreateRuleFromSearch({
       if (!rule.review_required) {
         window.open(`${DFE_UI_BASE_URL}/rules/${rule.id}`, '_blank');
       }
-      showRuleNotice(rule, check.state === 'valid' ? check.warnings : []);
+      showRuleNotice(
+        rule,
+        check.state === 'valid' ? check.warnings : [],
+        search,
+      );
     } catch (err) {
       const response = errorResponse(err);
       if (response?.status === 403) {
@@ -208,7 +213,7 @@ export function CreateRuleFromSearch({
         });
       } else if (sentToEngine && (!response || response.status >= 500)) {
         // The engine may have saved the rule before the answer was lost.
-        showUnconfirmedRuleNotice();
+        showUnconfirmedRuleNotice(search, savedSearchName);
       } else {
         notifications.show({
           color: 'red',
@@ -233,8 +238,6 @@ export function CreateRuleFromSearch({
       opened={open && hasPopover}
       // The warnings hold a button, which a keyboard has to be able to reach.
       trapFocus={copy === undefined}
-      // Escape hands the keyboard back to Create Rule.
-      returnFocus
       // onDismiss is Escape or a click outside. onClose only reports the close.
       onDismiss={() => setOpen(false)}
       position="bottom-end"

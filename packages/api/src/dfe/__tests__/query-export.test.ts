@@ -442,6 +442,31 @@ describe('POST /dfe/export-sql renders the view as it runs', () => {
   );
 
   it.each([
+    ['a filter', { filters: [{ type: 'lucene', condition: 'a:(b' }] }],
+    [
+      'a series',
+      {
+        select: [
+          {
+            aggFn: 'count',
+            valueExpression: '',
+            aggCondition: 'a:(b',
+            aggConditionLanguage: 'lucene',
+          },
+        ],
+      },
+    ],
+  ])('answers 400 for %s it cannot read', async (_name, overrides) => {
+    const res = await request(app)
+      .post('/dfe/export-sql')
+      .send({ chartConfig: { ...CHART_CONFIG, ...overrides } });
+
+    expect(res.status).toBe(400);
+    expect(() => parse('a:(b')).toThrow(res.body.error);
+    expect(mockRender).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ['an open bracket in SQL', { whereLanguage: 'sql', where: 'a:(b' }],
     ['a blank search', { whereLanguage: 'lucene', where: ' ' }],
   ])('leaves %s to the renderer', async (_name, overrides) => {
