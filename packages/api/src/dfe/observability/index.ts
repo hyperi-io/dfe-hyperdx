@@ -6,9 +6,8 @@
 // isUserAuthenticated. See health.ts for why a health route behind auth is worse
 // than no route at all.
 //
-// The SIGTERM drain hook lives here rather than in upstream's server.ts: that
-// file is pristine upstream (not on the fork conflict surface), so the readiness
-// flip is wired from this new dfe/ module instead. A plain SIGTERM listener
+// The SIGTERM drain hook lives here rather than in upstream's server.ts, which
+// keeps our edits to that file few. A plain SIGTERM listener
 // coexists with http-graceful-shutdown's own handler -- Node runs every listener
 // -- so readyz flips to 503 the instant the signal arrives, ahead of the drain.
 
