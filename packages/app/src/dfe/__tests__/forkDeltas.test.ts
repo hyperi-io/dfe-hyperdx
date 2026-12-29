@@ -53,7 +53,9 @@ describe('proxy.ts - the request-time framing policy', () => {
   it('is wired to the fork allowlist rather than a literal origin', () => {
     // An external org embeds from its own origin, so no host is hardcoded.
     expect(proxy).toContain("from '@/dfe/embedCsp'");
-    expect(proxy).toContain('response.headers.set(');
+    expect(proxy).toMatch(
+      /headers\.set\(\s*EMBED_CSP_HEADER,\s*embedFrameAncestors\(\)/,
+    );
   });
 
   it('scopes to every request, not just the embedded routes', () => {
@@ -67,7 +69,7 @@ describe('_app.tsx - route guard and font pin', () => {
   const app = read('pages/_app.tsx');
 
   it('route-blocks disabled features at the top level', () => {
-    expect(app).toContain('isBlockedRoute');
+    expect(app).toMatch(/isBlockedRoute\(path\)/);
     expect(app).toContain("router.replace('/search')");
   });
 
@@ -78,7 +80,7 @@ describe('_app.tsx - route guard and font pin', () => {
   });
 
   it('feeds the embed colour scheme into the theme wrapper', () => {
-    expect(app).toContain('useEmbedColorScheme');
+    expect(app).toMatch(/colorScheme = useEmbedColorScheme\(/);
     expect(app).toMatch(/colorScheme=\{colorScheme\}/);
   });
 
@@ -117,6 +119,12 @@ describe('DBDashboardPage.tsx - shipped dashboards are read-only', () => {
     expect(page).toContain('duplicate-dashboard-menu-item');
     expect(page).toContain('duplicateDashboard(dashboard)');
   });
+
+  it('offers a tile no alert while the embed has alerts off', () => {
+    expect(page).toMatch(
+      /const supportsAlerts =\s*isEmbedFeatureEnabled\('alerts'\) &&/,
+    );
+  });
 });
 
 describe('DashboardsListPage.tsx - restoring the shipped set', () => {
@@ -153,7 +161,7 @@ describe('Spotlights.tsx - no preset dashboards in the command palette', () => {
 
 describe('layout.tsx and AppNav.tsx - chromeless embed', () => {
   it('renders no hyperdx nav when embedded, so dfe-ui owns the only nav', () => {
-    expect(read('src/layout.tsx')).toContain('isEmbedChrome');
+    expect(read('src/layout.tsx')).toMatch(/isEmbedChrome\(\)/);
   });
 
   it('gates every nav link through the embed feature allowlist', () => {
@@ -197,8 +205,8 @@ describe('DBSearchPage.tsx - no source admin actions in the picker', () => {
 
 describe('DBSearchPage.tsx - no default sort from another source', () => {
   it('gives the chart the defaults only for the searched source', () => {
-    expect(read('src/DBSearchPage.tsx')).toContain(
-      'inputSource === chartSourceId ? defaultSearchConfig : undefined',
+    expect(read('src/DBSearchPage.tsx')).toMatch(
+      /inputSource === chartSourceId\s+\?\s+defaultSearchConfig\s+:\s+undefined/,
     );
   });
 });

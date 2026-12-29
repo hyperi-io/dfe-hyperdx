@@ -58,8 +58,7 @@ export const createRule = (
 /**
  * Ask the engine whether that SELECT would make a rule, through the route that
  * writes nothing. It resolves when the engine would save the rule and rejects
- * with an HTTPError otherwise: 422 for a refusal, 404 or 405 from an engine
- * that predates the route.
+ * with an HTTPError otherwise: 422 for a refusal.
  */
 export const validateRule = (
   rawSql: string,

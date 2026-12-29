@@ -3,7 +3,7 @@
 // This is a NEW file - it does not modify any upstream HyperDX files.
 
 import express from 'express';
-import { BSON } from 'mongodb';
+import mongoose from 'mongoose';
 import { z } from 'zod/v3';
 import { validateRequest } from 'zod-express-middleware';
 
@@ -12,6 +12,11 @@ import { packObjectProblem } from '@/dfe/controllers/pack-content';
 import { requireServicePrincipal } from '@/dfe/middleware/admin-lockdown';
 import { PACK_OBJECT_KINDS, type PackObjectSpec } from '@/dfe/models/dfe-pack';
 import logger from '@/utils/logger';
+
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the driver exports BSON and its types leave it out
+const { BSON } = mongoose.mongo as typeof mongoose.mongo & {
+  BSON: { calculateObjectSize(value: object): number };
+};
 
 const router = express.Router();
 

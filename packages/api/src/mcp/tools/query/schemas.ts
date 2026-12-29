@@ -1,6 +1,5 @@
 import { z } from 'zod/v3';
 
-import { MAX_EXPRESSION_CHARS, MAX_WHERE_CHARS } from '@/dfe/textLimits';
 import { QUERYABLE_METRIC_KINDS } from '@/mcp/tools/sources/metricKinds';
 import type { McpErrorResult } from '@/mcp/utils/errors';
 import { mcpUserError } from '@/mcp/utils/errors';
@@ -253,7 +252,6 @@ export const mcpSelectItemSchema = z.object({
   aggFn: mcpAggFnSchema,
   valueExpression: z
     .string()
-    .max(MAX_EXPRESSION_CHARS)
     .optional()
     .describe(
       'ClickHouse SQL expression to aggregate. Required for every aggFn except "count". ' +
@@ -269,7 +267,6 @@ export const mcpSelectItemSchema = z.object({
     ),
   where: z
     .string()
-    .max(MAX_WHERE_CHARS)
     .optional()
     .default('')
     .describe(
@@ -415,7 +412,6 @@ export const sourceIdSchema = z
 
 export const whereSchema = z
   .string()
-  .max(MAX_WHERE_CHARS)
   .optional()
   .default('')
   .describe(WHERE_DESCRIPTION);
@@ -428,7 +424,6 @@ export const whereLanguageSchema = z
 
 export const groupBySchema = z
   .string()
-  .max(MAX_EXPRESSION_CHARS)
   .optional()
   .describe(
     'Column(s) or ClickHouse expression(s) to group/split by, as one entry or a ' +

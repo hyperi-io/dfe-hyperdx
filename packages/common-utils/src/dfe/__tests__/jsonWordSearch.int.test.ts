@@ -205,8 +205,11 @@ describe('plain-word search on a JSON column', () => {
   });
 
   it('runs two filters that each define the shared text', async () => {
-    const first = await render('10.0.0.15 OR u1');
-    const second = await render('10.0.0.15 OR 10.0.0.150');
+    const first = await render('10.0.0.15 OR u1*');
+    const second = await render('10.0.0.15 OR foo*');
+    for (const filter of [first, second]) {
+      expect(filter).toContain(' AS `dfe_text__json`)');
+    }
     const result = await raw.query({
       query: `SELECT Id FROM default.${TABLE} WHERE ${first} AND ${second}`,
       format: 'JSONEachRow',

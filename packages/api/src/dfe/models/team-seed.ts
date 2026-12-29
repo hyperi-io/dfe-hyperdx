@@ -14,6 +14,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import mongoose, { Schema } from 'mongoose';
 
 import { isDuplicateKey } from '@/dfe/models/duplicate-key';
+import { indexOnce } from '@/dfe/models/index-once';
 import type { ObjectId } from '@/models';
 
 export interface IDfeTeamSeed {
@@ -51,7 +52,10 @@ const DfeTeamSeed = mongoose.model<IDfeTeamSeed>(
 
 export default DfeTeamSeed;
 
-export type TeamSeedClaim = 'claimed' | 'busy';
+const uniqueTeam = indexOnce(
+  () => DfeTeamSeed.createIndexes(),
+  'one seed claim per team',
+);
 
 /**
  * Claim the right to seed a team, unless another request holds an unexpired
@@ -61,13 +65,17 @@ export type TeamSeedClaim = 'claimed' | 'busy';
  * document per team or collides with it on the unique `team` index, and a
  * collision means another request is seeding. The driver can send either write
  * twice at a failover, so a collision with this attempt's own claim holds it.
+ *
+ * @returns the claim to settle, or null while another request holds one.
  */
 export async function claimTeamSeed(
   teamId: string,
   leaseMs: number,
-): Promise<TeamSeedClaim> {
+): Promise<ObjectId | null> {
   // Without the unique index built, two first claims both insert.
-  await DfeTeamSeed.init();
+  if (!(await uniqueTeam())) {
+    throw new Error('no team is claimed without the unique index');
+  }
   const now = new Date();
   const claim = new mongoose.Types.ObjectId();
   const lapsed = await DfeTeamSeed.updateOne(
@@ -78,25 +86,28 @@ export async function claimTeamSeed(
     { $set: { claimedAt: now, claim } },
   );
   if (lapsed.matchedCount > 0) {
-    return 'claimed';
+    return claim;
   }
   // An insert, not an upsert: FerretDB answers an upsert collision with InternalError, not a duplicate key.
   try {
     await DfeTeamSeed.create({ team: teamId, claimedAt: now, claim });
-    return 'claimed';
+    return claim;
   } catch (err) {
     if (isDuplicateKey(err)) {
       const own = await DfeTeamSeed.exists({ team: teamId, claim });
-      return own === null ? 'busy' : 'claimed';
+      return own === null ? null : claim;
     }
     throw err;
   }
 }
 
-/** Mark the team's current seeding attempt finished, whatever its outcome. */
-export async function settleTeamSeed(teamId: string): Promise<void> {
+/** Mark this seeding attempt finished, whatever its outcome, unless a later one holds the claim. */
+export async function settleTeamSeed(
+  teamId: string,
+  claim: ObjectId,
+): Promise<void> {
   await DfeTeamSeed.updateOne(
-    { team: teamId },
+    { team: teamId, claim },
     { $set: { settledAt: new Date() } },
   );
 }

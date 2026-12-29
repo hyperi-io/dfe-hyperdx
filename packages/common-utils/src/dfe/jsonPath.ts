@@ -220,7 +220,7 @@ export function coerceJsonPathsInSql(
     // A typed sub-column still has to go inside an existing coercion, because
     // the wrapper does not stop `.:String` reading NULL for a differently-typed
     // row. Only the suffix is dropped there -- re-wrapping would just nest.
-    const inCoercion = isAlreadyCoerced(sql, index);
+    const inCoercion = isAlreadyCoerced(sql, index, expr);
     const hadTypeSuffix = path.length !== segments.length - 1;
     if (inCoercion && !hadTypeSuffix) continue;
 
@@ -339,13 +339,20 @@ function stripTypeSuffix(path: string[]): string[] {
   return last?.startsWith(':') ? path.slice(0, -1) : path;
 }
 
+// Holds the type list of upstream's numeric guard, which names the path as well.
+const CONTEXT_CHARS = 1024;
+
+/** The SQL just before the path `expr` at `index`. */
+const textBefore = (sql: string, index: number, expr: string) =>
+  sql.slice(Math.max(0, index - CONTEXT_CHARS - expr.length), index);
+
 /**
  * True when the expression at `index` is the sole argument of a coercion we
  * (or upstream's Lucene serializer) already emitted. Cheap textual check --
  * it only has to recognise our own output, not parse SQL.
  */
-function isAlreadyCoerced(sql: string, index: number): boolean {
-  const before = sql.slice(0, index);
+function isAlreadyCoerced(sql: string, index: number, expr: string): boolean {
+  const before = textBefore(sql, index, expr);
   return /(?:toString|dynamicType|getSubcolumn)\($/.test(before);
 }
 
@@ -373,7 +380,7 @@ const NUMBER_TYPE = /^\s*'(?:U?Int|B?Float)\d+'\s*$/;
  * the `String` side.
  */
 function isNumericOperand(sql: string, index: number, expr: string): boolean {
-  const before = sql.slice(0, index);
+  const before = textBefore(sql, index, expr);
   const after = sql.slice(index + expr.length);
   const guard = /dynamicType\(([^()]*)\) in \(([^()]*)\) and $/i.exec(before);
   // No `?.`: the minified app build emitted it as an undefined helper call.
@@ -641,6 +648,12 @@ const writtenOutSearchText: SearchTextWriter = () => column =>
  */
 const sharedSearchText: SearchTextWriter = sql => {
   const writeOut = writtenOutSearchText(sql);
+  // An alias defined in a subquery is not visible outside it.
+  const literalSpans = quotedSpans(sql);
+  const hasSubquery = [...sql.matchAll(/\bSELECT\b/gi)].some(
+    ({ index }) => !isQuoted(literalSpans, index),
+  );
+  if (hasSubquery) return writeOut;
   const reads = [...sql.matchAll(LOWERED_COLUMN)].map(([, column]) => column);
   const defined = new Set<string>();
   return column => {

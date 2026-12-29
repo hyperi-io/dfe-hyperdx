@@ -27,10 +27,15 @@ class FakeResponse {
   }
 }
 
-const httpError = (status: number, body: string): HTTPError =>
-  Object.assign(new Error(STATUS_LINE), {
+// An Error carrying only the members given, typed as ky's HTTPError.
+const asHttpError = (fields: object): HTTPError =>
+  Object.assign(Object.create(Error.prototype), fields);
+
+const httpError = (status: number, body: string) =>
+  asHttpError({
+    message: STATUS_LINE,
     response: new FakeResponse(body, status),
-  }) as unknown as HTTPError;
+  });
 
 const json = (body: unknown) => JSON.stringify(body);
 
@@ -87,7 +92,7 @@ describe('dfeApiErrorDetail', () => {
   });
 
   it('passes an error with no response through untouched', async () => {
-    const err = new Error('boom') as unknown as HTTPError;
+    const err = asHttpError({ message: 'boom' });
     await expect(dfeApiErrorDetail(err)).resolves.toBe(err);
     expect(err.message).toBe('boom');
   });

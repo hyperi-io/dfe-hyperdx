@@ -160,7 +160,7 @@ integration.
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Authentication is the engine's    | The console signs the user in once, and every DFE surface trusts the same token                                                                                      |
 | Authorization is the engine's too | The engine decides which ClickHouse user a session reads as, and ClickHouse GRANTs enforce it, so access is decided in one place                                     |
-| DocumentDB, not MongoDB           | MongoDB's licence rules it out of DFE. DocumentDB speaks the same wire protocol, so HyperDX runs unchanged ([ADR 0006](decisions/0006-documentdb-document-store.md)) |
+| DocumentDB, not MongoDB           | MongoDB's licence rules it out of DFE. Same wire protocol, so the Mongo libraries run unchanged ([ADR 0006](decisions/0006-documentdb-document-store.md))            |
 | Our code under `dfe/` directories | An upstream merge never conflicts there. Every in-place edit to an upstream file is listed in `.fork-surface` ([fork/design.md](fork/design.md))                     |
 | JSON native throughout            | DFE tables use ClickHouse's JSON type, and the fork reads that type natively                                                                                         |
 

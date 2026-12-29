@@ -13,7 +13,6 @@ import {
   mapBuilderVariableTemplates,
   scanTemplateTokens,
   substituteChartConfigVariables,
-  substituteVariables,
   VARIABLE_MACRO_NAMES,
   type VariableContext,
 } from '@/variables';
@@ -256,16 +255,4 @@ export function dfeCheckRawSqlChart<
   checkValues([config.sqlTemplate], config.variables);
   checkWhere(filterTexts(config.filters));
   return config;
-}
-
-/** `substituteVariables`, for a search rendered outside a chart. */
-export function dfeSubstituteSearchVariables(
-  search: string,
-  context: VariableContext,
-): string {
-  checkValues([search], context.variables);
-  if (context.inputLanguage === 'lucene') checkWhere([withoutNames(search)]);
-  const filled = dfeExpandTogether(() => substituteVariables(search, context));
-  checkWhere([filled]);
-  return filled;
 }

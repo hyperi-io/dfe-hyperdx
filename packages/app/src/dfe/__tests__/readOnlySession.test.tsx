@@ -9,7 +9,6 @@ import type { ReactNode } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { render, renderHook, screen, waitFor } from '@testing-library/react';
 
-import { hdxServer } from '@/api';
 import { CreateRuleFromSearch } from '@/dfe/components/CreateRuleFromSearch';
 import {
   resetReadOnlyAnswer,
@@ -23,7 +22,7 @@ jest.mock('@mantine/notifications', () => ({
 }));
 jest.mock('@/config', () => ({ DFE_UI_BASE_URL: 'http://dfe-ui.test' }));
 
-const hdxServerMock = hdxServer as unknown as jest.Mock;
+const hdxServerMock: jest.Mock = jest.requireMock('@/api').hdxServer;
 
 const answers = (body: unknown) =>
   hdxServerMock.mockReturnValue({ json: () => Promise.resolve(body) });

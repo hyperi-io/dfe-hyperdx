@@ -55,6 +55,14 @@ const material = {
 // Slow enough that every request reaches the store while the first is still seeding.
 const ENGINE_DELAY_MS = 300;
 
+async function takeClaim(team: string, leaseMs: number) {
+  const claim = await claimTeamSeed(team, leaseMs);
+  if (claim === null) {
+    throw new Error('another attempt holds the claim');
+  }
+  return claim;
+}
+
 describe('the team seed claim against a real store', () => {
   beforeAll(async () => {
     if (!config.IS_CI || config.MONGO_URI == null) {
@@ -143,31 +151,43 @@ describe('the team seed claim against a real store', () => {
   test('a first or lapsed claim sent twice is still held by its attempt', async () => {
     const team = String(new mongoose.Types.ObjectId());
     sendNextTwice(DfeTeamSeed, 'insertOne');
-    expect(await claimTeamSeed(team, 30_000)).toBe('claimed');
-    expect(await claimTeamSeed(team, 30_000)).toBe('busy');
+    expect(await claimTeamSeed(team, 30_000)).not.toBeNull();
+    expect(await claimTeamSeed(team, 30_000)).toBeNull();
 
     await DfeTeamSeed.updateOne({ team }, { $set: { claimedAt: new Date(0) } });
     sendNextTwice(DfeTeamSeed, 'updateOne');
-    expect(await claimTeamSeed(team, 30_000)).toBe('claimed');
-    expect(await claimTeamSeed(team, 30_000)).toBe('busy');
+    expect(await claimTeamSeed(team, 30_000)).not.toBeNull();
+    expect(await claimTeamSeed(team, 30_000)).toBeNull();
   });
 
   test('a waiter returns once the claim holder settles', async () => {
     const team = String(new mongoose.Types.ObjectId());
-    expect(await claimTeamSeed(team, 30_000)).toBe('claimed');
+    const claim = await takeClaim(team, 30_000);
 
     const [wait] = await Promise.all([
       awaitTeamSeed(team, 30_000),
-      delay(ENGINE_DELAY_MS).then(() => settleTeamSeed(team)),
+      delay(ENGINE_DELAY_MS).then(() => settleTeamSeed(team, claim)),
     ]);
 
     expect(wait).toBe('settled');
   });
 
+  test('an attempt that outran its lease does not settle the one that took over', async () => {
+    const team = String(new mongoose.Types.ObjectId());
+    const leaseMs = 500;
+    const lapsed = await takeClaim(team, leaseMs);
+    await DfeTeamSeed.updateOne({ team }, { $set: { claimedAt: new Date(0) } });
+    await takeClaim(team, leaseMs);
+
+    await settleTeamSeed(team, lapsed);
+
+    expect(await awaitTeamSeed(team, leaseMs)).toBe('timeout');
+  });
+
   test('a claim that lapses unsettled ends the wait as a timeout', async () => {
     const team = String(new mongoose.Types.ObjectId());
     const leaseMs = 500;
-    expect(await claimTeamSeed(team, leaseMs)).toBe('claimed');
+    expect(await claimTeamSeed(team, leaseMs)).not.toBeNull();
 
     const started = Date.now();
     expect(await awaitTeamSeed(team, leaseMs)).toBe('timeout');
@@ -177,12 +197,11 @@ describe('the team seed claim against a real store', () => {
   test('a claim taken again after an earlier attempt settled is in flight again', async () => {
     const team = String(new mongoose.Types.ObjectId());
     const leaseMs = 500;
-    await claimTeamSeed(team, leaseMs);
-    await settleTeamSeed(team);
+    await settleTeamSeed(team, await takeClaim(team, leaseMs));
     expect(await awaitTeamSeed(team, leaseMs)).toBe('idle');
 
     await DfeTeamSeed.updateOne({ team }, { $set: { claimedAt: new Date(0) } });
-    expect(await claimTeamSeed(team, leaseMs)).toBe('claimed');
+    expect(await claimTeamSeed(team, leaseMs)).not.toBeNull();
 
     expect(await awaitTeamSeed(team, leaseMs)).toBe('timeout');
   });

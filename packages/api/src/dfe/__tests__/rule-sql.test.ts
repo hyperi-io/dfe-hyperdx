@@ -16,7 +16,9 @@ import request from 'supertest';
 import { getConnectionById } from '@/controllers/connection';
 import { getSource } from '@/controllers/sources';
 import { makeDocument } from '@/dfe/__tests__/doubles';
-import router from '@/dfe/routers/query-export';
+import router, {
+  MAX_EXPORT_SQL_SEARCH_CHARS,
+} from '@/dfe/routers/query-export';
 import { getNonNullUserWithTeam } from '@/middleware/auth';
 
 const app = express();
@@ -69,10 +71,11 @@ beforeEach(() => {
 
 afterEach(() => jest.restoreAllMocks());
 
-const addresses = Array.from(
-  { length: 1001 },
-  (_, i) => `10.0.${Math.floor(i / 250)}.${i % 250}`,
-).join(' OR ');
+const addresses = (count: number) =>
+  Array.from(
+    { length: count },
+    (_, i) => `10.0.${Math.floor(i / 250)}.${i % 250}`,
+  ).join(' OR ');
 
 it.each([
   ['two words', 'denied tcp', 2],
@@ -80,7 +83,7 @@ it.each([
   ['words joined by OR', 'logon failed OR denied', 3],
   ['a negated word', 'denied -tcp', 2],
   ['a phrase beside a word', '"logon failed" denied', 2],
-  ['1,001 addresses', addresses, 2],
+  ['1,001 addresses', addresses(1001), 2],
 ])('writes the event text out at each use: %s', async (_name, where, uses) => {
   const res = await request(app)
     .post('/dfe/export-sql')
@@ -97,4 +100,28 @@ it.each([
   expect(res.status).toBe(200);
   expect(res.body.rawSql).not.toMatch(/ AS |dfe_text_/);
   expect(res.body.rawSql.split('toString(_json)')).toHaveLength(uses + 1);
+});
+
+it('renders a search at its own cap beside filters', async () => {
+  // The body quotes the search, so two characters are the quotes.
+  const longest = MAX_EXPORT_SQL_SEARCH_CHARS - 2;
+  const where = `${addresses(1700)} OR `.padEnd(longest, 'x');
+  const condition = `_timestamp != '${'x'.repeat(4096)}'`;
+
+  const res = await request(app)
+    .post('/dfe/export-sql')
+    .send({
+      chartConfig: {
+        source: SOURCE,
+        select: '_timestamp,_json',
+        where,
+        whereLanguage: 'lucene',
+        implicitColumnExpression: '_json',
+        filters: [{ type: 'sql', condition }],
+      },
+    });
+
+  expect(where).toHaveLength(longest);
+  expect(res.status).toBe(200);
+  expect(res.body.rawSql).toContain(condition);
 });

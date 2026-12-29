@@ -13,6 +13,11 @@
  * sub-column: the typed one reads NULL for every row not stored as that type,
  * so a regression to it silently under-matches instead of failing.
  */
+import {
+  HUNT_MATCH_COLUMN,
+  NIL_UUID,
+} from '@hyperdx/common-utils/dist/dfe/huntMatchColumn';
+
 import { E2E_CLICKHOUSE_DATABASE } from './utils/constants';
 
 export const DFE_JSON_TABLE = 'dfe_json_e2e_events';
@@ -124,15 +129,15 @@ export const DFE_DETECTION_SOURCE_NAME = 'DFE Detections';
 export const DFE_DETECTION_RULE = 'e2e-capped-rule';
 export const DFE_DETECTION_HOST = 'late-host.example.com';
 
-// A copy of HUNT_MATCH_COLUMN in packages/api/src/dfe/controllers/org-connection.ts, whose `@/` imports do not resolve here.
-const NIL_UUID = '00000000-0000-0000-0000-000000000000';
-const HUNT_MATCH_COLUMN =
-  `if(matched_uuid = toUUID('${NIL_UUID}'), ` +
-  "concat('capped: ', toString(_json.written), ' of ', toString(_json.matched), ' kept'), " +
-  'toString(matched_uuid)) AS match';
+// The rows load at a fixed time, so the range that holds them never moves.
+const DETECTIONS_LOADED_AT = Date.UTC(2026, 0, 15, 12);
+export const DFE_DETECTION_RANGE = {
+  from: DETECTIONS_LOADED_AT - 60 * 60_000,
+  to: DETECTIONS_LOADED_AT,
+};
 
 /** Create and fill a detection table holding one rule's capped summary rows. */
-export async function seedDfeDetections(seedRef = Date.now()): Promise<void> {
+export async function seedDfeDetections(): Promise<void> {
   await query(`
     CREATE OR REPLACE TABLE ${E2E_CLICKHOUSE_DATABASE}.${DFE_DETECTION_TABLE}
     (
@@ -152,7 +157,7 @@ export async function seedDfeDetections(seedRef = Date.now()): Promise<void> {
   `);
 
   const at = (minutes: number) =>
-    `fromUnixTimestamp64Milli(${Math.round(seedRef - minutes * 60_000)})`;
+    `fromUnixTimestamp64Milli(${DETECTIONS_LOADED_AT - minutes * 60_000})`;
   const rows = Array.from(
     { length: 5 },
     (_, i) =>

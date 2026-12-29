@@ -43,6 +43,7 @@ jest.mock('@hyperdx/common-utils/dist/dfe/parameterizedQuery', () => ({
 }));
 
 import { renderChartConfig } from '@hyperdx/common-utils/dist/core/renderChartConfig';
+import { parse } from '@hyperdx/common-utils/dist/queryParser';
 import express from 'express';
 import mongoose from 'mongoose';
 import request from 'supertest';
@@ -128,6 +129,7 @@ describe('POST /dfe/create-rule status mapping', () => {
 
     expect(res.status).toBe(502);
     expect(res.body.error).toMatch(/engine credential/i);
+    expect(res.body.engineStatus).toBe(401);
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
@@ -232,6 +234,15 @@ describe('POST /dfe/create-rule status mapping', () => {
       expect(res.body).toEqual({ ...body, ...added });
     },
   );
+
+  it.each([[null], [[]]])('passes on a body of %j as it is', async body => {
+    engineReplies(200, body, held(PR));
+
+    const res = await createRule().send(RULE_BODY);
+
+    expect(res.status).toBe(200);
+    expect(res.text).toBe(JSON.stringify(body));
+  });
 
   it('sends the expanded SQL to the engine as raw_sql', async () => {
     engineReplies(200, { id: 'rule-1', display_name: 'noisy logins' });
@@ -416,14 +427,35 @@ describe('POST /dfe/export-sql renders the view as it runs', () => {
     expect(res.body).not.toHaveProperty('sql');
   });
 
-  /**
-   * The renderer's expression regexes are quadratic in their input, so a body
-   * over the cap is refused before anything parses it.
-   */
+  it.each(['a:(b', 'level:', 'a OR b)', '"open'])(
+    "answers 400 with the parser's own words for the search %j",
+    async where => {
+      const res = await request(app)
+        .post('/dfe/export-sql')
+        .send({ chartConfig: { ...CHART_CONFIG, where } });
+
+      expect(res.status).toBe(400);
+      expect(() => parse(where)).toThrow(res.body.error);
+      expect(res.body.error).not.toBe('');
+      expect(mockRender).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['an open bracket in SQL', { whereLanguage: 'sql', where: 'a:(b' }],
+    ['a blank search', { whereLanguage: 'lucene', where: ' ' }],
+  ])('leaves %s to the renderer', async (_name, overrides) => {
+    const res = await request(app)
+      .post('/dfe/export-sql')
+      .send({ chartConfig: { ...CHART_CONFIG, ...overrides } });
+
+    expect(res.status).toBe(200);
+  });
+
+  /** A body over the cap is refused before anything parses it. */
   describe('size cap', () => {
     it('refuses an oversized config before it reaches the renderer', async () => {
-      // The shape that is slowest to parse: a long run of spaces in ORDER BY.
-      const orderBy = `a${' '.repeat(MAX_EXPORT_SQL_BODY_CHARS)}x`;
+      const orderBy = 'x'.repeat(MAX_EXPORT_SQL_BODY_CHARS);
 
       const res = await request(app)
         .post('/dfe/export-sql')
@@ -435,18 +467,20 @@ describe('POST /dfe/export-sql renders the view as it runs', () => {
       expect(mockRender).not.toHaveBeenCalled();
     });
 
-    it('renders a config exactly at the cap', async () => {
-      const empty = JSON.stringify({
-        chartConfig: { ...CHART_CONFIG, where: '' },
-      });
-      const where = 'x'.repeat(MAX_EXPORT_SQL_BODY_CHARS - empty.length);
+    it.each([
+      ['renders a config exactly at the cap', 0, 200],
+      ['refuses a config one character over it', 1, 413],
+    ])('%s', async (_name, over, status) => {
+      const chartConfig = { ...CHART_CONFIG, whereLanguage: 'sql', where: '' };
+      const empty = JSON.stringify({ chartConfig }).length;
+      const where = 'x'.repeat(MAX_EXPORT_SQL_BODY_CHARS - empty + over);
 
       const res = await request(app)
         .post('/dfe/export-sql')
-        .send({ chartConfig: { ...CHART_CONFIG, where } });
+        .send({ chartConfig: { ...chartConfig, where } });
 
-      expect(res.status).toBe(200);
-      expect(renderedConfig().where).toBe(where);
+      expect(res.status).toBe(status);
+      expect(mockRender).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
     });
 
     const exportOf = (overrides: Record<string, unknown>) =>
@@ -462,8 +496,6 @@ describe('POST /dfe/export-sql renders the view as it runs', () => {
 
       expect(res.status).toBe(200);
       expect(renderedConfig().where).toBe(longest);
-      // The renderer has a lower limit of its own.
-      expect(mockRender.mock.calls[0]?.[3]).toBeGreaterThan(longest.length);
     });
 
     it.each([
@@ -477,7 +509,7 @@ describe('POST /dfe/export-sql renders the view as it runs', () => {
         {
           whereLanguage: 'lucene',
           where: 'x',
-          orderBy: `a${' '.repeat(MAX_EXPORT_SQL_BODY_CHARS)}x`,
+          orderBy: 'x'.repeat(MAX_EXPORT_SQL_BODY_CHARS),
         },
       ],
     ])('refuses %s', async (_name, overrides) => {

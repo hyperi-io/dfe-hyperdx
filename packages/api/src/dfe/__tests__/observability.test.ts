@@ -21,6 +21,8 @@ jest.mock('@/utils/readiness', () => ({
   mongoReadyStateName: () => 'connected',
 }));
 
+import '@/dfe/mongo-failover';
+
 import { isReady, livez, readyz, setReady } from '@/dfe/observability/health';
 import {
   cgroupBytes,
@@ -176,6 +178,20 @@ describe('counters an operator reads with self-telemetry off', () => {
     res.sendStatus(500);
   };
   app.use(answer);
+
+  test('starts every label known in advance at zero', async () => {
+    const { text } = await request(app).get('/metrics');
+
+    for (const code of ['50', '189', '10107', 'timeout'])
+      expect(text).toContain(
+        `hyperdx_mongodb_failover_resets_total{code="${code}"} 0`,
+      );
+    for (const status of [400, 401, 403, 404, 409, 413, 500])
+      expect(text).toContain(
+        `hyperdx_api_errors_total{status_code="${status}"} 0`,
+      );
+    expect(text).not.toContain('status_code="200"');
+  });
 
   test('counts a failover rebuild and a handled error on /metrics', async () => {
     mongoFailoverResets.inc({ code: '50' });

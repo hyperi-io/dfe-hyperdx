@@ -232,16 +232,50 @@ describe('the admin surface through the real app', () => {
     },
   );
 
-  it.each([
-    ['for 3,000 orgs lands', SERVICE, 3_000, 200],
-    ['past its own bound is refused', SERVICE, 50_001, 413],
-    ['from anyone else has the common bound', MEMBER, 3_000, 413],
-  ])('a pack %s', async (_, who, orgs, status) => {
-    const teams = Array.from({ length: orgs }, (__, i) => `dfe_org_${i}`);
+  const PACK = '/dfe/packs/bakery';
+  const orgs = (count: number) => ({
+    digest: 'd1',
+    teams: Array.from({ length: count }, (_, i) => `dfe_org_${i}`),
+    objects: [],
+  });
+  const members = (count: number) => ({
+    ...orgs(1),
+    extra: Object.fromEntries(Array.from({ length: count }, (_, i) => [i, 0])),
+  });
 
-    const res = await as(who)
-      .put('/dfe/packs/bakery')
-      .send({ digest: 'd1', teams, objects: [] });
+  it.each([
+    ['a pack for 3,000 orgs lands', SERVICE, PACK, orgs(3_000), 200],
+    ['a pack of 30,000 members lands', SERVICE, PACK, members(30_000), 200],
+    [
+      'a pack past its own array bound is refused',
+      SERVICE,
+      PACK,
+      orgs(50_001),
+      413,
+    ],
+    [
+      'a pack past its own member bound is refused',
+      SERVICE,
+      PACK,
+      members(500_001),
+      413,
+    ],
+    [
+      'a pack from anyone else has the common bound',
+      MEMBER,
+      PACK,
+      orgs(3_000),
+      413,
+    ],
+    [
+      'the engine has the common bound on another route',
+      SERVICE,
+      '/dfe/sources/bakery',
+      orgs(3_000),
+      413,
+    ],
+  ])('%s', async (_, who, path, body, status) => {
+    const res = await as(who).put(path).send(body);
 
     expect(res.status).toBe(status);
   });

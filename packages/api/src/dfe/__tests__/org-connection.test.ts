@@ -79,6 +79,7 @@ import {
 } from '@/controllers/connection';
 import { createSource, getSources, updateSource } from '@/controllers/sources';
 import { seedFields } from '@/dfe/__tests__/engineMaterial';
+import { seedPacks } from '@/dfe/controllers/dfe-packs';
 import { seedDfeSources } from '@/dfe/controllers/dfe-sources';
 import {
   clearTeamSeedCache,
@@ -100,6 +101,7 @@ const mockCreateSource = createSource as jest.Mock;
 const mockUpdateSource = updateSource as jest.Mock;
 const mockSyncDashboards = syncDashboards as jest.Mock;
 const mockSeedDfeSources = seedDfeSources as jest.Mock;
+const mockSeedPacks = seedPacks as jest.Mock;
 const mockClaim = claimTeamSeed as jest.Mock;
 const mockAwaitSeed = awaitTeamSeed as jest.Mock;
 const mockSettle = settleTeamSeed as jest.Mock;
@@ -110,6 +112,7 @@ const mockError = logger.error as jest.Mock;
 
 const ORG = 'dfe_org_acme';
 const PLATFORM = 'dfe_query_reader';
+const CLAIM = 'claim-1';
 
 const ORG_CONN = {
   name: 'acme',
@@ -122,13 +125,14 @@ const ORG_CONN = {
 beforeEach(() => {
   jest.clearAllMocks();
   clearTeamSeedCache();
-  mockClaim.mockResolvedValue('claimed');
+  mockClaim.mockResolvedValue(CLAIM);
   mockAwaitSeed.mockResolvedValue('idle');
   mockSettle.mockResolvedValue(undefined);
   mockSources.mockResolvedValue([]);
   mockCreateSource.mockResolvedValue({ _id: 'new-source' });
   mockUpdateSource.mockResolvedValue({ _id: 'updated-source' });
   mockSeedDfeSources.mockResolvedValue({ seeded: [], failed: [] });
+  mockSeedPacks.mockResolvedValue(undefined);
   global.fetch = jest.fn();
   // A copy, so a test can set the provisioner env and restoreAllMocks undoes it.
   jest.replaceProperty(process, 'env', { ...process.env });
@@ -224,9 +228,9 @@ describe('ensureOrgConnection - the team identity', () => {
     mockCreateConn.mockResolvedValue({ _id: 'conn-1' });
     mockSources.mockResolvedValue([]);
     mockClaim
-      .mockResolvedValueOnce('claimed')
-      .mockResolvedValueOnce('busy')
-      .mockResolvedValueOnce('busy');
+      .mockResolvedValueOnce(CLAIM)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null);
     okFetch(ORG_CONN);
     const events: string[] = [];
     let settle = () => {};
@@ -343,7 +347,7 @@ function freshSeed(): FreshSeed {
     const orgConnection = jest.requireActual<
       typeof import('@/dfe/controllers/org-connection')
     >('@/dfe/controllers/org-connection');
-    (teamSeed.claimTeamSeed as jest.Mock).mockResolvedValue('claimed');
+    (teamSeed.claimTeamSeed as jest.Mock).mockResolvedValue(CLAIM);
     (controllers.getConnectionsByTeam as jest.Mock).mockResolvedValue([]);
     (sources.getSources as jest.Mock).mockResolvedValue([{ _id: 's' }]);
     fresh = {
@@ -376,11 +380,19 @@ describe('ensureOrgConnection - the one-connection-per-team index', () => {
     );
   });
 
-  test('an index that cannot be built does not block the seed', async () => {
+  test('no connection is created until the index can be built', async () => {
+    let now = 1_000_000;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
     const seed = freshSeed();
-    seed.createIndex.mockRejectedValue(new Error('index build failed'));
+    seed.createIndex.mockRejectedValueOnce(new Error('index build failed'));
     okFetch(ORG_CONN);
 
+    await expect(seed.ensure('tok', 'team-1', ORG)).resolves.toBe(
+      'unavailable',
+    );
+    expect(seed.createConnection).not.toHaveBeenCalled();
+
+    now += 30_000;
     await expect(seed.ensure('tok', 'team-1', ORG)).resolves.toBe('seeded');
     expect(seed.createConnection).toHaveBeenCalledTimes(1);
   });
@@ -793,6 +805,33 @@ describe('ensureOrgConnection', () => {
     }
   });
 
+  test('packs that fail to seed cost a new team nothing else, and are tried again', async () => {
+    let now = 1_000_000;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    process.env.DASHBOARD_PROVISIONER_DIR = '/dashboards';
+    mockConns.mockResolvedValue([]);
+    mockCreateConn.mockResolvedValue({ _id: 'conn-1' });
+    mockSeedPacks.mockRejectedValueOnce(new Error('documentdb blip'));
+    okFetch(ORG_CONN);
+
+    await expect(ensureOrgConnection('tok', 'team-1', ORG)).resolves.toBe(
+      'seeded',
+    );
+    expect(mockSyncDashboards).toHaveBeenCalledTimes(1);
+
+    mockConns.mockResolvedValue([{ _id: 'conn-1', username: ORG }]);
+    await ensureOrgConnection('tok', 'team-1', ORG);
+    expect(mockSeedPacks).toHaveBeenCalledTimes(1);
+
+    now += 30_000;
+    await ensureOrgConnection('tok', 'team-1', ORG);
+    await ensureOrgConnection('tok', 'team-1', ORG);
+    expect(mockSeedPacks).toHaveBeenCalledTimes(2);
+    expect(mockSeedPacks).toHaveBeenLastCalledWith('team-1');
+    // The sources were in place all along, so they are not read again.
+    expect(mockSources).toHaveBeenCalledTimes(1);
+  });
+
   test('passes the require-refs flag as false when it is unset', async () => {
     process.env.DASHBOARD_PROVISIONER_DIR = '/dashboards';
     mockConns.mockResolvedValue([]);
@@ -990,7 +1029,7 @@ describe('ensureOrgConnection - the seed claim', () => {
   });
 
   test('a team another request is seeding is left to it', async () => {
-    mockClaim.mockResolvedValue('busy');
+    mockClaim.mockResolvedValue(null);
 
     await expect(ensureOrgConnection('tok', 'team-1', ORG)).resolves.toBe(
       'unavailable',
@@ -1060,7 +1099,7 @@ describe("ensureOrgConnection - another request's seed in flight", () => {
 
   test('a seed that never settles on a busy claim falls back to unavailable, logged once', async () => {
     mockConns.mockResolvedValue([]);
-    mockClaim.mockResolvedValue('busy');
+    mockClaim.mockResolvedValue(null);
     mockAwaitSeed.mockResolvedValue('timeout');
 
     await expect(ensureOrgConnection('tok', 'team-1', ORG)).resolves.toBe(
@@ -1112,7 +1151,7 @@ describe("ensureOrgConnection - another request's seed in flight", () => {
     await expect(ensureOrgConnection('tok', 'team-1', ORG)).resolves.toBe(
       'unavailable',
     );
-    expect(mockSettle).toHaveBeenCalledWith('team-1');
+    expect(mockSettle).toHaveBeenCalledWith('team-1', CLAIM);
     expect(mockAwaitSeed).not.toHaveBeenCalled();
   });
 

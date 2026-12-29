@@ -20,6 +20,8 @@ import { defineConfig } from '@playwright/test';
 import base from './playwright.config';
 
 const USE_FULLSTACK = process.env.E2E_FULLSTACK === 'true';
+// The specs that need the DFE sources skip where this is not set.
+if (USE_FULLSTACK) process.env.HDX_E2E_DFE_SEEDED = 'true';
 
 /**
  * Upstream allows 3 minutes for `yarn build && yarn start`. A DFE dev host

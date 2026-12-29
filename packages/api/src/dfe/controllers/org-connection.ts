@@ -14,6 +14,7 @@
  * controllers means asserting narrower types than their broad exports.
  */
 
+import { HUNT_MATCH_COLUMN } from '@hyperdx/common-utils/dist/dfe/huntMatchColumn';
 import type { Response } from 'express';
 import { z } from 'zod/v3';
 
@@ -34,6 +35,7 @@ import {
   claimTeamSeed,
   settleTeamSeed,
 } from '@/dfe/models/team-seed';
+import type { ObjectId } from '@/models';
 import Connection from '@/models/connection';
 import { syncDashboards } from '@/tasks/provisionDashboards';
 import logger from '@/utils/logger';
@@ -208,13 +210,6 @@ function huntsSource(connectionId: string, m: OrgConnection) {
   };
 }
 
-// A rule that fills its per-run cap leaves one summary row: nil matched_uuid, counts in _json.
-const NIL_UUID = '00000000-0000-0000-0000-000000000000';
-export const HUNT_MATCH_COLUMN =
-  `if(matched_uuid = toUUID('${NIL_UUID}'), ` +
-  "concat('capped: ', toString(_json.written), ' of ', toString(_json.matched), ' kept'), " +
-  'toString(matched_uuid)) AS match';
-
 // PLATFORM-ONLY otel sources. The three below (log/trace/metric) are seeded ONLY
 // on the platform/admin team - operator telemetry the standard OTel collector
 // schema writes into the data database. Expressions match the columns upstream infers
@@ -354,8 +349,8 @@ function seedSourceSpecs(
 }
 
 /**
- * Put every seed source, every registered DFE source and every pack that is for
- * the team on it, over `connectionId`. A seed source the team is missing is
+ * Put every seed source and every registered DFE source on the team, over
+ * `connectionId`, and leave its packs owed. A seed source the team is missing is
  * created, and one left on another connection - a connection deleted and seeded
  * again - is repointed. Throws when a source write fails, so the caller does not
  * record the team as done.
@@ -402,8 +397,7 @@ async function reconcileTeamSources(
   if (failed.length > 0) {
     throw new Error(`registered sources not seeded: ${failed.join(', ')}`);
   }
-  // After the sources, which a pack's dashboards read.
-  await seedPacks(teamId);
+  packsOwed.set(teamId, 0);
   return wrote;
 }
 
@@ -439,16 +433,19 @@ const seedSettled = new Map<string, string>();
 // Teams whose sources this process has reconciled, with the connection they now use.
 const sourcesReconciled = new Map<string, string>();
 
+// Teams this process has yet to give their packs, with when it next tries.
+const packsOwed = new Map<string, number>();
+
 /** Settle the team's claim, once more if the first write fails, so waiters are not left to the lease. */
-async function settleSeedClaim(teamId: string): Promise<void> {
+async function settleSeedClaim(teamId: string, claim: ObjectId): Promise<void> {
   try {
-    await settleTeamSeed(teamId);
+    await settleTeamSeed(teamId, claim);
   } catch (err) {
     logger.warn(
       { err, teamId },
       'DFE: could not settle the team seed, retrying',
     );
-    await settleTeamSeed(teamId);
+    await settleTeamSeed(teamId, claim);
   }
 }
 
@@ -549,6 +546,7 @@ export async function ensureOrgConnection(
       const connectionId = String(held[0]._id);
       await waitForTeamSeed(teamId, connectionId);
       await reconcileHeldConnection(token, teamId, identity, connectionId);
+      await givePacksOwed(teamId);
       await recheckRefusedConnection(token, teamId, identity, connectionId);
       return 'present';
     }
@@ -565,11 +563,12 @@ export async function ensureOrgConnection(
   }
   let outcome: SeedOutcome = 'unavailable';
   try {
-    if ((await claimTeamSeed(teamId, SEED_LEASE_MS)) === 'claimed') {
+    const claim = await claimTeamSeed(teamId, SEED_LEASE_MS);
+    if (claim) {
       try {
         outcome = await seedTeam(token, teamId, identity);
       } finally {
-        await settleSeedClaim(teamId);
+        await settleSeedClaim(teamId, claim);
       }
     } else if (await waitForTeamSeed(teamId)) {
       const seeded = await getConnectionsByTeam(teamId);
@@ -629,11 +628,33 @@ async function reconcileHeldConnection(
   }
 }
 
+/**
+ * Give the team its packs once its sources, which a pack's dashboards read, are
+ * in place. Never fails the request: a failure is tried again after the lease.
+ */
+async function givePacksOwed(teamId: string): Promise<void> {
+  const due = packsOwed.get(teamId);
+  if (due === undefined || due > Date.now()) {
+    return;
+  }
+  try {
+    await seedPacks(teamId);
+    packsOwed.delete(teamId);
+  } catch (err) {
+    logger.warn(
+      { err, teamId },
+      'DFE: team packs not seeded, retried after the lease',
+    );
+    packsOwed.set(teamId, Date.now() + SEED_LEASE_MS);
+  }
+}
+
 /** Forget every team this process is waiting to seed again or re-check. */
 export function clearTeamSeedCache(): void {
   nextSeedCheck.clear();
   seedSettled.clear();
   sourcesReconciled.clear();
+  packsOwed.clear();
   refusedTeams.clear();
   lastRecheck.clear();
 }
@@ -726,7 +747,9 @@ async function seedTeam(
       return 'mismatch';
     }
 
-    await ensureOneConnectionPerTeam();
+    if (!(await ensureOneConnectionPerTeam())) {
+      return 'unavailable';
+    }
     let conn;
     try {
       conn = await createConnection(teamId, {
@@ -749,6 +772,7 @@ async function seedTeam(
     const wrote = await reconcileTeamSources(teamId, connectionId, material);
     sourcesReconciled.set(teamId, connectionId);
     outcome = 'seeded';
+    await givePacksOwed(teamId);
 
     // The cron would otherwise leave the new team's first page load empty.
     const dashboardDir = process.env.DASHBOARD_PROVISIONER_DIR;

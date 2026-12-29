@@ -27,7 +27,7 @@ const PROFILES = {
 };
 
 const RELOAD_INTERVAL_MS = 30_000;
-const DEFAULT_LOOPBACK_PORT = 8001;
+const DEFAULT_LOOPBACK_PORT = '8001';
 
 type TlsSettings = {
   certPath: string;
@@ -104,10 +104,10 @@ export function createTlsServer(
   const timer = setInterval(() => {
     try {
       const next = readTlsOptions(settings);
+      lastFailure = '';
       if (next.cert.equals(served.cert) && next.key.equals(served.key)) return;
       server.setSecureContext(next);
       served = next;
-      lastFailure = '';
       console.info(`TLS certificate reloaded from ${settings.certPath}`);
     } catch (err) {
       const failure = err instanceof Error ? err.message : String(err);
@@ -120,6 +120,14 @@ export function createTlsServer(
   timer.unref();
   server.on('close', () => clearInterval(timer));
   return server;
+}
+
+function loopbackPort(env: NodeJS.ProcessEnv): number {
+  const port = env.HYPERDX_API_LOOPBACK_PORT || DEFAULT_LOOPBACK_PORT;
+  if (!/^\d+$/.test(port) || Number(port) > 65535) {
+    throw new Error(`HYPERDX_API_LOOPBACK_PORT ${port} is not a port number`);
+  }
+  return Number(port);
 }
 
 /**
@@ -135,10 +143,18 @@ export function createApiListener(
   if (!settings) return http.createServer(handler);
 
   const server = createTlsServer(settings, {}, handler, reloadIntervalMs);
-  const port = Number(env.HYPERDX_API_LOOPBACK_PORT || DEFAULT_LOOPBACK_PORT);
+  const port = loopbackPort(env);
   // One server takes both, so its timeouts and graceful shutdown cover both.
   const loopback = net.createServer({ allowHalfOpen: true }, socket => {
     server.emit('secureConnection', socket);
+  });
+  // The app's proxy and the health check have no other way in.
+  loopback.on('error', (err: NodeJS.ErrnoException) => {
+    console.error(`The listener on 127.0.0.1:${port} failed: ${err.message}`);
+    // The listener outlives a connection it couldn't accept.
+    if (err.syscall === 'accept') return;
+    // eslint-disable-next-line n/no-process-exit -- an error thrown here is only logged
+    process.exit(1);
   });
   server.once('listening', () => {
     loopback.listen(port, '127.0.0.1');

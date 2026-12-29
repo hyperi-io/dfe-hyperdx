@@ -11,15 +11,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Take `config.alert` off every tile a dashboard write sends, unless the engine
- * sends it (DFE mode only). The rest of the save goes through.
+ * Take `config.alert` off every tile a dashboard write sends (DFE mode only).
+ * The rest of the save goes through.
  */
 export function dropTileAlerts(
   req: Request,
   _res: Response,
   next: NextFunction,
 ) {
-  if (!isDfeEnabled || req.dfeIsServicePrincipal) {
+  if (!isDfeEnabled) {
     return next();
   }
   const body: unknown = req.body;

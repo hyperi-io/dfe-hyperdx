@@ -4,6 +4,7 @@
 
 /* The console's only palette: theme/_base-tokens.scss uses this file in place of upstream's. */
 
+@use '../../chart-categorical-tokens' as shared-chart;
 @use './chart-axis';
 @use './search-panel';
 
@@ -17,6 +18,15 @@
   --color-brand-success: #00c28a;
   --color-brand-danger: #ff725c;
   --color-brand-warning: #efb118;
+  --color-brand-danger-highlight: #ffa090;
+
+  /* The hue names components read, at the values utils.ts draws. */
+  @include shared-chart.chart-categorical-tokens;
+
+  /* Names components read that upstream's own theme lacks too. */
+  --color-bg: var(--color-bg-body);
+  --color-text-default: var(--color-text);
+  --color-primary: var(--color-brand-secondary);
 }
 
 @mixin dark-mode-tokens {
@@ -130,6 +140,68 @@
   /* Chart Semantic Colors - Highlighted (for hover/selection states) */
   --color-chart-error-highlight: #ffa090;
   --color-chart-warning-highlight: #f5c94d;
+
+  /* Surfaces and accents upstream components read */
+  --color-bg-sunken: color-mix(in srgb, var(--color-bg-body), #000 20%);
+  --color-bg-table-stripe: rgb(255 255 255 / 4%);
+  --color-bg-option-active: var(--mantine-color-dark-4);
+  --color-bg-field-addon: var(--color-bg-field);
+  --color-border-emphasis: var(--mantine-color-gray-6);
+  --color-text-warning: var(--color-brand-warning);
+  --color-text-info: var(--mantine-color-blue-4);
+  --color-bg-danger-subtle: color-mix(
+    in srgb,
+    var(--color-brand-danger) 15%,
+    var(--mantine-color-dark-9)
+  );
+  --color-bg-danger-subtle-hover: color-mix(
+    in srgb,
+    var(--color-brand-danger) 25%,
+    var(--mantine-color-dark-9)
+  );
+  --color-bg-warning-subtle: color-mix(
+    in srgb,
+    var(--color-brand-warning) 15%,
+    var(--mantine-color-dark-9)
+  );
+  --color-bg-warning-subtle-hover: color-mix(
+    in srgb,
+    var(--color-brand-warning) 25%,
+    var(--mantine-color-dark-9)
+  );
+  --color-bg-success-subtle: color-mix(
+    in srgb,
+    var(--color-brand-success) 15%,
+    var(--mantine-color-dark-9)
+  );
+  --color-bg-success-subtle-hover: color-mix(
+    in srgb,
+    var(--color-brand-success) 25%,
+    var(--mantine-color-dark-9)
+  );
+  --color-bg-info-subtle: color-mix(
+    in srgb,
+    var(--color-brand-secondary) 15%,
+    var(--mantine-color-dark-9)
+  );
+  --color-bg-info-subtle-hover: color-mix(
+    in srgb,
+    var(--color-brand-secondary) 25%,
+    var(--mantine-color-dark-9)
+  );
+
+  /* Slider and range selector */
+  --color-slider-bar: var(--color-brand-secondary);
+  --color-slider-thumb: var(--color-brand-secondary);
+  --color-slider-thumb-border: var(--color-brand-secondary);
+  --color-slider-dot: var(--mantine-color-gray-6);
+  --color-slider-dot-active: var(--color-brand-primary);
+  --color-viz-range-handle: var(--color-brand-secondary);
+  --color-viz-range-handle-grip: var(--color-text-inverted);
+  --color-viz-range-border: var(--color-brand-secondary);
+  --color-viz-range-overlay: rgb(0 0 0 / 20%);
+  --color-viz-range-brush: rgb(46 164 246 / 20%);
+  --color-viz-range-brush-border: var(--color-brand-secondary);
 
   /* Mantine Overrides */
   --mantine-color-body: var(--color-bg-body) !important;
@@ -247,6 +319,72 @@
   /* Chart Semantic Colors - Highlighted (for hover/selection states) */
   --color-chart-error-highlight: var(--color-brand-danger-highlight);
   --color-chart-warning-highlight: #f5c94d;
+
+  /* Surfaces and accents upstream components read */
+  --color-bg-sunken: var(--color-bg-muted);
+  --color-bg-table-stripe: rgb(0 0 0 / 3%);
+  --color-bg-option-active: var(--color-bg-muted);
+  --color-bg-field-addon: var(--color-bg-surface);
+  --color-border-emphasis: var(--mantine-color-gray-6);
+  --color-text-warning: color-mix(
+    in srgb,
+    var(--color-brand-warning),
+    #000 45%
+  );
+  --color-text-info: var(--color-brand-primary);
+  --color-bg-danger-subtle: color-mix(
+    in srgb,
+    var(--color-brand-danger) 10%,
+    var(--mantine-color-white)
+  );
+  --color-bg-danger-subtle-hover: color-mix(
+    in srgb,
+    var(--color-brand-danger) 18%,
+    var(--mantine-color-white)
+  );
+  --color-bg-warning-subtle: color-mix(
+    in srgb,
+    var(--color-brand-warning) 10%,
+    var(--mantine-color-white)
+  );
+  --color-bg-warning-subtle-hover: color-mix(
+    in srgb,
+    var(--color-brand-warning) 18%,
+    var(--mantine-color-white)
+  );
+  --color-bg-success-subtle: color-mix(
+    in srgb,
+    var(--color-brand-success) 10%,
+    var(--mantine-color-white)
+  );
+  --color-bg-success-subtle-hover: color-mix(
+    in srgb,
+    var(--color-brand-success) 18%,
+    var(--mantine-color-white)
+  );
+  --color-bg-info-subtle: color-mix(
+    in srgb,
+    var(--color-brand-secondary) 10%,
+    var(--mantine-color-white)
+  );
+  --color-bg-info-subtle-hover: color-mix(
+    in srgb,
+    var(--color-brand-secondary) 18%,
+    var(--mantine-color-white)
+  );
+
+  /* Slider and range selector */
+  --color-slider-bar: var(--color-brand-primary);
+  --color-slider-thumb: var(--color-brand-primary);
+  --color-slider-thumb-border: var(--color-brand-primary);
+  --color-slider-dot: var(--mantine-color-gray-6);
+  --color-slider-dot-active: var(--color-brand-secondary);
+  --color-viz-range-handle: var(--color-brand-primary);
+  --color-viz-range-handle-grip: var(--color-text-inverted);
+  --color-viz-range-border: var(--color-brand-primary);
+  --color-viz-range-overlay: rgb(0 0 0 / 4%);
+  --color-viz-range-brush: rgb(46 164 246 / 20%);
+  --color-viz-range-brush-border: var(--color-brand-primary);
 }
 
 [data-mantine-color-scheme='dark'] {

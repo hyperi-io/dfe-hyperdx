@@ -71,6 +71,14 @@ describe('the notice after Create Rule', () => {
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 
+  it('goes when a later rule lands with nothing to say', () => {
+    show(held('Noisy logins'));
+    show({ id: 'r2', display_name: 'Quiet rule' });
+    act(() => jest.advanceTimersByTime(1000));
+
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('gives way to the next rule, so other messages still show', () => {
     for (let n = 1; n <= 6; n++) {
       show(held(`Rule ${n}`));

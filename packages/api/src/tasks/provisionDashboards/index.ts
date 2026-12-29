@@ -11,9 +11,7 @@ import {
 import fs from 'fs';
 import path from 'path';
 
-import { getConnectionsByTeam } from '@/controllers/connection';
-import { getSources } from '@/controllers/sources';
-import { suppressedDashboardNames } from '@/dfe/models/dashboard-tombstone';
+import { dashboardsForTeam } from '@/dfe/controllers/provisioned-dashboards';
 import { connectDB, mongooseConnection } from '@/models';
 import Dashboard from '@/models/dashboard';
 import Team from '@/models/team';
@@ -76,123 +74,19 @@ export function readDashboardFiles(dir: string): DashboardWithoutId[] {
   return dashboards;
 }
 
-interface NamedRef {
-  id: string;
-  name: string;
-}
-
-/**
- * Resolve a tile or filter's source/connection reference to an id.
- *
- * An id is returned unchanged, so id-based files keep working. Otherwise the
- * reference is matched against names case-insensitively, the same match the
- * import UI performs (`DBDashboardImportPage`). Returns undefined when neither
- * matches.
- */
-function resolveRef(ref: string, refs: NamedRef[]): string | undefined {
-  if (refs.some(r => r.id === ref)) {
-    return ref;
-  }
-  const lowered = ref.toLowerCase();
-  return refs.find(r => r.name.toLowerCase() === lowered)?.id;
-}
-
-/**
- * Rewrite a dashboard's source and connection references to ids for one team.
- *
- * An unresolvable reference is passed through unchanged, matching the previous
- * behaviour of writing files verbatim. Set `requireResolvable` to skip the
- * dashboard instead, which suits a directory provisioned to every team: a
- * dashboard naming a source only some teams hold is then seeded only to those
- * teams rather than to all of them with dead tiles.
- *
- * Exported so a provisioned file can be checked against a team without writing.
- */
-export function resolveDashboardRefs(
-  dashboard: DashboardWithoutId,
-  sources: NamedRef[],
-  connections: NamedRef[],
-  requireResolvable = false,
-): DashboardWithoutId | undefined {
-  const resolved = structuredClone(dashboard);
-  let unresolved: string | undefined;
-
-  // The id a name or an id stands for, or the reference as written.
-  const idFor = (
-    ref: string,
-    key: 'source' | 'connection',
-    refs: NamedRef[],
-  ) => {
-    const id = resolveRef(ref, refs);
-    if (!id) {
-      unresolved ??= `${key}:${ref}`;
-    }
-    return id || ref;
-  };
-
-  for (const tile of resolved.tiles) {
-    const config = tile.config as { source?: string; connection?: string };
-    if (config.source) {
-      config.source = idFor(config.source, 'source', sources);
-    }
-    if (config.connection) {
-      config.connection = idFor(config.connection, 'connection', connections);
-    }
-  }
-
-  for (const filter of resolved.filters ?? []) {
-    // A static-list filter carries its values inline and names no source.
-    if ('source' in filter && filter.source) {
-      filter.source = idFor(filter.source, 'source', sources);
-    }
-  }
-
-  if (unresolved) {
-    const fields = { name: dashboard.name, unresolved, requireResolvable };
-    const message =
-      'Dashboard reference did not match any of the team’s sources or connections';
-    // A required-refs skip is the RBAC fence, repeated every tick for every
-    // team the dashboard is not for, so it is not a warning.
-    if (requireResolvable) {
-      logger.debug(fields, message);
-      return undefined;
-    }
-    logger.warn(fields, message);
-  }
-
-  return resolved;
-}
-
 export async function syncDashboards(
   teamId: string,
   dir: string,
   requireResolvable = false,
 ) {
-  const rawDashboards = readDashboardFiles(dir);
-  if (rawDashboards.length === 0) return;
-
-  const [teamSources, teamConnections] = await Promise.all([
-    getSources(teamId),
-    getConnectionsByTeam(teamId),
-  ]);
-  const sources: NamedRef[] = teamSources.map(s => ({
-    id: String(s.id ?? s._id),
-    name: s.name,
-  }));
-  const connections: NamedRef[] = teamConnections.map(c => ({
-    id: String(c.id ?? c._id),
-    name: c.name,
-  }));
-
-  const dashboards = rawDashboards
-    .map(d => resolveDashboardRefs(d, sources, connections, requireResolvable))
-    .filter((d): d is DashboardWithoutId => d !== undefined);
-
-  // A shipped dashboard this team deleted stays deleted until it is restored.
-  const suppressed = await suppressedDashboardNames(teamId);
+  const dashboards = await dashboardsForTeam(
+    teamId,
+    readDashboardFiles(dir),
+    requireResolvable,
+  );
+  if (dashboards.length === 0) return;
 
   for (const dashboard of dashboards) {
-    if (suppressed.has(dashboard.name)) continue;
     try {
       const userDashboard = await Dashboard.exists({
         name: dashboard.name,

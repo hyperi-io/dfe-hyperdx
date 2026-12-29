@@ -192,8 +192,8 @@ describe('team connections against a real store', () => {
   test('a live claim is held against every other request', async () => {
     const team = String(new mongoose.Types.ObjectId());
 
-    expect(await claimTeamSeed(team, 30_000)).toBe('claimed');
-    expect(await claimTeamSeed(team, 30_000)).toBe('busy');
+    expect(await claimTeamSeed(team, 30_000)).not.toBeNull();
+    expect(await claimTeamSeed(team, 30_000)).toBeNull();
     expect(await DfeTeamSeed.countDocuments({ team })).toBe(1);
   });
 
@@ -205,7 +205,7 @@ describe('team connections against a real store', () => {
       claimTeamSeed(team, 30_000),
     ]);
 
-    expect(claims.sort()).toEqual(['busy', 'claimed']);
+    expect(claims.filter(claim => claim === null)).toHaveLength(1);
     expect(await DfeTeamSeed.countDocuments({ team })).toBe(1);
   });
 });

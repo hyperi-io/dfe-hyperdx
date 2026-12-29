@@ -6,6 +6,8 @@ import DfeLogomark from '@/theme/themes/dfe/Logomark';
 import { theme as dfeTheme } from '@/theme/themes/dfe/mantineTheme';
 import DfeWordmark from '@/theme/themes/dfe/Wordmark';
 
+import '@/dfe/searchDescription';
+
 // jest.dfe.setup.js sets this, so upstream's tests see the brand they assert.
 const UPSTREAM_BRAND = process.env.DFE_UPSTREAM_BRAND === 'true';
 

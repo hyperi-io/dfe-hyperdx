@@ -90,6 +90,14 @@ const LABEL_FILTER = {
   isBroadcastEnabled: false,
   isVariableEnabled: true,
 };
+const SQL_FILTER = {
+  id: 'f',
+  name: 'oven',
+  type: 'SQL_QUERY',
+  sqlTemplate: 'SELECT oven FROM ovens',
+  isBroadcastEnabled: false,
+  isVariableEnabled: true,
+};
 const withConfig = (config: Record<string, unknown>) => ({
   ...tile,
   config: { ...tile.config, ...config },
@@ -174,6 +182,16 @@ describe('contentForTeam', () => {
       { filters: [{ connection: CONNECTION }] },
     ],
     [
+      'a query filter’s connection',
+      { filters: [{ ...SQL_FILTER, connection: 'theirs' }] },
+      { filters: [{ connection: CONNECTION }] },
+    ],
+    [
+      'a query filter that names no connection',
+      { filters: [SQL_FILTER] },
+      { filters: [{ connection: CONNECTION }] },
+    ],
+    [
       'a link to a search',
       { tiles: [link('search', 'oven-temps')] },
       { tiles: [{ config: { onClick: { target: { id: OVENS } } } }] },
@@ -182,6 +200,11 @@ describe('contentForTeam', () => {
       'a link to a dashboard',
       { tiles: [link('dashboard', 'doors')] },
       { tiles: [{ config: { onClick: { target: { id: DOORS } } } }] },
+    ],
+    [
+      'the source a tile’s exemplars open in',
+      { tiles: [withConfig({ exemplarTraceSourceId: 'Oven-Temps' })] },
+      { tiles: [{ config: { exemplarTraceSourceId: OVENS } }] },
     ],
     [
       'a variable, which stays one',
@@ -206,6 +229,11 @@ describe('contentForTeam', () => {
   test.each([
     ['a tile', dashboard({ tiles: [withConfig({ source: 'nope' })] }), 'nope'],
     ['a search', search({ source: 'nope' }), 'nope'],
+    [
+      'the source of a tile’s exemplars',
+      dashboard({ tiles: [withConfig({ exemplarTraceSourceId: 'nope' })] }),
+      'nope',
+    ],
     [
       'what a filter applies to',
       dashboard({
@@ -281,6 +309,28 @@ describe('packObjectProblem', () => {
       dashboard({ tiles: [{ ...tile, x: 16 }] }),
       "tiles.0: tile 'one' runs past column 24",
     ],
+    ...(
+      [
+        [500, null],
+        [501, 'tiles: there are 501, and a dashboard holds 500 at most'],
+      ] as const
+    ).map(
+      ([count, reason]): [
+        string,
+        ReturnType<typeof dashboard>,
+        string | null,
+      ] => [
+        `${count} tiles`,
+        dashboard({
+          tiles: Array.from({ length: count }, (_, i) => ({
+            ...tile,
+            id: `t${i}`,
+            y: i * tile.h,
+          })),
+        }),
+        reason,
+      ],
+    ),
     [
       'one tile id twice',
       dashboard({ tiles: [tile, { ...tile, x: 12 }] }),

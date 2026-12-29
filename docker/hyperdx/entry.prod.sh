@@ -41,8 +41,20 @@ if [ -n "$DASHBOARD_PROVISIONER_DIR" ]; then
   EXTRA_CMDS="./packages/api/bin/hyperdx task provision-dashboards"
 fi
 
+# In DFE mode alerts are the engine's, so no alert checker is started.
+ALERT_NAMES=",ALERT-TASK"
+ALERT_CMD="./packages/api/bin/hyperdx task check-alerts"
+if [ -n "${DFE_AUTH_MODE}" ]; then
+  ALERT_NAMES=""
+  ALERT_CMD=""
+fi
+
 # With TLS on, the API port serves HTTPS, so the app proxies to the loopback one.
 if [ -n "${HYPERDX_TLS_CERT_PATH}" ]; then
+  # docker-compose.yml always sets the API port's plain-HTTP address.
+  if [ "${SERVER_URL}" = "http://127.0.0.1:${HYPERDX_API_PORT:-8000}" ]; then
+    unset SERVER_URL
+  fi
   export SERVER_URL="${SERVER_URL:-http://127.0.0.1:${HYPERDX_API_LOOPBACK_PORT:-8001}}"
 fi
 TLS_PRELOAD="${PWD}/packages/api/build/dfe/tls-app.js"
@@ -50,8 +62,8 @@ TLS_PRELOAD="${PWD}/packages/api/build/dfe/tls-app.js"
 # Use concurrently to run all services
 exec ./node_modules/.bin/concurrently \
   "--kill-others-on-fail" \
-  "--names=API,APP,ALERT-TASK${EXTRA_NAMES}" \
+  "--names=API,APP${ALERT_NAMES}${EXTRA_NAMES}" \
   "PORT=${HYPERDX_API_PORT:-8000} HYPERDX_APP_PORT=${HYPERDX_APP_PORT:-8080} ./packages/api/bin/hyperdx api" \
   "cd ./packages/app/packages/app && HOSTNAME='${HYPERDX_APP_LISTEN_HOSTNAME:-0.0.0.0}' HYPERDX_API_PORT=${HYPERDX_API_PORT:-8000} PORT=${HYPERDX_APP_PORT:-8080} node -r '${TLS_PRELOAD}' server.js" \
-  "./packages/api/bin/hyperdx task check-alerts" \
+  ${ALERT_CMD:+"$ALERT_CMD"} \
   ${EXTRA_CMDS:+"$EXTRA_CMDS"}

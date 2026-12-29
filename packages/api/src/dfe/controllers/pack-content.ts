@@ -8,11 +8,9 @@ import {
   validateDashboardFilterVariableNames,
   validateDashboardVariableReferences,
 } from '@hyperdx/common-utils/dist/dashboardValidation';
-import { isAdhocFilter } from '@hyperdx/common-utils/dist/filters';
-import { displayTypeRequiresSource } from '@hyperdx/common-utils/dist/guards';
-import { parseVariableReference } from '@hyperdx/common-utils/dist/referenceVariables';
 import {
   addDuplicateTileIdIssues,
+  DASHBOARD_MAX_TILES,
   DashboardFilter,
   DashboardWithoutId,
   DashboardWithoutIdSchema,
@@ -22,9 +20,15 @@ import {
   walkRawDashboardTileColors,
 } from '@hyperdx/common-utils/dist/types';
 import { createHash } from 'crypto';
-import { cloneDeep, isString, pick } from 'lodash';
+import { cloneDeep, pick } from 'lodash';
 import { z } from 'zod/v3';
 
+import {
+  findId,
+  isVariable,
+  type NamedId,
+  replaceRefs,
+} from '@/dfe/controllers/dashboard-refs';
 import type { PackObjectKind, PackObjectSpec } from '@/dfe/models/dfe-pack';
 import {
   getChangedFilterSourceRefs,
@@ -54,11 +58,6 @@ const SEARCH_FIELDS = [
   'filters',
 ];
 
-interface NamedId {
-  id: string;
-  name: string;
-}
-
 /** What a team resolves a pack's references with. */
 export interface TeamRefs {
   sources: (NamedId & { kind: SourceKind; connection: string })[];
@@ -84,6 +83,14 @@ function addLayoutIssues(
   { tiles, containers = [] }: Pick<DashboardWithoutId, 'tiles' | 'containers'>,
   ctx: z.RefinementCtx,
 ) {
+  if (tiles.length > DASHBOARD_MAX_TILES) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `there are ${tiles.length}, and a dashboard holds ${DASHBOARD_MAX_TILES} at most`,
+      path: ['tiles'],
+    });
+    return;
+  }
   // Each group is a grid of its own, and each tab where a group has several.
   const placed = tiles.map(tile => {
     const group = containers.find(({ id }) => id === tile.containerId);
@@ -143,9 +150,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function records(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value) ? value.filter(isRecord) : [];
 }
-
-const isVariable = (ref: unknown) =>
-  isString(ref) && parseVariableReference(ref) != null;
 
 /**
  * Parse the dashboard with no tile alert, as alerts are the engine's, and with
@@ -222,30 +226,22 @@ export function linksToDashboard(spec: Record<string, unknown>): boolean {
   );
 }
 
-/** The id a name stands for, matched as the console's import matches one. */
+/** The id a name stands for, refused when the team holds nothing of that name. */
 function idOf(what: string, ref: string, held: NamedId[]): string {
-  const wanted = ref.toLowerCase();
-  const found =
-    held.find(({ id }) => id === ref) ??
-    held.find(({ name }) => name.toLowerCase() === wanted);
-  if (!found) {
+  const id = findId(ref, held);
+  if (!id) {
     throw new UnresolvedRefError(`the team does not hold the ${what} '${ref}'`);
   }
-  return found.id;
+  return id;
 }
 
 /** Turn each reference the console's export writes by name into the team's id. */
 function resolveRefs(dashboard: DashboardWithoutId, refs: TeamRefs) {
-  const sourceId = (ref: string) =>
-    isVariable(ref) ? ref : idOf('source', ref, refs.sources);
-
+  // `parseDashboard` has already put the team's connection in.
+  replaceRefs(dashboard, (kind, ref) =>
+    kind === 'source' ? idOf('source', ref, refs.sources) : ref,
+  );
   for (const { config } of dashboard.tiles) {
-    if ('source' in config && config.source) {
-      // A markdown tile reads none, though an export can name one.
-      config.source = displayTypeRequiresSource(config.displayType)
-        ? sourceId(config.source)
-        : '';
-    }
     const { onClick } = config;
     if (
       onClick &&
@@ -258,17 +254,6 @@ function resolveRefs(dashboard: DashboardWithoutId, refs: TeamRefs) {
         onClick.type === 'search'
           ? idOf('source', target.id, refs.sources)
           : idOf('dashboard', target.id, refs.dashboards);
-    }
-  }
-  for (const filter of dashboard.filters ?? []) {
-    if ('source' in filter && filter.source) {
-      filter.source = sourceId(filter.source);
-    }
-    if (isAdhocFilter(filter)) {
-      filter.sources = filter.sources.map(sourceId);
-    }
-    if ('appliesToSourceIds' in filter) {
-      filter.appliesToSourceIds = filter.appliesToSourceIds?.map(sourceId);
     }
   }
 }

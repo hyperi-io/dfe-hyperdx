@@ -10,6 +10,13 @@ import { act, renderHook } from '@testing-library/react';
 
 import { useEmbedColorScheme } from '@/dfe/EmbedThemeSync';
 
+let mockBaseUrl = '';
+jest.mock('@/config', () => ({
+  get DFE_UI_BASE_URL() {
+    return mockBaseUrl;
+  },
+}));
+
 const setSearch = (search: string) => {
   window.history.replaceState({}, '', `/search${search}`);
 };
@@ -31,6 +38,7 @@ const postTheme = (theme: unknown, origin: string = TRUSTED) => {
 
 describe('useEmbedColorScheme', () => {
   beforeEach(() => {
+    mockBaseUrl = '';
     window.sessionStorage.clear();
     setSearch('');
   });
@@ -92,6 +100,25 @@ describe('useEmbedColorScheme', () => {
 
     expect(result.current).toBe('light');
   });
+
+  it.each([
+    ['its origin', 'https://dfe.example', 'https://dfe.example', 'dark'],
+    ['a path', 'https://dfe.example/console/', 'https://dfe.example', 'dark'],
+    ['another host', 'https://dfe.example', 'https://evil.example', 'light'],
+    ['no scheme', 'dfe.example', 'https://dfe.example', 'light'],
+    ['a host read as a scheme', 'dfe:3000', 'null', 'light'],
+  ])(
+    'matches the sender to a base URL with %s',
+    (_name, baseUrl, origin, expected) => {
+      mockBaseUrl = baseUrl;
+      setSearch('?embed=1&theme=light');
+      const { result } = renderHook(() => useEmbedColorScheme('dark'));
+
+      postTheme('dark', origin);
+
+      expect(result.current).toBe(expected);
+    },
+  );
 
   it('ignores an unrelated postMessage', () => {
     setSearch('?embed=1&theme=light');

@@ -10,27 +10,36 @@ import {
 } from '@hyperdx/common-utils/dist/types';
 import { MantineProvider } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent, { UserEvent } from '@testing-library/user-event';
 
-import { hdxServer } from '@/api';
 import { CreateRuleFromSearch } from '@/dfe/components/CreateRuleFromSearch';
 import { resetReadOnlyAnswer } from '@/dfe/readOnlySession';
-import { resetRuleCheck } from '@/dfe/useRuleCheck';
 
 jest.mock('@/api', () => ({ hdxServer: jest.fn() }));
 jest.mock('@mantine/notifications', () => ({
   notifications: { show: jest.fn(), hide: jest.fn() },
 }));
 jest.mock('@/config', () => ({ DFE_UI_BASE_URL: 'http://dfe-ui.test' }));
-const hdxServerMock = hdxServer as unknown as jest.Mock;
-const CONFIG = { source: 's1', select: '_timestamp,_json' } as ChartConfig;
+const hdxServerMock: jest.Mock = jest.requireMock('@/api').hdxServer;
+const CONFIG: ChartConfig = {
+  source: 's1',
+  select: '_timestamp,_json',
+  where: "ServiceName = 'api'",
+  from: { databaseName: 'default', tableName: 'logs' },
+  connection: 'c1',
+  timestampValueExpression: '_timestamp',
+};
 
 const refusedWith = (status: number, body: unknown) => {
   // The shape of a ky HTTPError, which the code reads without its class.
   const response = {
     status,
-    clone: () => ({ json: () => Promise.resolve(body) }),
+    // An Error is a body that is not JSON.
+    clone: () => ({
+      json: () =>
+        body instanceof Error ? Promise.reject(body) : Promise.resolve(body),
+    }),
   };
   return Object.assign(new Error('http error'), { response });
 };
@@ -68,7 +77,6 @@ const createCalls = () => callsTo('dfe/create-rule');
 
 beforeEach(() => {
   resetReadOnlyAnswer();
-  resetRuleCheck();
   hdxServerMock.mockReset();
 });
 
@@ -101,7 +109,12 @@ describe('Create Rule pre-check', () => {
       renderButton();
 
       await jest.advanceTimersByTimeAsync(1000);
+      const button = screen.getByTestId('create-rule-from-search-button');
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+      await jest.advanceTimersByTimeAsync(0);
       expect(asked()).toHaveLength(0);
+      expect(createCalls()).toHaveLength(0);
       answerSession({ readOnly: true });
       await waitFor(() =>
         expect(
@@ -286,32 +299,40 @@ describe('Create Rule pre-check', () => {
   });
 
   it.each([404, 405])(
-    'leaves Create on, and stops asking, when the engine answers %s',
+    'leaves Create on for a %s from one source, and checks the next',
     async status => {
-      engineAnswers(() => Promise.reject(refusedWith(status, {})));
+      let found = false;
+      engineAnswers(() =>
+        found
+          ? Promise.resolve({
+              valid: true,
+              warnings: ['From the next source.'],
+            })
+          : Promise.reject(refusedWith(status, {})),
+      );
+      const user = userEvent.setup();
 
       const { rerender } = renderButton();
 
+      const button = screen.getByTestId('create-rule-from-search-button');
       await waitFor(() => expect(validateCalls()).toHaveLength(1));
-      await waitFor(() =>
-        expect(
-          screen.getByTestId('create-rule-from-search-button'),
-        ).toBeEnabled(),
-      );
+      await waitFor(() => expect(button).toBeEnabled());
+      found = true;
       rerender(
         <MantineProvider>
           <CreateRuleFromSearch
-            chartConfig={{ ...CONFIG, select: '_json' } as ChartConfig}
-            sourceId="s1"
+            chartConfig={{ ...CONFIG, source: 's2' } as ChartConfig}
+            sourceId="s2"
           />
         </MantineProvider>,
       );
-      await waitFor(() =>
-        expect(
-          screen.getByTestId('create-rule-from-search-button'),
-        ).toBeEnabled(),
-      );
-      expect(validateCalls()).toHaveLength(1);
+      await waitFor(() => expect(validateCalls()).toHaveLength(2));
+      await waitFor(() => expect(button).toBeEnabled());
+      await user.click(button);
+
+      expect(
+        await screen.findByTestId('create-rule-precheck'),
+      ).toHaveTextContent('From the next source.');
       expect(createCalls()).toHaveLength(0);
     },
   );
@@ -353,6 +374,66 @@ describe('Create Rule pre-check', () => {
     );
   });
 
+  it('sends one create for two presses of the confirm button', async () => {
+    let answer: (rule: unknown) => void = () => undefined;
+    const create = new Promise(resolve => {
+      answer = resolve;
+    });
+    engineAnswers(
+      () => Promise.resolve({ valid: true, warnings: [LOOSE] }),
+      undefined,
+      () => create,
+    );
+    jest.spyOn(window, 'open').mockImplementation(() => null);
+    const user = userEvent.setup();
+
+    renderButton();
+    await clickCreate(user);
+    const confirm = await screen.findByTestId('create-rule-confirm');
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(createCalls()).toHaveLength(1));
+    answer({ id: 'r1' });
+    const button = screen.getByTestId('create-rule-from-search-button');
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(createCalls()).toHaveLength(1);
+  });
+
+  it('scrolls a long warning list and leaves the confirm button outside it', async () => {
+    answersWithWarnings();
+    const user = userEvent.setup();
+
+    renderButton();
+    await clickCreate(user);
+
+    const list = await screen.findByTestId('create-rule-warnings');
+    expect(list).toHaveStyle({ overflowY: 'auto', maxHeight: '40vh' });
+    expect(list).not.toContainElement(
+      screen.getByTestId('create-rule-confirm'),
+    );
+  });
+
+  it('is worked by keyboard alone, and a second Enter creates nothing', async () => {
+    answersWithWarnings();
+    const user = userEvent.setup();
+
+    renderButton();
+    const button = screen.getByTestId('create-rule-from-search-button');
+    await waitFor(() => expect(validateCalls()).toHaveLength(1));
+    await waitFor(() => expect(button).toBeEnabled());
+    button.focus();
+    await user.keyboard('{Enter}');
+    const list = await screen.findByTestId('create-rule-warnings');
+    await waitFor(() => expect(list).toHaveFocus());
+    await user.keyboard('{Enter}');
+    expect(createCalls()).toHaveLength(0);
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => expect(button).toHaveFocus());
+    expect(createCalls()).toHaveLength(0);
+  });
+
   it('writes nothing when the warnings are dismissed', async () => {
     answersWithWarnings();
     const user = userEvent.setup();
@@ -388,35 +469,94 @@ describe('Create Rule pre-check', () => {
     expect(screen.queryByTestId('create-rule-precheck')).toBeNull();
   });
 
+  const UNCONFIRMED = 'The rule may have been created';
+  const UNCONFIRMED_TEXT = 'Check Rules before you create it again';
+  const RULES = 'http://dfe-ui.test/rules';
   it.each([
+    ['504', refusedWith(504, {}), UNCONFIRMED, UNCONFIRMED_TEXT, RULES],
+    ['500', refusedWith(500, {}), UNCONFIRMED, UNCONFIRMED_TEXT, RULES],
     [
-      504,
-      'The rule may have been saved',
-      'Check Rules before you create it again',
+      'proxy’s 502',
+      refusedWith(502, new SyntaxError('Unexpected token <')),
+      UNCONFIRMED,
+      UNCONFIRMED_TEXT,
+      RULES,
     ],
-    [500, 'Failed to create rule', 'http error'],
+    [
+      '502 the engine sent',
+      refusedWith(502, { detail: 'Bad gateway' }),
+      UNCONFIRMED,
+      UNCONFIRMED_TEXT,
+      RULES,
+    ],
+    [
+      '502 for a refused session',
+      refusedWith(502, { engineStatus: 401 }),
+      'Rule engine unreachable',
+      'did not accept this session',
+      null,
+    ],
+    [
+      'lost connection',
+      new TypeError('Failed to fetch'),
+      UNCONFIRMED,
+      UNCONFIRMED_TEXT,
+      RULES,
+    ],
+    [
+      '409',
+      refusedWith(409, { detail: 'That name is taken' }),
+      'Failed to create rule',
+      'That name is taken',
+      null,
+    ],
   ])(
     'says what a %s from the create call means',
-    async (status, title, text) => {
+    async (_name, failure, title, text, link) => {
+      const show = jest.mocked(notifications.show);
+      show.mockClear();
       engineAnswers(
         () => Promise.resolve({ valid: true }),
         undefined,
-        () => Promise.reject(refusedWith(status, {})),
+        () => Promise.reject(failure),
       );
 
       renderButton();
 
       await clickCreate(userEvent.setup());
-      await waitFor(() =>
-        expect(notifications.show).toHaveBeenCalledWith(
-          expect.objectContaining({
-            title,
-            message: expect.stringContaining(text),
-          }),
-        ),
+      await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
+      expect(show.mock.calls[0][0].title).toBe(title);
+      const { container } = render(
+        <MantineProvider>{show.mock.calls[0][0].message}</MantineProvider>,
+      );
+      expect(container).toHaveTextContent(text);
+      expect(container.querySelector('a')?.getAttribute('href') ?? null).toBe(
+        link,
       );
     },
   );
+
+  it('calls a failed export a failure, as nothing reached the engine', async () => {
+    const show = jest.mocked(notifications.show);
+    show.mockClear();
+    engineAnswers(() => Promise.resolve({ valid: true }));
+    const user = userEvent.setup();
+    renderButton();
+    const button = screen.getByTestId('create-rule-from-search-button');
+    await waitFor(() => expect(validateCalls()).toHaveLength(1));
+    await waitFor(() => expect(button).toBeEnabled());
+    hdxServerMock.mockReturnValue({
+      json: () => Promise.reject(new TypeError('Failed to fetch')),
+    });
+
+    await user.click(button);
+
+    await waitFor(() =>
+      expect(show).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Failed to create rule' }),
+      ),
+    );
+  });
 
   const PR = 'https://git.example.com/deploy/pull/7';
   const OPENED = [['http://dfe-ui.test/rules/r1', '_blank']];

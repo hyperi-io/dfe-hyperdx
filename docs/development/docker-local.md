@@ -37,9 +37,9 @@ docker compose --env-file .env --env-file .env.dfe \
   -f docker-compose.yml -f docker-compose.dfe.yml -f docker-compose.caps.yml up -d
 ```
 
-The `app` service runs the image `docker-compose.yml` names from `.env`
-(`CH_IMAGE_REPO`, `NEXT_IMAGE_NAME_DOCKERHUB`, `IMAGE_VERSION`). No compose layer
-caps it. Its Kubernetes limit is `resources` in `dfe/deploy/contract.json`.
+The `app` service runs `ghcr.io/hyperi-io/dfe-hyperdx` at the tag in
+`DFE_HYPERDX_VERSION`. No compose layer caps it. Its Kubernetes limit is
+`resources` in `dfe/deploy/contract.json`.
 
 ## Memory caps
 
@@ -70,8 +70,8 @@ The fork keeps upstream's code pristine wherever it can, and DFE behaviour is
 under `packages/*/src/dfe/**`, driven by env and compose overrides:
 
 - DocumentDB as the document store. `docker-compose.dfe*.yml` turns off
-  upstream's `db` service and adds `documentdb`, and the app speaks Mongo-wire to
-  its gateway with the same libraries. On k8s it is a DocumentDB cluster on
+  upstream's `db` service and adds `documentdb`, and the app speaks Mongo-wire
+  to its gateway with the same libraries. On k8s it is a DocumentDB cluster on
   CloudNativePG.
 - Engine token auth (`DFE_AUTH_MODE=oidc-proxy`). The API verifies the engine's
   token from the `dfe_token` cookie against the engine's JWKS, see

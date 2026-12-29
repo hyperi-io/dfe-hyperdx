@@ -140,7 +140,7 @@ Mongoose, `connect-mongo` and `passport-local-mongoose` all talk to the gateway
 unmodified.
 
 - `docker-compose.dfe.yml` - production override, replaces `db` with
-  `documentdb` and repoints `MONGO_URI`
+  `documentdb`, names the fork's image for `app` and repoints `MONGO_URI`
 - `docker-compose.dfe.dev.yml` - dev override
 
 Rationale:
@@ -238,15 +238,15 @@ token itself rather than trusting a header.
 Rationale:
 [../decisions/0004-casbin-removed.md](../decisions/0004-casbin-removed.md).
 
-**Alerts stay with the engine.** In DFE mode a dashboard create or update
-from anyone but the engine's service identity is saved without its tiles'
-`config.alert` (`dfe/middleware/engine-alerts.ts`, one mount argument in
-**`api-app.ts`**), and the alert checker evaluates nothing (one early return in
-**`tasks/checkAlerts/index.ts`**). `dfe/__tests__/engine-alerts.test.ts` and
-`engine-alerts.int.test.ts` cover both. The console's chart editor offers no
+**Alerts stay with the engine.** In DFE mode a dashboard create or update is
+saved without its tiles' `config.alert` (`dfe/middleware/engine-alerts.ts`, one mount argument in
+**`api-app.ts`**), and the image starts no alert checker (one condition in
+**`docker/hyperdx/entry.prod.sh`**). `dfe/__tests__/engine-alerts.test.ts`
+covers both and `engine-alerts.int.test.ts` the save. The console's chart editor offers no
 new alert while the embed has `alerts` off (one import and one condition in
 **`EditTimeChartForm.tsx`**), and `jest.dfe.setup-after-env.js` turns it on for
-upstream's editor suite alone.
+upstream's editor suite alone. A dashboard tile offers no alert bell or menu item
+either (one import and one condition in **`DBDashboardPage.tsx`**).
 
 **Admin surfaces are engine-only (`dfe/middleware/admin-lockdown.ts`).** HyperDX
 is embedded-only, so a human uses it for search, saved searches, dashboards and
@@ -278,14 +278,15 @@ ClickHouse authenticates with, before the proxy runs.
 real proxy. The delta in **`api-app.ts`** is one import and one identifier on
 the `/clickhouse-proxy` mount.
 
-**`/team` opens one read to a member (`allowTeamReadElseServicePrincipal`).**
+**`/team` opens two reads to a member (`allowTeamReadElseServicePrincipal`).**
 The console calls `GET /api/team` on every page load for one flag, so a blanket
 403 there logged an `HTTPError 403` on every Observe load - on a read the
 lockdown exists to protect WRITES on. A signed-in member now gets the team
 record with `apiKey` (a credential) and `allowedAuthMethods` (the engine's
-policy to set) stripped. Every mutation keeps its 403, as does every sub-path:
-`/members`, `/invitations`, `/apiKey`, `/tags`. The delta in **`api-app.ts`** is
-one identifier on the `/team` mount.
+policy to set) stripped. The dashboards list reads `GET /api/team/tags`, which
+is open too. Every mutation keeps its 403, as does every other sub-path, such as
+`/members`, `/invitations` and `/apiKey`. The delta in **`api-app.ts`** is one
+identifier on the `/team` mount.
 
 **`/me` strips the same two fields (`stripMeTeamAdminFields`).** `GET /me`
 embeds the caller's team record, so a member got the API key there as well. The
@@ -448,14 +449,14 @@ expects undeclared static-filter keys to persist is skipped by name in
   to the engine route that writes nothing). A refusal turns Create off and is
   explained on hover and focus, and in full on click. For the engine's
   `rule_empty_filter` the words are fixed and list the time bounds it dropped,
-  and any other code shows the engine's `detail`. A 404 or 405 means an older
-  engine, so the check stops and Create stays on. A read-only session gets
-  neither the button nor the check. `/dfe/create-rule` is called only by a
-  click. A search with nothing in it gets the `rule_empty_filter` words without
-  the engine being asked, since the page opens that way, and the engine judges
-  every other search. The pre-check itself changes no upstream file. A rule the
-  engine holds for review opens no page, and `ruleNotice.tsx` says it is waiting
-  and links the pull request.
+  and any other code shows the engine's `detail`. Any other failure, a 404 or
+  405 included, leaves Create on, and the next search is checked again. A
+  read-only session gets neither the button nor the check. `/dfe/create-rule` is
+  called only by a click. A search with nothing in it gets the
+  `rule_empty_filter` words without the engine being asked, since the page opens
+  that way, and the engine judges every other search. The pre-check itself
+  changes no upstream file. A rule the engine holds for review opens no page,
+  and `ruleNotice.tsx` says it is waiting and links the pull request.
 - `packages/app/src/dfe/clickhouseJsonPath.ts` - native ClickHouse JSON columns.
   `col['k']` on a JSON column is `arrayElement`, which ClickHouse rejects, so we
   emit `JSONExtractString`. A JSON sub-path yields `Dynamic`, which
@@ -468,6 +469,8 @@ expects undeclared static-filter keys to persist is skipped by name in
   message, so they buried the fields holding data. Upstream's "Hide blank
   values" menu item turns it off, and a browser that already stored the option
   keeps its choice. `dfe/__tests__/DBRowJsonViewer.hideBlanks.test.tsx` pins it.
+  It also appends "Exclude this value" to a row's actions, built by
+  `dfeExcludeAction` in `dfe/rowExcludeAction.ts`.
 - `packages/app/src/dfe/patternBody.ts` - the text Event Patterns mines from a
   row. A source whose body column is a native ClickHouse `JSON` (every DFE
   source's `_json`) returns an object per row, and drain3 failed on it with
@@ -479,12 +482,13 @@ expects undeclared static-filter keys to persist is skipped by name in
   charts and filters. A JSON sub-path is `Dynamic`, which ClickHouse refuses in
   `IN`, aggregates, `GROUP BY` and `ORDER BY`, so it needs an explicit coercion.
   All the logic is here. **`core/renderChartConfig.ts` (catalogued)** has six
-  added calls and nothing else - two in `renderWhereExpressionStr`, the function
-  every SQL filter passes through (`dfeFoldTerms` is described below), one in `renderSelectList`'s raw-string early
-  return, which `renderSelect` and `renderGroupBy` BOTH feed, so the SELECT list
-  and the GROUP BY key cannot disagree, one on the group-by columns in
-  `renderSeriesLimitCte`, so its tuple matches that GROUP BY, one wrapping the
-  `renderOrderBy` argument, and `dfeJsonAggregates` after `renderSelectList`
+  calls into it, apart from the parser and limit calls described below - two in
+  `renderWhereExpressionStr`, the function every SQL filter passes through
+  (`dfeFoldTerms` is described below), one in `renderSelectList`'s raw-string
+  early return, which `renderSelect` and `renderGroupBy` BOTH feed, so the
+  SELECT list and the GROUP BY key cannot disagree, one on the group-by columns
+  in `renderSeriesLimitCte`, so its tuple matches that GROUP BY, one wrapping
+  the `renderOrderBy` argument, and `dfeJsonAggregates` after `renderSelectList`
   builds each aggregate. Coercion is `toString()`, NOT the `.:String` sub-column
   upstream #2549 proposes - see the module header for the measurement that rules
   it out. A path compared with a number literal gets
@@ -558,23 +562,12 @@ expects undeclared static-filter keys to persist is skipped by name in
   the parser can't read. One text gets one answer in a render, so a chart groups
   by what it selects.
 
-  `dfe/textLimits.ts` holds how much text a request may search or chart with: 8
-  KiB for a search or a filter condition, 10,000 characters for a chart
-  expression or its `groupBy`, and 16 KiB for the searches of every series in an
-  external chart request together. **`mcp/tools/query/schemas.ts`,
-  `mcp/tools/query/eventDeltas.ts`, `mcp/tools/query/search.ts`,
-  `mcp/tools/query/prepareSql.ts`, `mcp/tools/dashboards/variables.ts`,
-  `mcp/tools/savedSearches/schemas.ts`, `mcp/tools/trace/waterfall.ts` and
-  `routers/external-api/v2/charts.ts` (catalogued)** apply them.
-
   `dfe/chartText.ts` holds every chart a server renders to 16 KiB of searches and
   filters together, and 16 KiB for any one expression, counted once its variables
   are filled in. `renderChartConfig` calls it, so a dashboard tile already saved
   is held to it as well: that tile reports the limit and the others still draw. A
   browser has no limit, so a search can hold a list of thousands of values.
   `POST /dfe/export-sql` passes a higher one.
-  **`mcp/tools/query/patternDrilldown.ts` (catalogued)** calls it for the one
-  search rendered outside a chart.
 
   A search that several series share counts once, because `dfe/renderOnce.ts`
   renders it once. **`core/renderChartConfig.ts` (catalogued)** renders every
@@ -618,8 +611,9 @@ expects undeclared static-filter keys to persist is skipped by name in
   of one query to write 1 MiB, counted before each level is written.
   **`macros.ts` and `variables.ts` (catalogued)** check them.
 
-  `POST /dfe/export-sql` caps its body at 16 KiB, and a Lucene search at 24 KiB
-  of its own, so a list of 1,000 addresses saves as a rule.
+  `POST /dfe/export-sql` caps its body at 16,384 characters of serialized JSON,
+  and a Lucene search at 24,576 of its own, so a list of 1,000 addresses saves
+  as a rule.
   `dfe-create-rule-journey.spec.ts` covers that journey.
 
   ORDER BY was left alone until 2026-08-26 and now coerces via
@@ -783,9 +777,8 @@ expects undeclared static-filter keys to persist is skipped by name in
   each would buy two more conflict points for images nobody here builds. An
   image built from either sends no framing header.
 
-- **Alerting is closed, not removed.** HyperDX's alert checker still starts
-  with the image and evaluates nothing in DFE mode. `/alerts` and `/webhooks`
-  refuse every human session, the engine's service token reaches team, source,
+- **Alerting is closed, not removed.** The image starts no HyperDX alert
+  checker in DFE mode. `/alerts` and `/webhooks` refuse every human session, the engine's service token reaches team, source,
   connection and pack routes alone, and the embed sends `/alerts` back to `/search`.
   Detection is the DFE rules engine's job. Rationale:
   [../decisions/0002-alerting-disabled-for-dfe-rules.md](../decisions/0002-alerting-disabled-for-dfe-rules.md).
@@ -818,8 +811,11 @@ expects undeclared static-filter keys to persist is skipped by name in
   pristine upstream file** (catalogued in `.fork-surface`). `syncDashboards`
   wrote tiles verbatim, so a file naming a source by name stored a name where an
   ObjectId belongs and the tile rendered dead. Upstream's `AUTO_PROVISION.md`
-  example has the same bug. `resolveDashboardRefs` matches source and connection
-  names case-insensitively, as `DBDashboardImportPage` does interactively.
+  example has the same bug. The task calls `dashboardsForTeam` in
+  `dfe/controllers/provisioned-dashboards.ts`. The resolver it shares with packs,
+  `dfe/controllers/dashboard-refs.ts`, matches source and connection names
+  case-insensitively, as `DBDashboardImportPage` does interactively, and leaves a
+  `$variable` as written.
   Unresolvable references pass through unchanged by default, so upstream's
   behaviour and its dangling-source fixture still hold, and
   `DASHBOARD_PROVISIONER_REQUIRE_REFS=true` skips the dashboard instead. That
@@ -922,10 +918,10 @@ The app and the API serve plain HTTP with neither `HYPERDX_TLS_CERT_PATH` nor `H
 - `packages/api/src/dfe/tls.ts` - the profiles, the pair check, the reload and the API's listener
 - `packages/api/src/dfe/tls-app.ts` - preloaded into the app process, because Next's standalone server opens its own port
 - `packages/api/src/server.ts` (in place) - `createAppServer` returns `createApiListener(app)`
-- `docker/hyperdx/entry.prod.sh` (in place) - the preload on the app's `node`, and `SERVER_URL` set to the loopback port when TLS is on
-- `Dockerfile` - the health check uses the loopback port when TLS is on
+- `docker/hyperdx/entry.prod.sh` (in place) - the preload on the app's `node`, and `SERVER_URL` set to the loopback port when TLS is on, unless it names another address than the API port
+- `Dockerfile` - the health check uses the loopback port when TLS is on, and `HYPERDX_API_PORT` when it's off
 
-With TLS on, the API also takes plain HTTP on `127.0.0.1:8001` (`HYPERDX_API_LOOPBACK_PORT`) for the app's `/api` proxy and the health check. The OpAMP port stays plain HTTP. Set `FRONTEND_URL` to an `https://` URL, because the default is `http://`.
+With TLS on, the API also takes plain HTTP on `127.0.0.1:8001` (`HYPERDX_API_LOOPBACK_PORT`) for the app's `/api` proxy and the health check. The API exits when that port is taken or isn't a port number. The OpAMP port stays plain HTTP. Set `FRONTEND_URL` to an `https://` URL, because the default is `http://`.
 
 ## Container stop
 
@@ -977,15 +973,17 @@ Pages and chrome, edited in place or added:
   the embed's colour scheme, and no longer mounts the React Query devtools.
 - `layout.tsx` and `components/AppNav/AppNav.tsx` - no side navigation in embed
   mode, and no nav entry for help, feedback, team settings, onboarding or careers.
-- `DBChartPage.tsx` - the chart AI assistant shows only in a build with
-  `NEXT_PUBLIC_DFE_CHART_AI_ASSISTANT=true`.
+- `DBChartPage.tsx` - the chart AI assistant shows only when the container runs
+  with `NEXT_PUBLIC_DFE_CHART_AI_ASSISTANT=true`.
 - `components/OnboardingModal.tsx` - the connection form, the demo server and the
   auto-connect are gone. With no connection it tells the user to ask
-  an administrator, and with no source it links to the console's source page.
+  an administrator, and with no source it links to dfe-ui's source page.
   `NEXT_PUBLIC_DFE_SHOW_SOURCE_ADD=true` shows upstream's source form as well.
 - `LandingPage.tsx` - re-exports `dfe/components/LandingPage`.
-- `pages/register.tsx` and `pages/login.tsx` (added, in place of the deleted
-  `pages/login/index.tsx`) - both 404 outside development unless
+- `config.ts` - `DFE_UI_BASE_URL`, the dfe-ui address read from
+  `NEXT_PUBLIC_DFE_UI_BASE_URL`.
+- `pages/register.tsx` (edited in place) and `pages/login.tsx` (added, in place
+  of the deleted `pages/login/index.tsx`) - both 404 outside development unless
   `DFE_LOCAL_AUTH_PAGES=true`, and show a red banner.
 - `pages/dashboards/default.tsx` (added) - redirects to the team's shipped
   default dashboard.
@@ -1048,9 +1046,7 @@ Display and config:
   routes (`pages/{benchmark,clickhouse,join-team,kubernetes,login/index,`
   `service-map,services,sessions,team/index}.tsx`). The components stay: Next
   bundles none of them, and removing them buys a delete/modify conflict on every
-  sync. Also ignored: `jsonwebtoken`, which `packages/api/package.json` declares
-  and no source imports since upstream removed the code that used it, the React
-  Query devtools, and `.hyperi/`.
+  sync. Also ignored: the React Query devtools, and `.hyperi/`.
 - `.yarnrc.yml` - one added `npmAuditIgnoreAdvisories` block. The audit gate
   runs `yarn npm audit` against the lockfile, so it reports on upstream's whole
   tree including devDependencies, and there is no line of code to tag. Excluded
@@ -1096,7 +1092,7 @@ Display and config:
   whichever version is higher.
 
 - `.fork-deleted` + the deletion check in `.githooks/fork-surface-check.py` -
-  the 17 upstream workflows we do not carry. `.fork-surface` cannot cover a
+  the 17 upstream workflows and nine pages we do not carry. `.fork-surface` cannot cover a
   deletion: it reads `--diff-filter=ACMR` against the merge base, where a file
   we removed is unchanged and therefore invisible, so a sync reinstates it in
   silence. The check fails when a listed path exists. The sync keeps a listed
@@ -1130,12 +1126,13 @@ Config files edited in place:
 - `.gitignore` - ignores env files, editor and build output, and AI tool files.
 - `package.json` - the `dev:dfe`, `app:dev:dfe`, `build` and `typecheck`
   scripts, `lint` and `format:check` scoped to our files
-  (`scripts/dfe-lint-ours.mjs`), and `version` 1.0.0.
-- `packages/api/package.json` - adds `jose`, `jsonwebtoken` and `prom-client`.
+  (`scripts/dfe-lint-ours.mjs`), and the fork's own `version` field.
+- `packages/api/package.json` - adds `jose` and `prom-client`.
 - `packages/{api,app,common-utils}/package.json` - a `typecheck` script each, and
   the api's and app's unit tests run on their `jest.dfe.config.js`.
-- `nx.json` - `ci:lint` and `ci:unit` build dependencies first, and the task UI
-  exits on its own.
+- `nx.json` - the task UI exits on its own. Our `ci:lint` and `ci:unit` entries
+  in `targetDefaults` do nothing, as upstream's later keys of the same names
+  replace them.
 - `packages/app/.env.development` - upstream's development env file, edited in
   place.
 - `packages/app/tsconfig.build.json`, the four `packages/*/CHANGELOG.md`,

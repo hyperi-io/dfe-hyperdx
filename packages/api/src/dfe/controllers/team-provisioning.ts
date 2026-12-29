@@ -30,11 +30,14 @@ const ensureUniqueNameIndex = indexOnce(
  * "someone else won" and return the winner, so all requests land on ONE team.
  */
 export async function findOrCreateTeamByName(name: string) {
-  await ensureUniqueNameIndex();
+  const nameIsUnique = await ensureUniqueNameIndex();
 
   const existing = await Team.findOne({ name });
   if (existing) {
     return { team: existing, created: false };
+  }
+  if (!nameIsUnique) {
+    throw new Error('no team is created without the unique team-name index');
   }
 
   let team;

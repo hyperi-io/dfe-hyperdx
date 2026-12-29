@@ -57,6 +57,9 @@ const DEFAULT_ENGINE_TIMEOUT_MS = 5000;
 // is saved. It stays under the 15 s Envoy gives a route by default.
 const DEFAULT_ENGINE_CREATE_TIMEOUT_MS = 14_000;
 
+// Node runs a longer timer after 1 ms.
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
 function engineTimeoutMs(
   name: string,
   raw: string | undefined,
@@ -66,9 +69,9 @@ function engineTimeoutMs(
     return fallback;
   }
   const ms = Number(raw);
-  if (!Number.isInteger(ms) || ms <= 0) {
+  if (!Number.isInteger(ms) || ms <= 0 || ms > MAX_TIMEOUT_MS) {
     throw new Error(
-      `${name}=${JSON.stringify(raw)} is not a whole number of milliseconds above zero.`,
+      `${name}=${JSON.stringify(raw)} is not a whole number of milliseconds from 1 to ${MAX_TIMEOUT_MS}.`,
     );
   }
   return ms;

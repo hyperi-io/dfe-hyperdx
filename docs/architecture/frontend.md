@@ -117,7 +117,7 @@ _Figure 1. L3 Components -- HyperDX UI._ Up:
 The DFE embed turns on four features, search, saved searches, the chart explorer
 and dashboards (`packages/app/src/dfe/embedFeatures.ts`). A direct visit to
 `/alerts`, `/sessions`, `/service-map` or `/team` is sent back to `/search`. The
-chart explorer's AI assistant is hidden unless the app is built with
+chart explorer's AI assistant is hidden unless the container runs with
 `NEXT_PUBLIC_DFE_CHART_AI_ASSISTANT=true`.
 
 Key patterns:

@@ -28,6 +28,11 @@ test.describe(
   'Search: a rule from a pasted address list',
   { tag: ['@search', '@full-stack'] },
   () => {
+    test.skip(
+      process.env.HDX_E2E_DFE_SEEDED !== 'true',
+      'needs full-stack mode and playwright.dfe.config.ts, which seeds the DFE sources',
+    );
+
     test('saves 1,000 addresses as a rule', async ({ page, request }) => {
       // The waits below add up to more than the default test timeout.
       test.slow();

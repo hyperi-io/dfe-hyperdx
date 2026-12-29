@@ -21,7 +21,6 @@ import type {
 import { isFilterSingleSelect } from '@hyperdx/common-utils/dist/variables';
 import { z } from 'zod/v3';
 
-import { MAX_EXPRESSION_CHARS } from '@/dfe/textLimits';
 import type { McpContext } from '@/mcp/tools/types';
 import { getMcpConnections } from '@/mcp/utils/connections';
 import { getMcpSources } from '@/mcp/utils/sources';
@@ -57,7 +56,7 @@ export const mcpVariableValuesParam = z
             'list from clickstack_get_dashboard.',
         ),
       values: z
-        .array(z.string().max(MAX_EXPRESSION_CHARS))
+        .array(z.string())
         .describe(
           'Values to treat as selected. An empty array means nothing is selected for this variable. ' +
             "For a STATIC_LIST filter's variable, every value must be one of the filter's declared options. " +
