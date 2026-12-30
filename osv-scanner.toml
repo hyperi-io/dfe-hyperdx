@@ -118,6 +118,14 @@ id = "GHSA-cf2h-pxjq-68xw"
 reason = "minimatch 11.0.3: glob 14 under the CLI workspace, not in the image, and the quadratic compile needs an attacker-written pattern."
 
 [[IgnoredVulns]]
+id = "GHSA-p9q2-3w37-w9wr"
+reason = "minimatch 11.0.3: glob 14 under the CLI workspace, not in the image, and the slow compile needs an attacker-written pattern. Fixed in 11.0.25."
+
+[[IgnoredVulns]]
+id = "GHSA-5cx5-32j5-vrmm"
+reason = "mongoose 6.13.12: the flaw needs request data passed as query or aggregate options. The api calls none of setOptions, tailable or Aggregate.option, and every options object it gives a query is written in code. Fixed in 6.13.15."
+
+[[IgnoredVulns]]
 id = "GHSA-c5cf-gf4q-92vj"
 reason = "connect-mongo reads and writes through mongoose's client, mongodb 4.17.2, below the advisory's range, and mongodb 6.16.0 is used for ObjectId alone. Fixed in 7.9.0. docs/fork/security-sync.md 2026-12-11."
 
@@ -376,3 +384,63 @@ reason = "ws 7.5.11: react-devtools-core under the CLI workspace, not in the ima
 [[IgnoredVulns]]
 id = "GHSA-48c2-rrv3-qjmp"
 reason = "yaml 2.8.1: lint-staged, not in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-5mp5-f8vr-fwgg"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-8282-h5g3-523j"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-844h-fxvq-x544"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-fv35-hr65-fh5c"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-p4w4-63wp-74wq"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-q375-c72j-q2hj"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-qm2x-gh7j-rqqf"
+reason = "tar 7.5.22: its one parent is node-gyp@latest, Yarn's implicit build dependency for fsevents (macOS only) and evp_bytestokey (Storybook), which unpacks Node headers at install. Not in the image. node-gyp 13.1.0 asks for ^7.5.7."
+
+[[IgnoredVulns]]
+id = "GHSA-64vc-xmc6-68xc"
+reason = "html-minifier-terser 6.1.0: html-webpack-plugin under Storybook's webpack builder, which minifies Storybook's own page. Not in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-8hjf-fpv2-qp3w"
+reason = "html-minifier-terser 6.1.0: html-webpack-plugin under Storybook's webpack builder, which minifies Storybook's own page. Not in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-8qm5-hj8f-2jcg"
+reason = "html-minifier-terser 6.1.0: html-webpack-plugin under Storybook's webpack builder, which minifies Storybook's own page. Not in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-fqqw-8w82-9whr"
+reason = "html-minifier-terser 6.1.0: html-webpack-plugin under Storybook's webpack builder, which minifies Storybook's own page. Not in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-rhj3-8v7v-9x9v"
+reason = "html-minifier-terser 6.1.0: html-webpack-plugin under Storybook's webpack builder, which minifies Storybook's own page. Not in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-w94h-pxwq-2r67"
+reason = "html-minifier-terser 6.1.0: html-webpack-plugin under Storybook's webpack builder, which minifies Storybook's own page. Not in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-xj2w-hgmw-33h3"
+reason = "html-minifier-terser 6.1.0: html-webpack-plugin under Storybook's webpack builder, which minifies Storybook's own page. Not in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-xwg2-h89f-j6f4"
+reason = "html-minifier-terser 6.1.0: html-webpack-plugin under Storybook's webpack builder, which minifies Storybook's own page. Not in the image."
