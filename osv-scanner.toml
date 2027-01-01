@@ -98,8 +98,16 @@ id = "GHSA-qxr8-q827-836c"
 reason = "glob 14.0.2: the CLI workspace, not in the image, and its ignore patterns are written in code."
 
 [[IgnoredVulns]]
+id = "GHSA-c2rc-mfgr-7g6v"
+reason = "glob 14.0.2: the CLI workspace, not in the image. The bypass needs an absolute ignore pattern, and the CLI passes a relative one and no root."
+
+[[IgnoredVulns]]
 id = "GHSA-fchq-xxfc-3c5m"
 reason = "hono 4.13.16: the flaw is in its AWS Lambda adapters. It ships under @modelcontextprotocol/sdk 1.32.2, which imports hono, hono/cors and @hono/node-server. No api source imports hono. Low, fixed in 4.13.26."
+
+[[IgnoredVulns]]
+id = "GHSA-2xrw-5p2q-h55j"
+reason = "js-yaml: the image holds 4.3.2 alone, in Next's standalone trace under swagger-jsdoc's swagger-parser. Only the Swagger setup loads swagger-jsdoc, never with NODE_ENV=production, and it hands swagger-parser an object, so js-yaml reads no text. 3.15.2 is changesets and jest tooling."
 
 [[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
@@ -120,6 +128,14 @@ reason = "minimatch 11.0.3: glob 14 under the CLI workspace, not in the image, a
 [[IgnoredVulns]]
 id = "GHSA-p9q2-3w37-w9wr"
 reason = "minimatch 11.0.3: glob 14 under the CLI workspace, not in the image, and the slow compile needs an attacker-written pattern. Fixed in 11.0.25."
+
+[[IgnoredVulns]]
+id = "GHSA-49wm-jrhm-7jr8"
+reason = "minimatch 11.0.3: glob 14 under the CLI workspace, not in the image. The cache mix-up needs a caller passing braceExpandMax or maxGlobstarRecursion, and the CLI passes neither."
+
+[[IgnoredVulns]]
+id = "GHSA-69rp-mmxg-f33g"
+reason = "minimatch 11.0.3 and @isaacs/nonrecursive-glob-match 1.0.3: glob 14 under the CLI workspace, not in the image. The CLI matches file names in the user's own build output."
 
 [[IgnoredVulns]]
 id = "GHSA-5cx5-32j5-vrmm"
@@ -380,6 +396,22 @@ reason = "webpack-dev-middleware: Storybook's dev server, not in the image."
 [[IgnoredVulns]]
 id = "GHSA-37g9-w4hg-h9qr"
 reason = "ws 7.5.11: react-devtools-core under the CLI workspace, not in the image. The 8.x copies resolve 8.23.0, the fix."
+
+[[IgnoredVulns]]
+id = "GHSA-25qv-j4h4-x525"
+reason = "ws 7.5.11 and 8.23.0: react-devtools-core and ink under the CLI workspace, jsdom and storybook in the app's tooling. None is in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-8862-65x6-997w"
+reason = "ws 7.5.11 and 8.23.0: react-devtools-core and ink under the CLI workspace, jsdom and storybook in the app's tooling. None is in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-rx28-c24h-x234"
+reason = "ws 7.5.11 and 8.23.0: react-devtools-core and ink under the CLI workspace, jsdom and storybook in the app's tooling. None is in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-w7p6-25gg-jppr"
+reason = "ws 7.5.11 and 8.23.0: react-devtools-core and ink under the CLI workspace, jsdom and storybook in the app's tooling. None is in the image."
 
 [[IgnoredVulns]]
 id = "GHSA-48c2-rrv3-qjmp"
