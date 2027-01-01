@@ -98,6 +98,10 @@ id = "GHSA-qxr8-q827-836c"
 reason = "glob 14.0.2: the CLI workspace, not in the image, and its ignore patterns are written in code."
 
 [[IgnoredVulns]]
+id = "GHSA-c2rc-mfgr-7g6v"
+reason = "glob 14.0.2: the CLI workspace, not in the image. The bypass needs an absolute ignore pattern, and the CLI passes a relative one and no root."
+
+[[IgnoredVulns]]
 id = "GHSA-fchq-xxfc-3c5m"
 reason = "hono 4.13.16: the flaw is in its AWS Lambda adapters. It ships under @modelcontextprotocol/sdk 1.32.2, which imports hono, hono/cors and @hono/node-server. No api source imports hono. Low, fixed in 4.13.26."
 
@@ -120,6 +124,14 @@ reason = "minimatch 11.0.3: glob 14 under the CLI workspace, not in the image, a
 [[IgnoredVulns]]
 id = "GHSA-p9q2-3w37-w9wr"
 reason = "minimatch 11.0.3: glob 14 under the CLI workspace, not in the image, and the slow compile needs an attacker-written pattern. Fixed in 11.0.25."
+
+[[IgnoredVulns]]
+id = "GHSA-49wm-jrhm-7jr8"
+reason = "minimatch 11.0.3: glob 14 under the CLI workspace, not in the image. The cache mix-up needs a caller passing braceExpandMax or maxGlobstarRecursion, and the CLI passes neither."
+
+[[IgnoredVulns]]
+id = "GHSA-69rp-mmxg-f33g"
+reason = "minimatch 11.0.3 and @isaacs/nonrecursive-glob-match 1.0.3: glob 14 under the CLI workspace, not in the image. The CLI matches file names in the user's own build output."
 
 [[IgnoredVulns]]
 id = "GHSA-5cx5-32j5-vrmm"
